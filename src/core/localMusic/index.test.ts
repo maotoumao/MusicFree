@@ -1183,6 +1183,16 @@ describe('外部打开的文件解析', () => {
         expect(mockReadTags).not.toHaveBeenCalled();
     });
 
+    it('m4b 有声书在音频白名单内', async () => {
+        mockFindReadableFilePath.mockResolvedValue('/sd/Books/a.M4B');
+        mockReadTags.mockResolvedValue(snapshot({ TITLE: ['第一章'] }));
+        const localMusic = new LocalMusic(deps);
+
+        const resolved = await localMusic.resolveMusicFile('content://x/1');
+
+        expect(resolved?.item.title).toBe('第一章');
+    });
+
     it('用 tag 组装条目，身份取自 canonical 路径', async () => {
         mockFindReadableFilePath.mockResolvedValue('/sd/Music/a.mp3');
         mockReadTags.mockResolvedValue(

@@ -102,6 +102,8 @@ const AUDIO_EXTENSIONS: readonly string[] = [
     'mp3',
     'flac',
     'm4a',
+    // 有声书常用的 MP4 容器变体；播放与标签读取同 m4a
+    'm4b',
     'aac',
     'wav',
     'ogg',
