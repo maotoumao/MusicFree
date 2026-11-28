@@ -34,6 +34,7 @@ jest.mock('./fileStore', () => ({
     writeCachedMiss: jest.fn(async () => undefined),
     deleteCustomLyric: jest.fn(async () => undefined),
     pruneLyricCache: jest.fn(async () => undefined),
+    pruneCustomLyricTemps: jest.fn(async () => undefined),
 }));
 
 // 超时走原生 background timer；单测中由用例调 fireTimeouts 显式触发，不触发则等同直通

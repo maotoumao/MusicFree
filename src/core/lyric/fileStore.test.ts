@@ -12,6 +12,7 @@ import {
 
 import {
     deleteCustomLyric,
+    pruneCustomLyricTemps,
     pruneLyricCache,
     readCachedLyric,
     readCustomLyric,
@@ -205,6 +206,9 @@ describe('自定义歌词', () => {
     });
 });
 
+/** 排空微任务与已排队的文件操作 */
+const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
+
 /**
  * 内存文件系统：moveFile 按 iOS 语义（目的已存在即失败），可按调用序号注入故障
  * 断言看的是落盘结果——旧稿或新稿至少留下一份，而不是调用了哪些函数
@@ -264,7 +268,9 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
     it('挪旧稿去备份失败：旧稿原位不动，临时文件清掉', async () => {
         failMoveAt.add(2);
 
-        await expect(writeCustomLyric(REF, { rawLrc: 'new' })).rejects.toThrow();
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
         expect([...files.keys()]).toEqual([DEST]);
@@ -273,7 +279,9 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
     it('新稿就位失败：旧稿挪回原位', async () => {
         failMoveAt.add(3);
 
-        await expect(writeCustomLyric(REF, { rawLrc: 'new' })).rejects.toThrow();
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
         expect([...files.keys()]).toEqual([DEST]);
@@ -283,7 +291,9 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         failMoveAt.add(3);
         failMoveAt.add(4);
 
-        await expect(writeCustomLyric(REF, { rawLrc: 'new' })).rejects.toThrow();
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
 
         expect(drafts().sort()).toEqual(['new', 'old']);
     });
@@ -298,6 +308,50 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect([...files.keys()]).toEqual([DEST]);
     });
 
+    it('替换两步都失败后再保存又失败：备份里的旧稿仍在，读取时找回并挪回正文名', async () => {
+        failMoveAt.add(3);
+        failMoveAt.add(4);
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+        expect(files.has(DEST)).toBe(false);
+
+        // 第二次保存：直接移动也失败（第 5 次 move）
+        failMoveAt.add(5);
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'newer' }),
+        ).rejects.toThrow();
+        expect(files.get(`${DEST}.bak`)).toBe(
+            JSON.stringify({ rawLrc: 'old' }),
+        );
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+        await flushPromises();
+        expect(files.get(DEST)).toBe(JSON.stringify({ rawLrc: 'old' }));
+        expect(files.has(`${DEST}.bak`)).toBe(false);
+    });
+
+    it('替换失败后再保存成功：新稿落地，残留备份清掉', async () => {
+        failMoveAt.add(3);
+        failMoveAt.add(4);
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+
+        await writeCustomLyric(REF, { rawLrc: 'newer' });
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'newer' });
+        expect(files.has(`${DEST}.bak`)).toBe(false);
+    });
+
+    it('删除时连同残留备份一起删，读取不会把它找回来', async () => {
+        files.set(`${DEST}.bak`, JSON.stringify({ rawLrc: 'stale' }));
+
+        await deleteCustomLyric(REF);
+
+        expect(await readCustomLyric(REF)).toBeNull();
+    });
+
     it('前一次保存失败不阻塞后一次', async () => {
         failMoveAt.add(2);
 
@@ -307,6 +361,33 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         await expect(first).rejects.toThrow();
         await expect(second).resolves.toBeUndefined();
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'second' });
+    });
+});
+
+describe('自定义歌词临时文件清理', () => {
+    it('只清超时的 .writing，正在写的、备份和正文都不碰', async () => {
+        const now = Date.now();
+        const stale = `${REF_NAME}.abc1.writing`;
+        const fresh = `${REF_NAME}.abc2.writing`;
+        mockReadDir.mockResolvedValue(
+            asEntries([
+                fileEntry(stale, now - 2 * 60 * 60 * 1000),
+                fileEntry(fresh, now),
+                fileEntry(`${REF_NAME}.bak`, 0),
+                fileEntry(REF_NAME, 0),
+                dirEntryNamedLikeFile(`${REF_NAME}.abc3.writing`),
+            ]),
+        );
+
+        await pruneCustomLyricTemps();
+
+        expect(unlinked()).toEqual([`${CUSTOM_DIR}/${stale}`]);
+    });
+
+    it('目录不存在时安静返回', async () => {
+        mockReadDir.mockRejectedValue(new Error('ENOENT'));
+
+        await expect(pruneCustomLyricTemps()).resolves.toBeUndefined();
     });
 });
 

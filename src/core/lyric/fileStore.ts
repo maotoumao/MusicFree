@@ -58,7 +58,14 @@ const TEXT_NAME = /^[0-9a-f]{64}\.json$/;
 const MARKER_NAME = /^[0-9a-f]{64}\.none$/;
 /** 自定义歌词落盘时的中转名后缀：每次写入各用一份，写完再 move 到目的名 */
 const TEMP_SUFFIX = '.writing';
-/** 目的名已存在且不能直接覆盖（iOS）时，旧稿在替换期间暂放的名字 */
+/** 临时文件名：正文名 + 本次写入序号 + 中转后缀 */
+const TEMP_NAME = /^[0-9a-f]{64}\.json\.[0-9a-z]+\.writing$/;
+/** 超过这个时长的临时文件视为中断残留，可以清掉；远大于一次写入的耗时 */
+const TEMP_STALE_MS = 60 * 60 * 1000;
+/**
+ * 目的名已存在且不能直接覆盖（iOS）时，旧稿在替换期间暂放的名字
+ * 替换中途失败或进程退出可能只剩它：读取时回退到它，保存时目的文件不在就不碰它
+ */
 const BACKUP_SUFFIX = '.bak';
 
 /** 同一首歌的覆盖保存按到达顺序串行：替换要挪动旧稿，交错执行会挪走对方的文件 */
@@ -68,12 +75,27 @@ let tempSeq = 0;
 
 // —— 自定义歌词 ——
 
-/** 读某首歌的自定义歌词；没有或文件损坏返回 null */
+/**
+ * 读某首歌的自定义歌词；没有或文件损坏返回 null
+ * 正文缺失而备份还在（替换中途失败 / 进程退出）时读备份，并尽力把它挪回正文名
+ */
 export async function readCustomLyric(
     ref: MediaRef,
 ): Promise<LyricText | null> {
-    const result = await readText(`${CUSTOM_DIR}/${mediaHash(ref)}.json`);
-    return result.status === 'ok' ? result.text : null;
+    const dest = `${CUSTOM_DIR}/${mediaHash(ref)}.json`;
+    const result = await readText(dest);
+    if (result.status === 'ok') {
+        return result.text;
+    }
+    if (result.status === 'corrupt') {
+        return null;
+    }
+    const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
+    if (backup.status !== 'ok') {
+        return null;
+    }
+    enqueueCustomWrite(dest, () => restoreBackup(dest)).catch(() => undefined);
+    return backup.text;
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
@@ -82,8 +104,16 @@ export function writeCustomLyric(
     text: LyricText,
 ): Promise<void> {
     const dest = `${CUSTOM_DIR}/${mediaHash(ref)}.json`;
+    return enqueueCustomWrite(dest, () => replaceCustomLyric(dest, text));
+}
+
+/** 同一首歌的自定义歌词文件操作按到达顺序串行；前一个失败不阻塞后一个 */
+function enqueueCustomWrite(
+    dest: string,
+    op: () => Promise<void>,
+): Promise<void> {
     const previous = customWrites.get(dest) ?? Promise.resolve();
-    const run = previous.then(() => replaceCustomLyric(dest, text));
+    const run = previous.then(op);
     const settled = run.catch(() => undefined);
     customWrites.set(dest, settled);
     settled.then(() => {
@@ -94,12 +124,24 @@ export function writeCustomLyric(
     return run;
 }
 
+/** 正文仍缺失时把备份挪回正文名；排队执行，期间若已有新稿落地就不动 */
+async function restoreBackup(dest: string): Promise<void> {
+    const backup = `${dest}${BACKUP_SUFFIX}`;
+    if ((await exists(dest)) || !(await exists(backup))) {
+        return;
+    }
+    await moveFile(backup, dest);
+}
+
 /**
  * 用新稿替换目的文件
  * Android 的 moveFile 是 rename(2)，一步原子替换；iOS 的 moveItemAtPath 遇目的已存在会失败，
  * 退而先把旧稿挪到备份名、新稿就位后再删备份，新稿就位失败就把旧稿挪回
  */
-async function replaceCustomLyric(dest: string, text: LyricText): Promise<void> {
+async function replaceCustomLyric(
+    dest: string,
+    text: LyricText,
+): Promise<void> {
     const temp = `${dest}.${Date.now().toString(36)}${(tempSeq++).toString(
         36,
     )}${TEMP_SUFFIX}`;
@@ -111,14 +153,28 @@ async function replaceCustomLyric(dest: string, text: LyricText): Promise<void> 
         await removeQuietly(temp);
         throw error;
     }
+    let directError: unknown;
     try {
         await moveFile(temp, dest);
+        // 新稿已就位：此前中断留下的备份不再需要
+        await removeQuietly(backup);
         return;
+    } catch (error) {
+        directError = error;
+    }
+    let destExists: boolean;
+    try {
+        destExists = await exists(dest);
     } catch {
-        // 走下面的备份替换
+        destExists = false;
+    }
+    if (!destExists) {
+        // 正文不在、直接移动又失败：没有旧稿可挪，备份（若有）可能是唯一的旧稿，不能动
+        await removeQuietly(temp);
+        throw directError;
     }
     try {
-        await removeQuietly(backup); // 上次替换中断留下的旧备份
+        await removeQuietly(backup); // 正文在，备份就是更早的残留
         await moveFile(dest, backup);
     } catch (error) {
         // 旧稿没挪动，仍在原位
@@ -139,9 +195,13 @@ async function replaceCustomLyric(dest: string, text: LyricText): Promise<void> 
     await removeQuietly(backup);
 }
 
-/** best-effort 删除某首歌的自定义歌词 */
+/** best-effort 删除某首歌的自定义歌词（连同可能残留的备份，免得读取时回退把它找回来） */
 export function deleteCustomLyric(ref: MediaRef): Promise<void> {
-    return removeQuietly(`${CUSTOM_DIR}/${mediaHash(ref)}.json`);
+    const dest = `${CUSTOM_DIR}/${mediaHash(ref)}.json`;
+    return enqueueCustomWrite(dest, async () => {
+        await removeQuietly(dest);
+        await removeQuietly(`${dest}${BACKUP_SUFFIX}`);
+    });
 }
 
 // —— 缓存 ——
@@ -204,6 +264,29 @@ export async function writeCachedMiss(ref: MediaRef): Promise<void> {
         return;
     }
     await removeQuietly(`${CACHE_DIR}/${hash}.json`);
+}
+
+/**
+ * 清掉自定义歌词目录里中断残留的临时文件（保存中途进程退出留下的 `.writing`）
+ * 只清超过 TEMP_STALE_MS 的，不碰可能正在写的；备份文件不在此清理——它可能是唯一的旧稿
+ */
+export async function pruneCustomLyricTemps(): Promise<void> {
+    let entries;
+    try {
+        entries = await readDir(CUSTOM_DIR);
+    } catch {
+        return;
+    }
+    const staleBefore = Date.now() - TEMP_STALE_MS;
+    for (const entry of entries) {
+        if (
+            entry.isFile() &&
+            TEMP_NAME.test(entry.name) &&
+            (entry.mtime?.getTime() ?? 0) < staleBefore
+        ) {
+            await unlink(`${CUSTOM_DIR}/${entry.name}`).catch(() => undefined);
+        }
+    }
 }
 
 /**

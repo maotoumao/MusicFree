@@ -14,6 +14,7 @@ import { clampToMaxLength } from '@/utils/text';
 
 import {
     deleteCustomLyric,
+    pruneCustomLyricTemps,
     pruneLyricCache,
     readCachedLyric,
     readCustomLyric,
@@ -179,6 +180,8 @@ export class Lyric implements ILyric {
         );
         // 淘汰上次会话攒下的超量缓存；单次会话新增的量远到不了上限，故只在启动清一次
         pruneLyricCache().catch(() => {});
+        // 自定义歌词保存中途退出留下的临时文件，同样启动时清一次
+        pruneCustomLyricTemps().catch(() => {});
     }
 
     #handleCurrentMusic = (item: MusicItem | null): void => {
