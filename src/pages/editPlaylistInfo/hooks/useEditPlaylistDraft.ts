@@ -7,6 +7,7 @@ import {
     useLoadedPlaylistDetail,
     usePlaylistStatus,
 } from '@/core/playlist';
+import { useLeaveSelfWhen } from '@/hooks/useLeaveSelfWhen';
 import { t } from '@/i18n';
 import { pickFile } from '@/infra/documentPicker';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
@@ -46,7 +47,7 @@ export interface EditPlaylistDraft {
     /** 恢复自动封面（清除自定义 / 撤销新选图） */
     restoreAutoArtwork: () => void;
     titleError: boolean;
-    /** 写入进行中：草稿入口全部锁住 */
+    /** 写入进行中或已写入待离页：草稿入口全部锁住 */
     saving: boolean;
     canSave: boolean;
     save: () => void;
@@ -66,7 +67,7 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
     const [description, setDescriptionState] = useState('');
     const [artworkDraft, setArtworkDraft] = useState<ArtworkDraft>(undefined);
     /**
-     * 写入进行中：防重入、挡返回，并锁住所有草稿入口（输入、换封面、恢复自动封面）
+     * 写入锁（写入中，及写入成功后直到离页）：防重入、挡返回，并锁住所有草稿入口（输入、换封面、恢复自动封面）
      * 写的是本地数据、很快结算；锁住草稿保证写下去的就是离页时的样子，迟到的选择器结果一律丢弃
      */
     const savingRef = useRef(false);
@@ -212,10 +213,8 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
                 );
                 return;
             }
-            // 成功也结算写入态；离页交给 saved 的 effect（不判焦点：失焦时 goBack 也只弹出本页）
+            // 成功后写入锁不再释放（作为离页锁：草稿入口与保存保持禁用），离页交给 useLeaveSelfWhen
             leavingAfterSaveRef.current = true;
-            savingRef.current = false;
-            setSaving(false);
             setSaved(true);
         };
         write().catch(() => {});
@@ -230,11 +229,7 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
         descriptionTrimmed,
         artworkDraft,
     ]);
-    useEffect(() => {
-        if (saved) {
-            navigation.goBack();
-        }
-    }, [saved, navigation]);
+    useLeaveSelfWhen(saved);
 
     // 拦截返回：写入成功后主动离开放行；写入中吞掉（等完成、不确认）；否则确认放弃
     usePreventRemove(hasChanges, ({ data }) => {

@@ -15,16 +15,23 @@ import type { MusicItem } from '@/types';
 type PreventRemoveHandler = (event: { data: { action: unknown } }) => void;
 
 const mockNavigation = {
-    goBack: jest.fn(),
     dispatch: jest.fn(),
-    isFocused: jest.fn(() => true),
 };
-const mockPreventRemove: { handler?: PreventRemoveHandler } = {};
+/** 离页由 useLeaveSelfWhen 负责（另有真实路由器用例），这里只核「是否请求离页」 */
+const mockLeave = { ready: false };
+const mockPreventRemove: { active?: boolean; handler?: PreventRemoveHandler } =
+    {};
 
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
-    usePreventRemove: (_active: boolean, handler: PreventRemoveHandler) => {
+    usePreventRemove: (active: boolean, handler: PreventRemoveHandler) => {
+        mockPreventRemove.active = active;
         mockPreventRemove.handler = handler;
+    },
+}));
+jest.mock('@/hooks/useLeaveSelfWhen', () => ({
+    useLeaveSelfWhen: (ready: boolean) => {
+        mockLeave.ready = ready;
     },
 }));
 jest.mock('@/components/overlay', () => ({ showToast: jest.fn() }));
@@ -76,6 +83,7 @@ async function flush() {
 
 beforeEach(async () => {
     jest.clearAllMocks();
+    mockLeave.ready = false;
     jest.mocked(lyric.getEffectiveLyric).mockResolvedValue({
         text: { rawLrc: '旧词', translation: '' },
         origin: { kind: 'custom' },
@@ -93,11 +101,11 @@ it('写入成功后才离页；写入中重复保存只写一次', async () => {
     mockSet.mockReturnValue(write.promise);
     act(() => draft.save());
     act(() => draft.save());
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(draft.canSave).toBe(false);
     await act(async () => write.resolve());
     expect(mockSet).toHaveBeenCalledTimes(1);
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(mockLeave.ready).toBe(true);
 });
 
 it('写入中按返回被吞，不弹放弃确认', () => {
@@ -112,7 +120,7 @@ it('写入失败留在本页、可重试', async () => {
     mockSet.mockRejectedValue(new Error('io'));
     act(() => draft.save());
     await flush();
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(showToast).toHaveBeenCalledWith('editLyric.saveFailed', {
         type: 'error',
     });
@@ -126,7 +134,7 @@ it('恢复默认失败同样留在本页', async () => {
     await flush();
     await flush();
     expect(mockReset).toHaveBeenCalledTimes(1);
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(showToast).toHaveBeenCalledWith('editLyric.saveFailed', {
         type: 'error',
     });
@@ -150,12 +158,29 @@ it('写入期间草稿锁定：输入与导入被忽略', async () => {
     });
 });
 
-it('写入成功时页面已失焦：仍离页，且写入态结算', async () => {
-    mockNavigation.isFocused.mockReturnValue(false);
+it('写入成功后保持写入锁：不可二次提交、草稿入口仍锁住，直到离页', async () => {
     mockSet.mockResolvedValue();
     act(() => draft.save());
     await flush();
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
-    expect(draft.saving).toBe(false);
-    mockNavigation.isFocused.mockReturnValue(true);
+    expect(mockLeave.ready).toBe(true);
+    expect(draft.saving).toBe(true);
+    expect(draft.canSave).toBe(false);
+    act(() => draft.save());
+    act(() => draft.onChangeLyric('离页前又改'));
+    await flush();
+    expect(mockSet).toHaveBeenCalledTimes(1);
+});
+
+it('干净草稿恢复默认：写入期间返回被拦', async () => {
+    act(() => draft.onChangeLyric('旧词'));
+    expect(mockPreventRemove.active).toBe(false);
+    jest.mocked(showConfirmDialog).mockResolvedValue(true);
+    mockReset.mockReturnValue(new Promise(() => {}));
+    act(() => draft.restoreDefault());
+    await flush();
+    expect(mockReset).toHaveBeenCalledTimes(1);
+    expect(mockPreventRemove.active).toBe(true);
+    mockPreventRemove.handler?.({ data: { action: 'back' } });
+    expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+    expect(showConfirmDialog).toHaveBeenCalledTimes(1);
 });

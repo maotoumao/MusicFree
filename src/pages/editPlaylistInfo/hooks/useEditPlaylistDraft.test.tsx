@@ -12,14 +12,19 @@ import { useEditPlaylistDraft } from './useEditPlaylistDraft';
 import type { EditPlaylistDraft } from './useEditPlaylistDraft';
 
 const mockNavigation = {
-    goBack: jest.fn(),
     dispatch: jest.fn(),
-    isFocused: jest.fn(() => true),
 };
+/** 离页由 useLeaveSelfWhen 负责（另有真实路由器用例），这里只核「是否请求离页」 */
+const mockLeave = { ready: false };
 
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
     usePreventRemove: jest.fn(),
+}));
+jest.mock('@/hooks/useLeaveSelfWhen', () => ({
+    useLeaveSelfWhen: (ready: boolean) => {
+        mockLeave.ready = ready;
+    },
 }));
 jest.mock('@/components/overlay', () => ({ showToast: jest.fn() }));
 jest.mock('@/core/playlist', () => ({
@@ -77,6 +82,7 @@ async function flush() {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockLeave.ready = false;
     act(() => {
         renderer = create(<Probe />);
     });
@@ -87,10 +93,10 @@ it('写入成功后才离页', async () => {
     const write = deferred();
     mockUpdate.mockReturnValue(write.promise);
     act(() => draft.save());
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(draft.canSave).toBe(false);
     await act(async () => write.resolve());
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(mockLeave.ready).toBe(true);
 });
 
 it('写入中重复点保存只写一次', async () => {
@@ -106,7 +112,7 @@ it('写入失败留在本页、草稿完好且可重试', async () => {
     mockUpdate.mockRejectedValue(new Error('io'));
     act(() => draft.save());
     await flush();
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(showToast).toHaveBeenCalledWith('editPlaylistInfo.saveFailed', {
         type: 'error',
     });
@@ -126,7 +132,7 @@ it('名称写成、封面失败：如实提示，只剩封面待保存', async (
     act(() => draft.save());
     await flush();
     await flush();
-    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(mockLeave.ready).toBe(false);
     expect(showToast).toHaveBeenCalledWith(
         'editPlaylistInfo.artworkSaveFailed',
         { type: 'error' },
@@ -139,7 +145,7 @@ it('名称写成、封面失败：如实提示，只剩封面待保存', async (
     await flush();
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockArtwork).toHaveBeenCalledTimes(2);
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(mockLeave.ready).toBe(true);
 });
 
 it('写入期间草稿锁定：输入被忽略、迟到的封面选择结果被丢弃', async () => {
@@ -163,12 +169,16 @@ it('写入期间草稿锁定：输入被忽略、迟到的封面选择结果被�
     expect(mockArtwork).not.toHaveBeenCalled();
 });
 
-it('写入成功时页面已失焦：仍离页，且写入态结算', async () => {
-    mockNavigation.isFocused.mockReturnValue(false);
+it('写入成功后保持写入锁：不可二次提交、草稿入口仍锁住，直到离页', async () => {
     mockUpdate.mockResolvedValue();
     act(() => draft.save());
     await flush();
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
-    expect(draft.saving).toBe(false);
-    mockNavigation.isFocused.mockReturnValue(true);
+    expect(mockLeave.ready).toBe(true);
+    expect(draft.saving).toBe(true);
+    expect(draft.canSave).toBe(false);
+    act(() => draft.save());
+    act(() => draft.setTitle('离页前又改'));
+    await flush();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(draft.title).toBe('新名');
 });

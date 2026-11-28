@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { showToast } from '@/components/overlay';
 import { LYRIC_MAX_LENGTH, lyric as lyricCore } from '@/core/lyric';
+import { useLeaveSelfWhen } from '@/hooks/useLeaveSelfWhen';
 import { t } from '@/i18n';
 import { pickTextFile } from '@/infra/documentPicker';
 import { clampToMaxLength } from '@/utils/text';
@@ -57,7 +58,7 @@ export interface EditLyricDraft {
     translationText: string;
     onChangeLyric: (value: string) => void;
     onChangeTranslation: (value: string) => void;
-    /** 写入进行中：草稿入口全部锁住（画布只读） */
+    /** 写入进行中或已写入待离页：草稿入口全部锁住（画布只读） */
     saving: boolean;
     canSave: boolean;
     save: () => void;
@@ -110,7 +111,7 @@ export function useEditLyricDraft(
     // 写入成功后主动离开的放行标记
     const leavingRef = useRef(false);
     /**
-     * 写入进行中：防重入、挡返回，并锁住所有草稿入口（画布、导入、译文增删、恢复默认）
+     * 写入锁（写入中，及写入成功后直到离页）：防重入、挡返回，并锁住所有草稿入口（画布、导入、译文增删、恢复默认）
      * 写的是本地文件、很快结算；锁住草稿保证写下去的就是离页时的样子，迟到的选择器结果一律丢弃
      */
     const savingRef = useRef(false);
@@ -356,7 +357,7 @@ export function useEditLyricDraft(
     }, [segment, replaceSegmentText]);
 
     // 先写后离页：写失败留在本页、草稿完好，可直接重试
-    // 成功与否都结算写入态；离页放到 saved 的 effect 里（不判焦点：失焦时 goBack 也只弹出本页）
+    // 成功后写入锁不再释放（作为离页锁：草稿入口与保存保持禁用），离页交给 useLeaveSelfWhen；失败才解锁
     const commit = useCallback((write: () => Promise<void>) => {
         if (savingRef.current) {
             return;
@@ -366,8 +367,6 @@ export function useEditLyricDraft(
         write().then(
             () => {
                 leavingRef.current = true;
-                savingRef.current = false;
-                setSaving(false);
                 setSaved(true);
             },
             () => {
@@ -377,11 +376,7 @@ export function useEditLyricDraft(
             },
         );
     }, []);
-    useEffect(() => {
-        if (saved) {
-            navigation.goBack();
-        }
-    }, [saved, navigation]);
+    useLeaveSelfWhen(saved);
 
     const save = useCallback(() => {
         // 按 ref 重算而非用 dirty：写盘的是 ref 里的最新值，判据就该和它同源
@@ -416,7 +411,8 @@ export function useEditLyricDraft(
     }, [target, commit]);
 
     // 拦截返回：写入成功后主动离开放行；写入中吞掉；否则确认放弃
-    usePreventRemove(dirty, ({ data }) => {
+    // 写入中也要拦：干净草稿执行恢复默认时 dirty 为假，不拦就能在写入途中被返回带走
+    usePreventRemove(dirty || saving, ({ data }) => {
         if (leavingRef.current) {
             navigation.dispatch(data.action);
             return;
