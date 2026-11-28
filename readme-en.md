@@ -51,7 +51,7 @@ This project is licensed under AGPL 3.0. In addition:
 - **Local music**: scan audio on the device and SD cards (including m4b audiobooks), browse by folder / album / artist, or open files from the system file manager with MusicFree.
 - **Lyrics**: cached lyrics, display of plugin-provided lyric translations, time offset, manual search and linking, and custom editing. Android supports a floating lyric card or a status-bar lyric line.
 - **Playback**: an in-house playback engine with an equalizer, sleep timer, playback speed, a mobile-data switch, automatic source fallback, and playing alongside other apps.
-- **Themes**: light / dark / follow system, plus multiple custom themes, each with its own colors and background image; the accent color can follow the wallpaper.
+- **Themes**: light / dark / follow system, plus multiple custom themes, each with its own colors and background image; the accent color can be picked from the theme's background image.
 - **Adaptive layouts**: phones in portrait and landscape, tablets, foldables and wide in-car screens each get tailored layouts (split collection pages, side-by-side cover and lyrics, and more).
 - **Backup & restore**: export to the device or WebDAV and choose what to include. Preview a backup before restoring. When restoring playlists or starred playlists, choose whether to append or replace.
 - **Privacy**: app data is stored on your device by default. If you choose to upload to WebDAV, the selected backup contents are uploaded. The app collects no personal information.
@@ -73,10 +73,10 @@ See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replac
 
 ## FAQ and feedback
 
-- FAQ: [MusicFree Q&A](https://musicfree.catcat.work/qa/common.html)
+- FAQ: [MusicFree Q&A](https://musicfree.catcat.work/qa/mobile.html)
 - **Please submit external contributions through issues. Pull requests from anyone other than the repository owner are automatically closed when opened or reopened.** To report a bug or suggest a feature, [open an issue](https://github.com/maotoumao/MusicFree/issues/new/choose) using a template. For bug reports, attach the error report if available. See [CONTRIBUTING.md](./CONTRIBUTING.md) for details. For problems with a specific plugin, contact its author.
 - Questions and ideas: [Discussions](https://github.com/maotoumao/MusicFree/discussions)
-- Join the [QQ group 683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3) for technical discussion and tech chat. For casual chat, use the [QQ channel](https://pd.qq.com/s/cyxnf0jj1).
+- Join the [QQ group 683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3) for technical discussion and tech chat (not a support group). For casual chat, use the [QQ channel](https://pd.qq.com/s/cyxnf0jj1).
 
 ## Screenshots
 
@@ -109,7 +109,7 @@ See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replac
 </tr>
 </table>
 
-The chart and recommended playlist grids add columns as the available width increases. When there is enough available width (around 600 dp or more), playlist / album / chart details use a two-pane layout, as shown below.
+The chart and recommended playlist grids add columns as the available width increases. In landscape or wide, short windows with around 600 dp or more of available width, playlist / album / chart details use a two-pane layout, as shown below.
 
 <img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="Chart detail in phone landscape">
 
@@ -126,6 +126,8 @@ npm run android
 Checks: `npx tsc --noEmit`, `npm run lint`, `npm run depcruise`, `npx jest`.
 
 ## Support the project
+
+If you like this project or want it to keep going, you can support it in any of these ways:
 
 1. Star the project and share it with friends;
 2. Follow the WeChat official account 「一只猫头猫」 or the author on Bilibili: [不想睡觉猫头猫](https://space.bilibili.com/12866223);
