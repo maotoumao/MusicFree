@@ -15,7 +15,7 @@
 
 ## Introduction
 
-A plugin-based, customizable, ad-free music player. It supports Android and HarmonyOS, with dedicated layouts for phones, tablets, foldables and in-car landscape screens.
+A free, plugin-based, customizable, ad-free music player. It supports Android and HarmonyOS, with dedicated layouts for phones, tablets, foldables and in-car landscape screens.
 
 > **The desktop version is here: <https://github.com/maotoumao/MusicFreeDesktop>**
 
@@ -46,15 +46,15 @@ This project is licensed under AGPL 3.0. In addition:
 
 ## Features
 
-- **Plugin-based**: the app is only a player and **ships no music sources**. Search, playback, playlist import and everything else come from **plugins** — if a source can be found on the internet and a plugin exists for it, MusicFree can search and play it.
+- **Plugin-based**: the app is only a player and **ships no music sources**. Online search, playback and playlist import all come from **plugins**; local music plays directly.
 - **What plugins can provide**: search (songs, albums, artists, playlists), playback, album and artist pages, charts, recommended playlists, comments, importing songs and playlists, lyrics, and more.
 - **Local music**: scan audio on the device and SD cards (including m4b audiobooks), browse by folder / album / artist, or open files from the system file manager with MusicFree.
-- **Lyrics**: cached lyrics, translations, time offset, manual search and linking, custom editing; on Android, a floating lyric card or a status-bar lyric line.
+- **Lyrics**: cached lyrics, display of plugin-provided lyric translations, time offset, manual search and linking, and custom editing. Android supports a floating lyric card or a status-bar lyric line.
 - **Playback**: an in-house playback engine with an equalizer, sleep timer, playback speed, a mobile-data switch, automatic source fallback, and playing alongside other apps.
 - **Themes**: light / dark / follow system, plus multiple custom themes, each with its own colors and background image; the accent color can follow the wallpaper.
 - **Adaptive layouts**: phones in portrait and landscape, tablets, foldables and wide in-car screens each get tailored layouts (split collection pages, side-by-side cover and lyrics, and more).
-- **Backup & restore**: export to the device or WebDAV and choose what to include; preview a backup and choose to merge or replace before restoring.
-- **Privacy**: all data stays on your device; the app collects no personal information.
+- **Backup & restore**: export to the device or WebDAV and choose what to include. Preview a backup before restoring. When restoring playlists or starred playlists, choose whether to append or replace.
+- **Privacy**: app data is stored on your device by default. If you choose to upload to WebDAV, the selected backup contents are uploaded. The app collects no personal information.
 
 ## Plugins
 
@@ -63,17 +63,20 @@ A plugin is a CommonJS module that implements the plugin protocol: search, playb
 - If you use third-party plugins, judge their safety yourself (*do not install things from unknown sources*). Losses caused by malicious plugins are not this app's responsibility.
 - Plugins may produce copyrighted data unrelated to this app. Use them at your own discretion and delete such data in time. This app does not endorse or provide any cracking; you can host your own offline music library instead.
 
-Install plugins from **Plugin manager** in the side drawer, from a local file or a URL (`.js` files and `.json` manifests are supported). Example plugins: [MusicFreePlugins](https://github.com/maotoumao/MusicFreePlugins), installable from <https://raw.gitcode.com/maotoumao/MusicFreePlugins/raw/master/plugins.json>.
+To install a plugin, go to **Side drawer → Plugins → Add plugin (top right) → Install from URL / Install from File**. Both `.js` files and `.json` manifests are supported. Example plugins are available in [MusicFreePlugins](https://github.com/maotoumao/MusicFreePlugins) and can be installed from <https://raw.gitcode.com/maotoumao/MusicFreePlugins/raw/master/plugins.json>.
+
+See the [illustrated installation guide](https://musicfree.catcat.work/usage/mobile/install-plugin.html).
 
 ## Download
 
-See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replace github with gitcode if it does not load).
+See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replace github with gitcode if it does not load). You can also reply with `MusicFree` to the WeChat official account 「一只猫头猫」 to get the download link.
 
 ## FAQ and feedback
 
 - FAQ: [MusicFree Q&A](https://musicfree.catcat.work/qa/common.html)
-- **This repository accepts issues only — pull requests are closed automatically.** To report a bug or suggest a feature, [open an issue](https://github.com/maotoumao/MusicFree/issues/new/choose) using a template; see [CONTRIBUTING.md](./CONTRIBUTING.md). Problems with a specific plugin belong to its author.
+- **Please submit external contributions through issues. Pull requests from anyone other than the repository owner are automatically closed when opened or reopened.** To report a bug or suggest a feature, [open an issue](https://github.com/maotoumao/MusicFree/issues/new/choose) using a template. For bug reports, attach the error report if available. See [CONTRIBUTING.md](./CONTRIBUTING.md) for details. For problems with a specific plugin, contact its author.
 - Questions and ideas: [Discussions](https://github.com/maotoumao/MusicFree/discussions)
+- Join the [QQ group 683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3) for technical discussion and tech chat. For casual chat, use the [QQ channel](https://pd.qq.com/s/cyxnf0jj1).
 
 ## Screenshots
 
@@ -106,13 +109,13 @@ See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replac
 </tr>
 </table>
 
-In phone landscape, playlist / album / chart details switch to a two-pane layout:
+The chart and recommended playlist grids add columns as the available width increases. When there is enough available width (around 600 dp or more), playlist / album / chart details use a two-pane layout, as shown below.
 
 <img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="Chart detail in phone landscape">
 
 ## Building from source
 
-Requires Node.js ≥ 22, JDK 17 and the Android SDK (with NDK).
+Requires Node.js 22 (≥ 22.22.1), JDK 17 and the Android SDK (see `android/build.gradle` for versions).
 
 ```bash
 git submodule update --init --recursive
