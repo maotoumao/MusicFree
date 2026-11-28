@@ -132,10 +132,18 @@ export interface AudioError {
 export interface RemoteAction {
     command: RemoteCommand;
     payload?: RemotePayload;
+    /** 原生执行该动作时已执行的 JS 播放意图命令数；与 intentCommandCount() 比对，缺省=原生未上报 */
+    jsIntentCommands?: number;
 }
 
 /** 事件退订 */
 export type Unsubscribe = () => void;
+
+/**
+ * 已发给原生的播放意图命令数：play / pause / stop / setAudio / reset 各 +1，setup 时归零
+ * 与原生 TurboModule 入口的计数同口径（含被原生拒绝的调用），用于给远程 play/pause 定序
+ */
+let intentCommandsSent = 0;
 
 /** setup 默认值：默认不开缓存；调用方只传想改的字段 */
 const DEFAULT_SETUP: SetupOptions = {
@@ -194,19 +202,35 @@ const progressDispatcher =
 /** 引擎把手：命令透传（输出回填枚举）+ typed 事件 + setSourceResolver。usage：`audioEngine.play()` */
 export const audioEngine = {
     getVersion: (): string => Native.getEngineVersion(),
-    setup: (options?: Partial<SetupOptions>): Promise<void> =>
-        Native.setup({ ...DEFAULT_SETUP, ...options }),
+    setup: (options?: Partial<SetupOptions>): Promise<void> => {
+        intentCommandsSent = 0;
+        return Native.setup({ ...DEFAULT_SETUP, ...options });
+    },
+    /** 已发给原生的播放意图命令数（口径见 intentCommandsSent） */
+    intentCommandCount: (): number => intentCommandsSent,
 
     setAudio: (
         item: AudioItem,
         autoPlay: boolean,
         next: AudioItem | null,
-    ): Promise<void> => Native.setAudio(item, autoPlay, next),
+    ): Promise<void> => {
+        intentCommandsSent++;
+        return Native.setAudio(item, autoPlay, next);
+    },
     setNext: (next: AudioItem | null): Promise<void> => Native.setNext(next),
 
-    play: (): Promise<void> => Native.play(),
-    pause: (): Promise<void> => Native.pause(),
-    stop: (): Promise<void> => Native.stop(),
+    play: (): Promise<void> => {
+        intentCommandsSent++;
+        return Native.play();
+    },
+    pause: (): Promise<void> => {
+        intentCommandsSent++;
+        return Native.pause();
+    },
+    stop: (): Promise<void> => {
+        intentCommandsSent++;
+        return Native.stop();
+    },
     seekTo: (seconds: number): Promise<void> => Native.seekTo(seconds),
     setRate: (rate: number): Promise<void> => Native.setRate(rate),
     getRate: (): Promise<number> => Native.getRate(),
@@ -217,7 +241,10 @@ export const audioEngine = {
     getState: async (): Promise<PlaybackState> =>
         (await Native.getState()) as PlaybackState,
     updateMeta: (item: AudioItem): Promise<void> => Native.updateMeta(item),
-    reset: (): Promise<void> => Native.reset(),
+    reset: (): Promise<void> => {
+        intentCommandsSent++;
+        return Native.reset();
+    },
 
     setCustomNotificationButtons: (buttons: CustomNotificationButtons): void =>
         Native.setCustomNotificationButtons(buttons),
@@ -276,6 +303,7 @@ export const audioEngine = {
             cb({
                 command: e.command as RemoteCommand,
                 payload: e.payload ?? undefined,
+                jsIntentCommands: e.jsIntentCommands ?? undefined,
             }),
         );
         return () => sub.remove();

@@ -17,6 +17,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import java.util.IdentityHashMap
 
 /**
  * 交给 MediaSession 的播放器包装，只有远程控制（通知/锁屏/蓝牙/车机）经过它；引擎自身直接操作 ExoPlayer：
@@ -45,12 +46,25 @@ class MusicFreeForwardingPlayer(
         else -> super.isCommandAvailable(command)
     }
 
-    // 父类把底层播放器的命令变更原样转给监听者（MediaSession 据此通知控制器），这里补上与 getter 一致的上下首命令
-    override fun addListener(listener: Player.Listener) =
-        super.addListener(SkipCommandsListener(listener))
+    /**
+     * 外部监听者 → 包装实例。父类按身份（IdentityHashMap）登记与注销，remove 必须交回 add 时那一个实例
+     */
+    private val skipCommandsListeners = IdentityHashMap<Player.Listener, SkipCommandsListener>()
 
-    override fun removeListener(listener: Player.Listener) =
-        super.removeListener(SkipCommandsListener(listener))
+    // 父类把底层播放器的命令变更原样转给监听者（MediaSession 据此通知控制器），这里补上与 getter 一致的上下首命令
+    override fun addListener(listener: Player.Listener) {
+        val wrapped = synchronized(skipCommandsListeners) {
+            skipCommandsListeners.getOrPut(listener) { SkipCommandsListener(listener) }
+        }
+        super.addListener(wrapped)
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        val wrapped = synchronized(skipCommandsListeners) {
+            skipCommandsListeners.remove(listener)
+        } ?: return
+        super.removeListener(wrapped)
+    }
 
     override fun seekToNext() = onRemoteCommand(CMD_NEXT)
     override fun seekToNextMediaItem() = onRemoteCommand(CMD_NEXT)
@@ -73,10 +87,7 @@ class MusicFreeForwardingPlayer(
         onRemoteCommand(if (playWhenReady) CMD_PLAY else CMD_PAUSE)
     }
 
-    /**
-     * 逐个转发监听回调，只改写可用命令；Kotlin 的 `by` 委托不会转发 Java 接口的 default 方法，故不能省。
-     * 按被包装的监听者判等，父类 removeListener 才能找回 addListener 时登记的那一个
-     */
+    /** 逐个转发监听回调，只改写可用命令；Kotlin 的 `by` 委托不会转发 Java 接口的 default 方法，故不能省 */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     private class SkipCommandsListener(private val delegate: Player.Listener) : Player.Listener {
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) =
@@ -137,11 +148,6 @@ class MusicFreeForwardingPlayer(
         override fun onCues(cues: MutableList<Cue>) = delegate.onCues(cues)
         override fun onCues(cueGroup: CueGroup) = delegate.onCues(cueGroup)
         override fun onMetadata(metadata: Metadata) = delegate.onMetadata(metadata)
-
-        override fun equals(other: Any?): Boolean =
-            other is SkipCommandsListener && other.delegate == delegate
-
-        override fun hashCode(): Int = delegate.hashCode()
     }
 
     companion object {

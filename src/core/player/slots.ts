@@ -434,10 +434,10 @@ export class SlotController {
                 this.stop();
                 break;
             case RemoteCommand.Play:
-                this.#syncRemoteIntent('playing');
+                this.#syncRemoteIntent('playing', action.jsIntentCommands);
                 break;
             case RemoteCommand.Pause:
-                this.#syncRemoteIntent('paused');
+                this.#syncRemoteIntent('paused', action.jsIntentCommands);
                 break;
             // duck：原生不发，JS 只认 onStateChange
         }
@@ -446,9 +446,22 @@ export class SlotController {
     /**
      * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：只同步意图，不再命令原生，避免回声
      * 瞬时焦点丢失由系统自动恢复，原生不上报，意图保持不变
+     *
+     * 定序：原生回带它执行该动作时已执行的 JS 命令数，轮到本 op 时与 JS 已发出的数比对；
+     * JS 发得更多，说明有命令在该远程动作之后才在原生落地，以那条命令的意图为准，丢弃本次。
+     * 在 op 里比对而不是事件到达时：排在前面的 op 也可能在此之后才把命令发出去
      */
-    #syncRemoteIntent(intent: 'playing' | 'paused'): void {
+    #syncRemoteIntent(
+        intent: 'playing' | 'paused',
+        jsIntentCommands: number | undefined,
+    ): void {
         this.#reconcile(() => {
+            if (
+                jsIntentCommands !== undefined &&
+                jsIntentCommands !== audioEngine.intentCommandCount()
+            ) {
+                return Promise.resolve();
+            }
             this.#onUserCommand();
             if (intent === 'paused') {
                 // 停止态不降级为暂停：停止后的恢复要重建当前槽
@@ -576,10 +589,8 @@ export class SlotController {
         const idx = this.#queue.indexOf(cur.item);
         let target: MusicItem | undefined;
         if (idx < 0) {
-            // 当前曲已不在队列（播放中被移出后自然晋升而来）：下一首优先已预取的 next，否则回到队首
-            target =
-                (delta > 0 ? this.#next?.item : undefined) ??
-                this.#queue.at(0);
+            // 当前曲已不在队列（播放中被移出后自然晋升而来）：没有相对位置可走，上 / 下一首都回到队首
+            target = this.#queue.at(0);
         } else {
             const targetIdx =
                 delta > 0

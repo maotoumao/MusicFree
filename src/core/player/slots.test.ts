@@ -3,14 +3,28 @@
  * 一次性清零、Single 循环下标志优先，以及未置位时原生未晋升的续播回归
  * 原生桥 @/native/audioEngine 被 mock；resolver / cache / queue / hooks 用最小 fake
  */
+/** 已发给原生的播放意图命令数（与真实桥同口径：setAudio / play / pause / stop / reset） */
+const mockIntentCommands = { sent: 0 };
 jest.mock('@/native/audioEngine', () => ({
     audioEngine: {
         setup: jest.fn(async () => undefined),
-        setAudio: jest.fn(async () => undefined),
+        intentCommandCount: jest.fn(() => mockIntentCommands.sent),
+        setAudio: jest.fn(async () => {
+            mockIntentCommands.sent++;
+        }),
         setNext: jest.fn(async () => undefined),
-        play: jest.fn(async () => undefined),
-        pause: jest.fn(async () => undefined),
-        stop: jest.fn(async () => undefined),
+        reset: jest.fn(async () => {
+            mockIntentCommands.sent++;
+        }),
+        play: jest.fn(async () => {
+            mockIntentCommands.sent++;
+        }),
+        pause: jest.fn(async () => {
+            mockIntentCommands.sent++;
+        }),
+        stop: jest.fn(async () => {
+            mockIntentCommands.sent++;
+        }),
         seekTo: jest.fn(async () => undefined),
         setRate: jest.fn(async () => undefined),
         setSourceResolver: jest.fn(() => () => undefined),
@@ -195,12 +209,18 @@ function capturedProgress(): (
 }
 
 /** setup 时注册的远程控制回调（用它模拟耳机 / 通知等原生侧命令） */
-function capturedRemote(): (action: { command: string }) => void {
+function capturedRemote(): (action: {
+    command: string;
+    jsIntentCommands?: number;
+}) => void {
     const call = engine.onRemote.mock.calls.at(-1);
     if (!call) {
         throw new Error('onRemote 未注册');
     }
-    return call[0] as (action: { command: string }) => void;
+    return call[0] as (action: {
+        command: string;
+        jsIntentCommands?: number;
+    }) => void;
 }
 
 /** 让 controller 的 reconciler 排空（op 是内部入队的，没有句柄可 await） */
@@ -217,6 +237,7 @@ async function finishAutoSkip(): Promise<void> {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockIntentCommands.sent = 0;
     mockDelays.length = 0;
     mockPendingDelays.length = 0;
 });
@@ -1290,6 +1311,75 @@ describe('SlotController · 原生侧的播放 / 暂停', () => {
 
         expect(engine.setAudio).toHaveBeenCalledTimes(1);
         expect(engine.play).not.toHaveBeenCalled();
+    });
+});
+
+describe('SlotController · 远程意图与 JS 命令定序', () => {
+    it('原生回带的计数与 JS 已发出的一致：采纳远程暂停', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        capturedRemote()({
+            command: 'pause',
+            jsIntentCommands: engine.intentCommandCount(),
+        });
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(false);
+    });
+
+    it('远程暂停之后 App 内已恢复、事件才到：丢弃迟到的暂停', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        // 原生执行蓝牙暂停时，JS 只发出过这么多命令
+        const atNativePause = engine.intentCommandCount();
+
+        await controller.resume(); // App 内恢复，原生在暂停之后执行
+        capturedRemote()({ command: 'pause', jsIntentCommands: atNativePause });
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(true);
+    });
+
+    it('事件到达时计数相等、但排在前面的命令随后才发出：同样丢弃', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        const atNativePause = engine.intentCommandCount();
+
+        // App 内恢复已排队、还没把 play 发给原生；远程暂停事件此刻到达，计数仍相等
+        const resumed = controller.resume();
+        expect(engine.intentCommandCount()).toBe(atNativePause);
+        capturedRemote()({ command: 'pause', jsIntentCommands: atNativePause });
+        await resumed;
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        // 恢复的 play 在远程暂停之后才落地：最终在播
+        expect(lastSetAudio().autoPlay).toBe(true);
+    });
+
+    it('反向：远程播放之后 App 内又暂停、事件才到：丢弃迟到的播放', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        await controller.pause();
+        const atNativePlay = engine.intentCommandCount();
+
+        await controller.pause();
+        capturedRemote()({ command: 'play', jsIntentCommands: atNativePlay });
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(false);
     });
 });
 

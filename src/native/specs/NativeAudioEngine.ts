@@ -195,6 +195,12 @@ export interface RemoteEvent {
     /** RemoteCommand */
     command: string;
     payload?: RemotePayload;
+    /**
+     * 原生执行该远程动作时，已执行的 JS 播放意图命令数（play / pause / stop / setAudio / reset 各计 1，setup 归零）
+     * JS 与自己已发出的同口径计数比对：不相等说明之后还有 JS 命令落地，远程的 play/pause 不再采纳
+     * 目前只有 Android 上报；iOS 尚未上报（缺省时 JS 直接采纳），后续补齐
+     */
+    jsIntentCommands?: number;
 }
 
 /** onResolveSource payload：请 JS 解析某槽音源。 */

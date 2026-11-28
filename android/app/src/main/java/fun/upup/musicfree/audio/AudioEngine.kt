@@ -118,8 +118,11 @@ object AudioEngine {
         fun onEmbeddedArtwork(item: SlotItem, uri: String)
         /** 请 JS 解析某槽音源；JS 解析完调 provideSource(requestId) 回填。 */
         fun onResolveSource(requestId: Int, item: SlotItem)
-        /** 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）；play/pause 为原生已执行的意图变化，供 JS 同步。 */
-        fun onRemote(command: String)
+        /**
+         * 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）；play/pause 为原生已执行的意图变化，供 JS 同步。
+         * jsIntentCommands=此刻已执行的 JS 播放意图命令数
+         */
+        fun onRemote(command: String, jsIntentCommands: Int)
         /** 通知栏自定义按钮被点击；原生不解释含义，由 JS 按当前状态决策。 */
         fun onCustomNotificationButton(button: String)
     }
@@ -225,10 +228,17 @@ object AudioEngine {
 
     /**
      * 远程上/下一首的往返保活：暂停态 ExoPlayer 已放掉自己的唤醒锁，蓝牙按键分发也不持锁，
-     * 「主线程 → JS → setAudio」途中 CPU 可能休眠。到达时持锁（带超时兜底），setAudio 落地或停止时放掉，
-     * 之后由 ExoPlayer 按播放态自行持锁
+     * 「主线程 → JS → setAudio」途中 CPU 可能休眠。到达时持锁，靠超时自然释放（连按时后一次续期，
+     * 不在 setAudio 出口手动放，免得放掉后一次往返仍需要的锁）；停止 / 清空 / 释放时提前放掉
      */
     private var remoteSkipWakeLock: PowerManager.WakeLock? = null
+
+    /**
+     * 已执行的 JS 播放意图命令数：TurboModule 入口的 play / pause / stop / setAudio / reset 各 +1，
+     * 在主线程按到达顺序累加，setup 时归零（JS 侧同口径计数）。随远程 play/pause 上报，
+     * JS 据此判断该远程动作之后是否还有自己的命令要落地
+     */
+    private var jsIntentCommands = 0
 
     val mediaSession: MediaSession?
         get() = session
@@ -267,6 +277,11 @@ object AudioEngine {
             cancelStalePending()
         }
     }
+
+    /** TurboModule 入口在转交命令前调用；与随后的命令同序排进主线程 */
+    fun countJsIntentCommand() = runOnMain { jsIntentCommands++ }
+
+    fun resetJsIntentCommands() = runOnMain { jsIntentCommands = 0 }
 
     fun acknowledgeProgress(deliveryId: Int) = runOnMain {
         progressMailbox.acknowledge(deliveryId)?.let(::emitProgressDelivery)
@@ -344,10 +359,9 @@ object AudioEngine {
                     remoteSkipWakeLock?.acquire(REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS)
                     ensureServiceBound() // 暂停久了服务可能已退出前台或被销毁：切歌前先把通知托管恢复
                 }
-                // 会话直接驱动播放器出声，绕过了 play() 里的绑定，这里补上，免得出声却没有通知
-                MusicFreeForwardingPlayer.CMD_PLAY -> ensureServiceBound()
+                MusicFreeForwardingPlayer.CMD_PLAY -> onRemotePlay()
             }
-            listener?.onRemote(cmd)
+            listener?.onRemote(cmd, jsIntentCommands)
         }
         // 通知点击主体拉起 MainActivity 把 app 带到前台（singleTask：热态回前台、冷态启动）
         val openApp = PendingIntent.getActivity(
@@ -488,7 +502,6 @@ object AudioEngine {
             p.currentMediaItemIndex == 0 && p.mediaItemCount >= 2
         ) {
             advanceToPrefetched(p, item, autoPlay, next)
-            releaseRemoteSkipWakeLock()
             return@runOnMain
         }
         // 整体重建两槽：先建 curr source（不碰 slots）；不支持的 streamType 直接失败，别发布无法播的槽
@@ -501,7 +514,6 @@ object AudioEngine {
             p.clearMediaItems() // 别让旧曲继续播：状态是 error，声音也要停
             listener?.onError(item, SLOT_CURRENT, ERR_UNSUPPORTED, "unsupported streamType: ${item.streamType}")
             emitState()
-            releaseRemoteSkipWakeLock()
             return@runOnMain
         }
         loading = true
@@ -523,7 +535,6 @@ object AudioEngine {
         p.setMediaSources(sources)
         p.prepare()
         p.playWhenReady = autoPlay
-        releaseRemoteSkipWakeLock()
     }
 
     /**
@@ -694,6 +705,21 @@ object AudioEngine {
         simpleCache?.release()
         simpleCache = null
         releaseRemoteSkipWakeLock()
+    }
+
+    /**
+     * 会话的播放键直接驱动播放器（停止 / 出错后的 IDLE 由会话先 prepare），绕过了 play()：
+     * 这里补上同样的服务绑定与状态记账，免得出声却没有通知，或已在播仍报 error / stopped
+     */
+    private fun onRemotePlay() {
+        ensureServiceBound()
+        val p = player ?: return
+        if ((stopped || errored) && p.playbackState != Player.STATE_IDLE) {
+            stopped = false
+            errored = false
+            loading = p.playbackState != Player.STATE_READY
+        }
+        emitState()
     }
 
     private fun releaseRemoteSkipWakeLock() {
@@ -885,7 +911,7 @@ object AudioEngine {
             // 原生自行暂停（拔耳机 / 音频焦点永久丢失 / 被抑制过久）JS 无从得知，按远程暂停上报以同步播放意图；
             // 瞬时焦点丢失只置 suppression、不改 playWhenReady，系统会自动恢复，不在此列
             if (!playWhenReady && reason in NATIVE_PAUSE_REASONS) {
-                listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE)
+                listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE, jsIntentCommands)
             }
             emitState()
         }
