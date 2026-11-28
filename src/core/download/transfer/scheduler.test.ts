@@ -57,9 +57,14 @@ jest.mock('@/infra/timer', () => ({
                 : new Promise<void>(() => undefined);
         }
         return new Promise<void>((resolve, reject) => {
-            const id = setTimeout(resolve, ms);
+            const id = setTimeout(() => {
+                mockPendingDelays.delete(id);
+                resolve();
+            }, ms);
+            mockPendingDelays.add(id);
             opts?.signal?.addEventListener('abort', () => {
                 clearTimeout(id);
+                mockPendingDelays.delete(id);
                 const error = new Error('Aborted');
                 error.name = 'AbortError';
                 reject(error);
@@ -67,6 +72,19 @@ jest.mock('@/infra/timer', () => ({
         });
     },
 }));
+
+/**
+ * 用例结束时仍挂着的间隔等待（如 60 秒间隔）：不清掉的话会在 Jest 环境销毁后醒来，
+ * 单进程跑全量时让进程以非零码退出
+ */
+const mockPendingDelays = new Set<ReturnType<typeof setTimeout>>();
+
+afterEach(() => {
+    for (const id of mockPendingDelays) {
+        clearTimeout(id);
+    }
+    mockPendingDelays.clear();
+});
 
 /** 让 delay 直接失败，模拟原生计时器起不来 */
 let mockTimerDown = false;

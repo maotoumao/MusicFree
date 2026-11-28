@@ -113,8 +113,9 @@ it('换歌等待期间重新打开的旧曲面板：新曲提交后、导航前�
     expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
 });
 
-it('换歌被拒（当前曲仍是旧曲）：只在接管前清一次，不再清掉用户刚打开的面板', async () => {
+it('换歌被拒（当前曲仍是旧曲）：只在接管前清一次，不再清场也不跳页', async () => {
     jest.mocked(closeBlockingOverlays).mockClear();
+    jest.mocked(navigationRef.navigate).mockClear();
     const item = { platform: '本地', id: 'z', title: 'z' } as MusicItem;
     jest.mocked(localMusic.resolveMusicFile).mockResolvedValue({
         item,
@@ -130,6 +131,7 @@ it('换歌被拒（当前曲仍是旧曲）：只在接管前清一次，不再�
     emitUrl('content://media/z.mp3');
     await flush();
     expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
 });
 
 it('文件解析失败：不清场、不换歌', async () => {
