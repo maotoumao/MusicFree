@@ -52,8 +52,7 @@ export function setCurrentLine(line: ActiveLine): void {
  * 相同引用不再往下扇出：`NO_ACTIVE_LINE` 这类哨兵会被反复写入（无词的歌之间
  * 切换、关联 / 编辑 / 恢复默认歌词都会走一次），而扇出的终点是桌面歌词的原生
  * 调用——状态栏条直接赋文本、卡片会先 `animate().cancel()`，重复通知正撞上切歌
- * 淡入淡出时会把动画截断。此前挂在 `atomStore.sub` 上时由 jotai 的 `Object.is`
- * 挡着，改成手动扇出后这道闸门要自己补回来。
+ * 淡入淡出时会把动画截断。手动扇出没有 jotai 的 `Object.is` 去重，这道闸门要自己做。
  * 比对基准取 `readLatest` 而非 atom 当前值：后台不写 atom，拿 atom 比会与
  * 「上一次发布的值」脱节
  */

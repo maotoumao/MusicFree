@@ -25,7 +25,7 @@ class MusicFreeAudioService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         AudioEngine.mediaSession
 
-    // 划掉最近任务：播放中(含缓冲)继续后台播放；未在播放则解绑 keep-alive 让 bound service 能被销毁 → 停服务撤通知（对齐改动前「划掉即退出」）
+    // 划掉最近任务：播放中(含缓冲)继续后台播放；未在播放则解绑 keep-alive 让 bound service 能被销毁 → 停服务撤通知（划掉即退出）
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (AudioEngine.isPlaybackActive()) return
         AudioEngine.releaseKeepAliveController()

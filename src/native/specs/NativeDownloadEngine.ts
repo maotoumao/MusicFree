@@ -40,10 +40,10 @@ export interface DownloadRequest {
      * 故「同进程唯一写者」这个前提在自选的公共目录下**不再成立**：同名文件可能由别的应用
      * 或用户自己放进来。路径占用与发布原子性因此只在私有目录下是强保证；公共目录下
      * 由 reservedPaths + no-replace 落盘尽力避让（rename 策略会自增后缀），
-     * 跨进程与路径别名仍不防（完整原子 no-replace 留 A4）
+     * 跨进程与路径别名不防（没有完整原子的 no-replace）
      */
     destDir: string;
-    /** staging 临时文件名基（安全 hash，而非可能冲突的标题名）；`.part`、`.part.meta` 和 finalizing 副本均据此命名 */
+    /** staging 临时文件名基（安全 hash，而非可能冲突的标题名）；`.part` 据此命名 */
     stagingKey: string;
     /** 最终发布文件名（不含扩展名）；扩展名由容器嗅探结果追加。fail/overwrite 下需同目录唯一，rename 下作为自增后缀的基名 */
     finalName: string;
@@ -62,7 +62,7 @@ export interface DownloadSetupOptions {
     progressIntervalMs: number;
 }
 
-/** A4 聚合通知上下文；低频更新，语言变化时重推 texts */
+/** 聚合通知上下文；低频更新，语言变化时重推 texts */
 export interface NotificationContext {
     /** JS 队列里还没 start 的待下载数（用于「下载中 N，另 M 排队」） */
     pendingCount: number;
@@ -192,13 +192,13 @@ export interface NotificationActionEvent {
 
 /**
  * 自研原生后台下载引擎 TurboModule
- * JS 持有权威队列及并发、间隔策略；A1 原生负责已 start 任务的可靠传输和进度汇报：
+ * JS 持有权威队列及并发、间隔策略；原生负责已 start 任务的可靠传输和进度汇报：
  * OkHttp 流式写入 `.part` → magic-byte 容器嗅探定扩展名（回退 Content-Type / URL）→ 原子发布 → 内嵌 tag → onComplete
- * A1 的前台服务支持切后台传输：**首个任务启动时才启动服务和通知；没有活动任务时停止服务并移除通知**
- * 完成回执经 getUnackedCompletions / ackCompletion 落地；活动任务跨进程重连属于后续里程碑
+ * 前台服务支持切后台传输：**首个任务启动时才启动服务和通知；没有活动任务时停止服务并移除通知**
+ * 完成回执经 getUnackedCompletions / ackCompletion 落地；活动任务不跨进程重连
  * 命令走方法；原生自主状态转移（begin / progress / finalizing / complete / error / canceled）走事件
  * 身份三分：`taskId`（队列记录）+ `attemptId`（网络执行代次，事件回带）+ `contentKey`（字节身份，绑 .part）
- * A1 支持同进程内基于 `.part` 的续传；`.part.meta`、If-Range 和活动任务跨进程重连属于后续里程碑
+ * 只支持同进程内基于 `.part` 的续传；不写 `.part.meta`、不发 If-Range
  * iOS 暂无实现：使用 get（而非 getEnforcing）避免 import 失败；桥层由 required() 守卫，在调用时明确报告 unsupported
  */
 export interface Spec extends TurboModule {
@@ -206,24 +206,24 @@ export interface Spec extends TurboModule {
     setup(options: DownloadSetupOptions): Promise<void>;
     /**
      * 统一启动、续传和重下入口；返回包含磁盘已有字节数的受理确认
-     * A1 使用 `.part` 大小发起 Range；服务端返回 206 时续传，返回 200 时截断并从头下载
-     * 并发由 JS 控制，原生线程池提供安全上限；`.part.meta`、If-Range 和跨进程重连属于后续里程碑
+     * 用 `.part` 大小发起 Range；服务端返回 206 时续传，返回 200 时截断并从头下载
+     * 并发由 JS 控制，原生线程池提供安全上限
      */
     start(request: DownloadRequest): Promise<StartAck>;
     /** 暂停网络读取并保留 `.part`，暂停任务不占传输槽；再次 start 时续传 */
     pause(taskId: string): Promise<void>;
-    /** 取消：A1 删除 `.part`，不删除已发布文件，并发送 onCanceled；其余临时资源清理属于后续里程碑 */
+    /** 取消：删除 `.part`，不删除已发布文件，并发送 onCanceled */
     cancel(taskId: string): Promise<void>;
     /**
      * 查询当前活动任务，用于 App 回到前台时重连
-     * A1 仅返回内存中的传输中或暂停任务，不扫描磁盘 `.part`
+     * 只返回内存中的传输中或暂停任务，不扫描磁盘 `.part`
      */
     getActiveTasks(): Promise<ActiveDownload[]>;
-    /** A4 获取尚未被 JS 入账的终态完成回执；JS 入账后调用 ackCompletion 清除 */
+    /** 获取尚未被 JS 入账的终态完成回执；JS 入账后调用 ackCompletion 清除 */
     getUnackedCompletions(): Promise<CompletionReceipt[]>;
-    /** A4 确认终态已入账，并幂等清除对应的磁盘完成回执 */
+    /** 确认终态已入账，并幂等清除对应的磁盘完成回执 */
     ackCompletion(taskId: string): void;
-    /** A4 更新聚合通知上下文，包括待下载数、等待原因和本地化文案 */
+    /** 更新聚合通知上下文，包括待下载数、等待原因和本地化文案 */
     setNotificationContext(context: NotificationContext): void;
     /**
      * 清理 `downloadRoot` 下 stagingKey 不在存活集合中的残留 `.part`（孤儿文件）
@@ -241,7 +241,7 @@ export interface Spec extends TurboModule {
     readonly onBegin: EventEmitter<DownloadBeginEvent>;
     /** 传输进度（已节流） */
     readonly onProgress: EventEmitter<DownloadProgressEvent>;
-    /** A2/A3 进入定稿（嗅探、写 tag 或发布） */
+    /** 进入定稿（嗅探、写 tag 或发布） */
     readonly onFinalizing: EventEmitter<DownloadFinalizingEvent>;
     /** 文件已发布；扩展名由 magic-byte 嗅探得出（回退 Content-Type / URL），已内嵌 tag */
     readonly onComplete: EventEmitter<DownloadCompleteEvent>;
@@ -251,7 +251,7 @@ export interface Spec extends TurboModule {
     readonly onCanceled: EventEmitter<DownloadCanceledEvent>;
     /** worker 已退出、任务静止可续（主动暂停与服务超时暂停均发） */
     readonly onPaused: EventEmitter<DownloadPausedEvent>;
-    /** 用户点前台通知按钮（实现见后续里程碑） */
+    /** 用户点前台通知按钮（原生暂未发送） */
     readonly onNotificationAction: EventEmitter<NotificationActionEvent>;
 }
 
