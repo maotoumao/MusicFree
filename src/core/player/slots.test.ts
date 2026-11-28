@@ -1325,3 +1325,27 @@ describe('SlotController · 当前曲不在队列时切歌', () => {
         expect(lastSetAudio().item.id).toBe(A.id);
     });
 });
+
+describe('SlotController · 字节缓存键', () => {
+    it.each([
+        [true, { url: 'https://cdn/a.mp3', cacheByKey: false }],
+        [undefined, { url: 'https://cdn/a.mp3' }],
+    ])('approximate=%s 时交给原生的源为 %j', async (approximate, expected) => {
+        const resolve = jest.fn(async () => ({
+            ok: true as const,
+            source: {
+                source: { url: 'https://cdn/a.mp3' },
+                streamType: StreamType.Progressive,
+                quality: 'high' as const,
+                approximate,
+            },
+        }));
+        const { controller } = makeController(RepeatMode.Queue, { resolve });
+        await controller.setup();
+        await controller.play(A);
+
+        expect(await capturedResolveSource()(lastSetAudio().item)).toEqual(
+            expected,
+        );
+    });
+});

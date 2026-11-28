@@ -12,6 +12,11 @@ export interface ResolvedSource {
     source: AudioSource;
     streamType: StreamType;
     quality: QualityKey;
+    /**
+     * 实际资源与缓存键不精确对应（音质回退到别的档 / 相似歌兜底）：不作原生字节缓存键、不落盘，
+     * 否则不同文件的字节会拼进同一缓存桶。缺省=精确
+     */
+    approximate?: boolean;
 }
 
 /**
@@ -67,6 +72,8 @@ interface CacheEntry {
     quality: QualityKey;
     resolvedAt: number;
     maxAgeMs: number;
+    /** 只存在于内存条目（不精确的结果不落盘） */
+    approximate?: boolean;
 }
 
 /** 合法的 streamType 字符串（防落盘数据被篡改成非法枚举）；音质校验走 utils 的 isQualityKey */
@@ -146,6 +153,7 @@ export class SourceCache {
             source: entry.source,
             streamType: entry.streamType,
             quality: entry.quality,
+            ...(entry.approximate ? { approximate: true } : {}),
         };
     }
 
@@ -248,7 +256,7 @@ export class SourceCache {
         return Date.now() - entry.resolvedAt >= entry.maxAgeMs;
     }
 
-    /** 写缓存；maxAge=0 从不缓存；带鉴权头的源只进内存不落盘（避免凭证明文持久化） */
+    /** 写缓存；maxAge=0 从不缓存；带鉴权头的源（避免凭证明文持久化）与不精确的结果只进内存不落盘 */
     #put(
         cacheKey: string,
         resolved: ResolvedSource,
@@ -264,10 +272,11 @@ export class SourceCache {
             quality: resolved.quality,
             resolvedAt: Date.now(),
             maxAgeMs,
+            ...(resolved.approximate ? { approximate: true } : {}),
         };
         this.#entries.delete(cacheKey);
         this.#entries.set(cacheKey, entry);
-        if (!hasSensitiveHeaders(entry.source)) {
+        if (!resolved.approximate && !hasSensitiveHeaders(entry.source)) {
             // 落盘失败不能牽连播放：吞掉持久化异常，内存缓存照常
             try {
                 setObject(this.#mmkv, cacheKey, entry);

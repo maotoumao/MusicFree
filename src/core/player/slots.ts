@@ -389,7 +389,10 @@ export class SlotController {
             this.#reissueStreamType(match.which, match.slot.slotId);
             return null;
         }
-        return resolved.source;
+        // 实际资源与槽的 cacheKey 不精确对应：告诉原生别按 cacheKey 分桶，免得不同文件的字节拼进同一桶
+        return resolved.approximate
+            ? { ...resolved.source, cacheByKey: false }
+            : resolved.source;
     };
 
     /** 一首自然播完：native 已把 next 晋升为 current，照回带的 promoted 对账 + 补新 next */

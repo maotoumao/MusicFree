@@ -141,7 +141,8 @@ object AudioEngine {
         val extractEmbeddedArtwork: Boolean = true,
     )
 
-    private data class ResolvedSource(val url: String, val headers: Map<String, String>)
+    /** cacheByKey=false：实际资源与槽的 cacheKey 不精确对应，字节缓存改按 URL 作键 */
+    private data class ResolvedSource(val url: String, val headers: Map<String, String>, val cacheByKey: Boolean)
 
     private class PendingResolve(val cacheKey: String) {
         val latch = CountDownLatch(1)
@@ -648,10 +649,10 @@ object AudioEngine {
     }
 
     /** JS resolver 回填；source=null 或 requestId 对不上(stale/已取消)则该次解析失败；首个结果胜出。 */
-    fun provideSource(requestId: Int, url: String?, headers: Map<String, String>) {
+    fun provideSource(requestId: Int, url: String?, headers: Map<String, String>, cacheByKey: Boolean = true) {
         val handle = pending[requestId] ?: return
         if (!handle.completed.compareAndSet(false, true)) return
-        if (url != null) handle.result = ResolvedSource(url, headers.toMap()) // 不可变快照，供后续分片安全复用
+        if (url != null) handle.result = ResolvedSource(url, headers.toMap(), cacheByKey) // 不可变快照，供后续分片安全复用
         handle.latch.countDown()
     }
 
@@ -1181,6 +1182,8 @@ object AudioEngine {
             dataSpec.buildUpon()
                 .setUri(resolvedUri)
                 .setHttpRequestHeaders(mergeHeaders(resolved.headers, dataSpec.httpRequestHeaders))
+                // 不精确的资源去掉 cacheKey，缓存按 URL 作键：别把不同文件的字节拼进同一桶
+                .apply { if (!resolved.cacheByKey) setKey(null) }
                 .build()
         }
     }

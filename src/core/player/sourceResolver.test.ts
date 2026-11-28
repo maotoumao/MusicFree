@@ -75,12 +75,19 @@ function createResolver(over: {
     cachedUrl?: string;
     plugin?: Plugin;
     localFiles?: ReturnType<IMediaMeta['getLocalFiles']>;
+    /** 相似歌兜底可用的其它插件（给了即打开兜底开关） */
+    similarPlugins?: Plugin[];
 }) {
     const config = {
-        get: (key: string) =>
-            key === 'basic.useCelluarNetworkPlay'
-                ? over.allowCellular
-                : undefined,
+        get: (key: string) => {
+            if (key === 'basic.useCelluarNetworkPlay') {
+                return over.allowCellular;
+            }
+            if (key === 'basic.tryChangeSourceWhenPlayFail') {
+                return over.similarPlugins !== undefined;
+            }
+            return undefined;
+        },
     } as unknown as IConfig;
     const mediaMeta = {
         getLocalFiles: () =>
@@ -94,7 +101,7 @@ function createResolver(over: {
             _key: string,
             factory: () => Promise<{ resolved: unknown } | null>,
         ) => {
-            if (over.plugin) {
+            if (over.plugin || over.similarPlugins) {
                 return (await factory())?.resolved ?? null;
             }
             return over.cachedUrl
@@ -115,7 +122,7 @@ function createResolver(over: {
         getAlternative: () => null,
         getByPlatform: () => undefined,
         getByMediaItem: () => over.plugin,
-        getAll: () => [],
+        getAll: () => over.similarPlugins ?? [],
         isEnabled: () => true,
     } as unknown as IPluginManager;
     const resolver = new SourceResolver({
@@ -719,5 +726,76 @@ describe('音质回退链', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describe('缓存键是否精确', () => {
+    function pluginWith(getMediaSource: jest.Mock, platform = 'demo'): Plugin {
+        return {
+            platform,
+            supportedMethods: new Set(['getMediaSource']),
+            methods: { getMediaSource },
+            definition: {},
+        } as unknown as Plugin;
+    }
+
+    it('请求音质直接命中：结果精确', async () => {
+        const getMediaSource = jest
+            .fn()
+            .mockResolvedValue({ url: 'https://cdn/standard.mp3' });
+        const { resolver } = createResolver({
+            plugin: pluginWith(getMediaSource),
+        });
+
+        const outcome = await resolver.resolve(item, 'standard');
+
+        expect(outcome.ok && outcome.source.approximate).toBeFalsy();
+    });
+
+    it('回退到别的音质：标为不精确', async () => {
+        const getMediaSource = jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ url: 'https://cdn/high.mp3' });
+        const { resolver } = createResolver({
+            plugin: pluginWith(getMediaSource),
+        });
+
+        const outcome = await resolver.resolve(item, 'standard');
+
+        expect(outcome).toMatchObject({
+            ok: true,
+            source: { quality: 'high', approximate: true },
+        });
+    });
+
+    it('相似歌兜底：即使音质一致也标为不精确', async () => {
+        const foreign = {
+            platform: 'other',
+            supportedMethods: new Set(['search', 'getMediaSource']),
+            methods: {
+                search: jest.fn().mockResolvedValue({
+                    data: [{ platform: 'other', id: 'x', title: 't' }],
+                }),
+                getMediaSource: jest
+                    .fn()
+                    .mockResolvedValue({ url: 'https://other/x.mp3' }),
+            },
+            definition: {},
+        } as unknown as Plugin;
+        const { resolver } = createResolver({ similarPlugins: [foreign] });
+
+        const outcome = await resolver.resolve(item, 'standard', {
+            allowSimilarFallback: true,
+        });
+
+        expect(outcome).toMatchObject({
+            ok: true,
+            source: {
+                source: { url: 'https://other/x.mp3' },
+                quality: 'standard',
+                approximate: true,
+            },
+        });
     });
 });

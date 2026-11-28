@@ -44,8 +44,8 @@ const NETWORK_PROBE_TIMEOUT_MS = 1500;
 /** getMediaSource 出错后重试前的延时（毫秒，对齐 legacy） */
 const RETRY_DELAY_MS = 150;
 
-/** 一个候选解析结果：可播音源 + 用于定缓存 TTL 的 maxAge */
-type Candidate = { resolved: ResolvedSource; maxAge?: number };
+/** 一个候选解析结果：可播音源 + 用于定缓存 TTL 的 maxAge + 是否来自相似歌兜底 */
+type Candidate = { resolved: ResolvedSource; maxAge?: number; similar?: boolean };
 
 /**
  * 一次 getMediaSource 调用的结果：拿到源 / 这一档没有源（插件正常返回空）/ 插件抛错 / 超时或预算耗尽
@@ -274,8 +274,8 @@ export class SourceResolver {
         quality: QualityKey,
         opts?: ResolveOptions,
     ): Promise<SourceOutcome> {
-        // TODO 缓存键既作解析结果 memo、又作 AudioItem.cacheKey（原生字节桶）；音质回退 / 相似歌换歌后实际来源可能不同，
-        //      且不区分 allowSimilarFallback。下载轮(strict) / 多音质字节隔离接入前需拆分 memo key 与字节 key
+        // 缓存键既作解析结果 memo、又作 AudioItem.cacheKey（原生字节桶）：音质回退 / 相似歌拿到的结果标为不精确，
+        // 原生不按它分桶、也不落盘。memo 不区分 allowSimilarFallback，目前只有播放（允许兜底）一个调用方
         const cacheKey = sourceCacheKey(item, quality);
         // 总预算在任何 I/O 之前起算：本地探测也是 I/O，不能白送它一段不计时的时间
         const deadline = Date.now() + RESOLVE_BUDGET_MS;
@@ -312,9 +312,24 @@ export class SourceResolver {
         if (await this.#blockedByCellular(item)) {
             return { ok: false, reason: 'cellularBlocked' };
         }
-        const resolved = await this.#cache.resolveWith(cacheKey, () =>
-            this.#select(item, quality, opts ?? {}, deadline),
-        );
+        const resolved = await this.#cache.resolveWith(cacheKey, async () => {
+            const candidate = await this.#select(
+                item,
+                quality,
+                opts ?? {},
+                deadline,
+            );
+            if (
+                candidate &&
+                (candidate.similar || candidate.resolved.quality !== quality)
+            ) {
+                return {
+                    ...candidate,
+                    resolved: { ...candidate.resolved, approximate: true },
+                };
+            }
+            return candidate;
+        });
         if (!resolved) {
             return { ok: false, reason: 'unavailable' };
         }
@@ -403,7 +418,7 @@ export class SourceResolver {
         ) {
             const r = await this.#trySimilar(item, quality, deadline);
             if (r) {
-                return r;
+                return { ...r, similar: true };
             }
         }
         return null;

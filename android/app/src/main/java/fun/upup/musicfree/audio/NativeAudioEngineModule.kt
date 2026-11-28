@@ -49,7 +49,8 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
             }
             val url = source.getString("url")
             val headers = source.getMap("headers")?.let { readStringMap(it) } ?: emptyMap()
-            AudioEngine.provideSource(id, url, headers)
+            val cacheByKey = !source.hasKey("cacheByKey") || source.isNull("cacheByKey") || source.getBoolean("cacheByKey")
+            AudioEngine.provideSource(id, url, headers, cacheByKey)
         } catch (e: RuntimeException) {
             // malformed source(类型不对)收敛成一次正常解析失败，别让 native 异常 + loader 空等超时
             AudioEngine.provideSource(id, null, emptyMap())
