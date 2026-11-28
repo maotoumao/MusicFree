@@ -56,6 +56,9 @@ export function RootNavigator() {
             screenOptions={{
                 headerShown: false,
                 animation: 'slide_from_right',
+                // 被压在栈下的页不再响应状态变化重渲（每页都有播放条，进度一拍就是一整栈重渲）；
+                // 转场开始即解冻，回到该页时一次补齐。没有页面依赖失焦期间的渲染
+                freezeOnBlur: true,
             }}
         >
             <Stack.Screen name="Home" component={HomeDrawer} />
