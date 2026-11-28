@@ -139,11 +139,6 @@ npm run android
 2. 关注公众号「一只猫头猫」或 B 站 [不想睡觉猫头猫](https://space.bilibili.com/12866223) 获取最新信息；
 3. 关注猫头猫的 [小红书](https://www.xiaohongshu.com/user/profile/5ce6085200000000050213a6)。
 
-感谢以下小伙伴的推荐，很意外也很惊喜 ~
-
-- 来自**果核剥壳**的安利：<https://mp.weixin.qq.com/s/F6hMbLv_a-Ty0fPA_0P0Rg>
-- 来自**小棉袄**的安利：<https://mp.weixin.qq.com/s/Fqe3o7vcTw0KDKoB-gsQfg>
-
 ## 更新日志
 
 [点击这里](./changelog.md)
