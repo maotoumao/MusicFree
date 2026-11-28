@@ -165,9 +165,16 @@ export class FloatingLyric implements IFloatingLyric {
             );
             this.#unsubs.push(
                 this.#player.subscribeCurrentMusic(item => {
+                    // 浮层配置与具体曲目无关，只有「有没有当前歌」影响显隐；补全元数据、切歌只需刷新兜底文本，
+                    // 不必整份配置往返原生。尚未显示（如上次显示失败）时照旧调谐，保留切歌重试
+                    const needsReconcile =
+                        (this.#currentMusic === null) !== (item === null) ||
+                        !this.#isShown;
                     this.#currentMusic = item;
                     this.#pushContent();
-                    this.#requestReconcile();
+                    if (needsReconcile) {
+                        this.#requestReconcile();
+                    }
                 }),
             );
             this.#unsubs.push(
