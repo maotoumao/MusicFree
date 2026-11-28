@@ -64,9 +64,7 @@ export function ArtistAlbumGrid({
                 <MediaCard
                     source={firstNonBlank(item.artwork)}
                     fallbackIcon="disc-3"
-                    title={
-                        firstNonBlank(item.title) ?? t('media.unknownAlbum')
-                    }
+                    title={firstNonBlank(item.title) ?? t('media.unknownAlbum')}
                     fill
                     onPress={() => openAlbum(item)}
                 />

@@ -87,9 +87,7 @@ afterEach(() => {
 it('切歌只重渲新旧两行', () => {
     set(() => atomStore.set(currentMusicAtom, song('b')));
     expect(values).toMatchObject({ a: false, b: true, c: false });
-    expect([rerenders('a'), rerenders('b'), rerenders('c')]).toEqual([
-        1, 1, 0,
-    ]);
+    expect([rerenders('a'), rerenders('b'), rerenders('c')]).toEqual([1, 1, 0]);
 });
 
 it('当前曲换了另一首：有无未翻转，不重渲', () => {

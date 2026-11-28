@@ -74,7 +74,8 @@ export default function MusicSelectionScreen() {
     const getItemContent = useCallback(
         (item: MusicItem): MediaRowContent => {
             // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
-            const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
+            const artist =
+                firstNonBlank(item.artist) ?? t('media.unknownArtist');
             const album = firstNonBlank(item.album);
             return {
                 title: firstNonBlank(item.title) ?? t('media.unknownTitle'),

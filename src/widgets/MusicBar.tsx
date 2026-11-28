@@ -192,7 +192,10 @@ export function MusicBar() {
         state === PlaybackState.Buffering || state === PlaybackState.Loading;
     // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
     const title = firstNonBlank(current.title) ?? t('media.unknownTitle');
-    const subtitle = [firstNonBlank(current.artist), firstNonBlank(current.album)]
+    const subtitle = [
+        firstNonBlank(current.artist),
+        firstNonBlank(current.album),
+    ]
         .filter(Boolean)
         .join(' · ');
     const playIcon = state === PlaybackState.Playing ? 'pause' : 'play';

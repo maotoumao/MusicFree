@@ -86,4 +86,9 @@ export function usePlaybackRate(): number {
     return useAtomValue(playbackRateAtom);
 }
 
-export { useCanSkipInQueue, useDuration, useHasCurrentMusic, useIsCurrentMusic };
+export {
+    useCanSkipInQueue,
+    useDuration,
+    useHasCurrentMusic,
+    useIsCurrentMusic,
+};
