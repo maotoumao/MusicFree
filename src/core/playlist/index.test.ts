@@ -582,6 +582,10 @@ describe('legacy 自定义封面补迁', () => {
         );
     }
 
+    function persisted(id: string): StoredPlaylistSummary | undefined {
+        return readPersistedIndex().find(p => p.id === id);
+    }
+
     /** 让补迁的复制停在半路，返回放行函数 */
     function holdCopy(): (uri: string) => void {
         let finish!: (uri: string) => void;
@@ -593,7 +597,7 @@ describe('legacy 自定义封面补迁', () => {
         return uri => finish(uri);
     }
 
-    it('迁移后把 legacy 封面复制进托管目录并回写摘要，只做一次', async () => {
+    it('迁移在摘要上登记候选，setup 后复制并与清掉登记同一次写入，只做一次', async () => {
         seedLegacyWithCover();
         mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');
 
@@ -602,15 +606,15 @@ describe('legacy 自定义封面补迁', () => {
 
         expect(mockLocateLegacy).toHaveBeenCalledWith('1', LEGACY_COVER);
         expect(mockPersistLegacy).toHaveBeenCalledTimes(1);
-        expect(mockPersistLegacy).toHaveBeenCalledWith('1', LEGACY_COVER);
-        expect(readPersistedIndex().find(p => p.id === '1')).toMatchObject({
+        expect(persisted('1')).toMatchObject({
             hasCustomArtwork: true,
             artwork: 'file:///managed/1-legacy.jpg',
         });
+        expect(persisted('1')).not.toHaveProperty('legacyArtworkSource');
+        expect(persisted('2')).not.toHaveProperty('legacyArtworkSource');
         expect(
-            playlist.getLocalPlaylists().find(p => p.id === '1')!
-                .hasCustomArtwork,
-        ).toBe(true);
+            playlist.getLocalPlaylists().find(p => p.id === '1'),
+        ).not.toHaveProperty('legacyArtworkSource');
 
         mockPersistLegacy.mockClear();
         await setupFresh();
@@ -631,7 +635,7 @@ describe('legacy 自定义封面补迁', () => {
         ).toBe(false);
     });
 
-    it('副本确定找不到时了结，不再重试', async () => {
+    it('副本确定找不到时清掉登记，不再重试', async () => {
         seedLegacyWithCover();
         mockLocateLegacy.mockResolvedValue(null);
 
@@ -639,49 +643,48 @@ describe('legacy 自定义封面补迁', () => {
         await settle();
 
         expect(mockPersistLegacy).not.toHaveBeenCalled();
-        expect(errorLog.capture).not.toHaveBeenCalled();
+        expect(persisted('1')).not.toHaveProperty('legacyArtworkSource');
         mockLocateLegacy.mockClear();
         await setupFresh();
         await settle();
         expect(mockLocateLegacy).not.toHaveBeenCalled();
     });
 
-    it('复制一时失败不了结，下次启动重试成功', async () => {
+    it('复制一时失败保留登记，下次启动重试成功', async () => {
         seedLegacyWithCover();
         mockPersistLegacy.mockRejectedValueOnce(new Error('EIO'));
 
         await setupFresh();
         await settle();
-        expect(
-            readPersistedIndex().find(p => p.id === '1')!.hasCustomArtwork,
-        ).toBe(false);
+        expect(persisted('1')).toMatchObject({
+            hasCustomArtwork: false,
+            legacyArtworkSource: LEGACY_COVER,
+        });
 
         mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');
         await setupFresh();
         await settle();
-        expect(mockPersistLegacy).toHaveBeenCalledTimes(2);
-        expect(
-            readPersistedIndex().find(p => p.id === '1')!.hasCustomArtwork,
-        ).toBe(true);
+        expect(persisted('1')!.hasCustomArtwork).toBe(true);
     });
 
     it.each([
         ['自设封面', 'file:///picked.jpg'],
         ['恢复自动封面', null],
     ] as const)(
-        '复制期间用户%s：不覆盖、清掉刚复制的文件，且不再重试',
+        '复制期间用户%s：同一次写入清掉登记，不覆盖、清掉刚复制的文件，重启也不复活',
         async (_name, sourceUri) => {
             seedLegacyWithCover();
             const finishCopy = holdCopy();
             const playlist = await setupFresh();
             mockPersist.mockResolvedValueOnce('file:///managed/user.jpg');
             await playlist.setLocalPlaylistArtwork('1', sourceUri);
-            const after = readPersistedIndex().find(p => p.id === '1');
+            const after = persisted('1');
+            expect(after).not.toHaveProperty('legacyArtworkSource');
 
             finishCopy('file:///managed/1-legacy.jpg');
             await settle();
 
-            expect(readPersistedIndex().find(p => p.id === '1')).toEqual(after);
+            expect(persisted('1')).toEqual(after);
             expect(mockRemove).toHaveBeenCalledWith(
                 'file:///managed/1-legacy.jpg',
             );
@@ -692,7 +695,59 @@ describe('legacy 自定义封面补迁', () => {
         },
     );
 
-    it('复制期间覆盖恢复：补迁作废，不把旧封面套到新的 favorite 上', async () => {
+    it('自设封面后再恢复自动：重启不复活旧图', async () => {
+        seedLegacyWithCover();
+        holdCopy();
+        const playlist = await setupFresh();
+        mockPersist.mockResolvedValueOnce('file:///managed/user.jpg');
+        await playlist.setLocalPlaylistArtwork('1', 'file:///picked.jpg');
+        await playlist.setLocalPlaylistArtwork('1', null);
+
+        mockPersistLegacy.mockClear();
+        mockLocateLegacy.mockClear();
+        await setupFresh();
+        await settle();
+
+        expect(mockLocateLegacy).not.toHaveBeenCalled();
+        expect(persisted('1')!.hasCustomArtwork).toBe(false);
+    });
+
+    it('选图复制失败时保留登记，legacy 封面照常补上', async () => {
+        seedLegacyWithCover();
+        const finishCopy = holdCopy();
+        const playlist = await setupFresh();
+        mockPersist.mockRejectedValueOnce(new Error('源不可读'));
+        await expect(
+            playlist.setLocalPlaylistArtwork('1', 'file:///bad.jpg'),
+        ).rejects.toMatchObject({ code: 'ARTWORK_SOURCE_UNAVAILABLE' });
+
+        finishCopy('file:///managed/1-legacy.jpg');
+        await settle();
+
+        expect(persisted('1')).toMatchObject({
+            hasCustomArtwork: true,
+            artwork: 'file:///managed/1-legacy.jpg',
+        });
+    });
+
+    it('恢复自动封面时写索引失败：整个操作失败，登记与摘要都不变', async () => {
+        seedLegacyWithCover();
+        holdCopy();
+        const playlist = await setupFresh();
+        const index = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
+        const before = readPersistedIndex();
+        jest.spyOn(index, 'set').mockImplementation(() => {
+            throw new Error('disk full');
+        });
+
+        await expect(
+            playlist.setLocalPlaylistArtwork('1', null),
+        ).rejects.toMatchObject({ code: 'PERSISTENCE_FAILED' });
+        jest.mocked(index.set).mockRestore();
+        expect(readPersistedIndex()).toEqual(before);
+    });
+
+    it('复制期间覆盖恢复：新摘要不带登记，不把旧封面套到新的 favorite 上', async () => {
         getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
             'data',
             JSON.stringify([{ id: 'favorite', coverImg: LEGACY_COVER }]),
@@ -704,75 +759,14 @@ describe('legacy 自定义封面补迁', () => {
             [localTransfer('favorite')],
             'overwrite',
         );
+        expect(persisted('favorite')).not.toHaveProperty('legacyArtworkSource');
         finishCopy('file:///managed/favorite-legacy.jpg');
         await settle();
 
-        expect(
-            readPersistedIndex().find(p => p.id === 'favorite')!
-                .hasCustomArtwork,
-        ).toBe(false);
+        expect(persisted('favorite')!.hasCustomArtwork).toBe(false);
         expect(mockRemove).toHaveBeenCalledWith(
             'file:///managed/favorite-legacy.jpg',
         );
-    });
-
-    it.each([
-        ['标题不同', { title: '别的歌单' }, undefined],
-        ['创建时间不同', { createdAt: 2 }, 1],
-    ] as const)(
-        '同 id 但%s（跨设备覆盖恢复等）不列为候选',
-        async (_name, over, legacyCreateAt) => {
-            getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
-                'data',
-                JSON.stringify([
-                    {
-                        id: 'a',
-                        title: 'a',
-                        coverImg: LEGACY_COVER,
-                        ...(legacyCreateAt !== undefined
-                            ? { createAt: legacyCreateAt }
-                            : {}),
-                    },
-                ]),
-            );
-            seedIndex([favoriteSummary(), { ...userSummary('a'), ...over }]);
-
-            await setupFresh();
-            await settle();
-
-            expect(mockLocateLegacy).not.toHaveBeenCalled();
-            expect(mockPersistLegacy).not.toHaveBeenCalled();
-        },
-    );
-
-    it('标题与创建时间都一致时列为候选', async () => {
-        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
-            'data',
-            JSON.stringify([
-                { id: 'a', title: 'a', createAt: 1, coverImg: LEGACY_COVER },
-            ]),
-        );
-        seedIndex([favoriteSummary(), userSummary('a')]);
-        mockPersistLegacy.mockResolvedValue('file:///managed/a-legacy.jpg');
-
-        await setupFresh();
-        await settle();
-
-        expect(mockPersistLegacy).toHaveBeenCalledWith('a', LEGACY_COVER);
-    });
-
-    it('待办已清空时不再解析 legacy 索引', async () => {
-        seedLegacyWithCover();
-        mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');
-        await setupFresh();
-        await settle();
-        const legacyIndex = getOrCreateMMKV(LEGACY_INDEX_STORE_ID);
-        const read = jest.spyOn(legacyIndex, 'getString');
-
-        await setupFresh();
-        await settle();
-
-        expect(read).not.toHaveBeenCalled();
     });
 
     it('degraded 下覆盖恢复后重启不再补迁', async () => {
@@ -792,45 +786,101 @@ describe('legacy 自定义封面补迁', () => {
         expect(mockPersistLegacy).not.toHaveBeenCalled();
     });
 
-    it('选图复制失败时不了结待办，legacy 封面照常补上', async () => {
-        seedLegacyWithCover();
-        const finishCopy = holdCopy();
-        const playlist = await setupFresh();
-        mockPersist.mockRejectedValueOnce(new Error('源不可读'));
-        await expect(
-            playlist.setLocalPlaylistArtwork('1', 'file:///bad.jpg'),
-        ).rejects.toMatchObject({ code: 'ARTWORK_SOURCE_UNAVAILABLE' });
+    it.each([
+        ['从 0.x 首次迁移', true],
+        ['1.0 已迁移过（标题已规范为空串）', false],
+    ])(
+        '「我喜欢」按固定 id 认，legacy 显示名不同也补迁（%s）',
+        async (_name, fresh) => {
+            getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+                'data',
+                JSON.stringify([
+                    { id: 'favorite', title: '我喜欢', coverImg: LEGACY_COVER },
+                ]),
+            );
+            if (!fresh) {
+                seedIndex([favoriteSummary()]);
+            }
+            mockPersistLegacy.mockResolvedValue(
+                'file:///managed/favorite-legacy.jpg',
+            );
 
-        finishCopy('file:///managed/1-legacy.jpg');
+            await setupFresh();
+            await settle();
+
+            expect(mockPersistLegacy).toHaveBeenCalledWith(
+                'favorite',
+                LEGACY_COVER,
+            );
+            expect(persisted('favorite')).toMatchObject({
+                title: '',
+                hasCustomArtwork: true,
+            });
+        },
+    );
+
+    it.each([
+        ['标题不同', { title: '别的歌单' }, undefined],
+        ['创建时间不同', { createdAt: 2 }, 1],
+    ] as const)(
+        '同 id 但%s（跨设备覆盖恢复等）不登记',
+        async (_name, over, legacyCreateAt) => {
+            getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+                'data',
+                JSON.stringify([
+                    {
+                        id: 'a',
+                        title: 'a',
+                        coverImg: LEGACY_COVER,
+                        ...(legacyCreateAt !== undefined
+                            ? { createAt: legacyCreateAt }
+                            : {}),
+                    },
+                ]),
+            );
+            seedIndex([favoriteSummary(), { ...userSummary('a'), ...over }]);
+
+            await setupFresh();
+            await settle();
+
+            expect(persisted('a')).not.toHaveProperty('legacyArtworkSource');
+            expect(mockPersistLegacy).not.toHaveBeenCalled();
+        },
+    );
+
+    it('标题与创建时间都一致时登记并补迁', async () => {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([
+                { id: 'a', title: 'a', createAt: 1, coverImg: LEGACY_COVER },
+            ]),
+        );
+        seedIndex([favoriteSummary(), userSummary('a')]);
+        mockPersistLegacy.mockResolvedValue('file:///managed/a-legacy.jpg');
+
+        await setupFresh();
         await settle();
 
-        expect(readPersistedIndex().find(p => p.id === '1')).toMatchObject({
-            hasCustomArtwork: true,
-            artwork: 'file:///managed/1-legacy.jpg',
-        });
+        expect(mockPersistLegacy).toHaveBeenCalledWith('a', LEGACY_COVER);
     });
 
-    it('恢复自动封面时待办落不了盘：整个操作失败，摘要不变', async () => {
+    it('迁移完成后不再解析 legacy 索引', async () => {
         seedLegacyWithCover();
-        holdCopy();
-        const playlist = await setupFresh();
-        const index = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
-        const originalSet = index.set.bind(index);
-        jest.spyOn(index, 'set').mockImplementation((key, value) => {
-            if (key === '$legacyArtworkPending') {
-                throw new Error('disk full');
-            }
-            originalSet(key, value);
-        });
-        const before = readPersistedIndex();
+        mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');
+        await setupFresh();
+        await settle();
+        const read = jest.spyOn(
+            getOrCreateMMKV(LEGACY_INDEX_STORE_ID),
+            'getString',
+        );
 
-        await expect(
-            playlist.setLocalPlaylistArtwork('1', null),
-        ).rejects.toMatchObject({ code: 'PERSISTENCE_FAILED' });
-        expect(readPersistedIndex()).toEqual(before);
+        await setupFresh();
+        await settle();
+
+        expect(read).not.toHaveBeenCalled();
     });
 
-    it('已有自定义封面的歌单不补迁', async () => {
+    it('已有自定义封面的歌单不登记', async () => {
         getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
             'data',
             JSON.stringify([{ id: 'a', coverImg: LEGACY_COVER }]),
@@ -866,9 +916,9 @@ describe('迁移接线', () => {
         expect(list.map(p => p.id)).toEqual(['favorite', '1']);
         expect(list.find(p => p.id === '1')!.title).toBe('Legacy A');
         expect(list.find(p => p.id === '1')!.musicCount).toBe(1);
-        // 版本已 bump，不再重放
+        // 版本已 bump 到最新，不再重放
         expect(getStoreVersion(getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID))).toBe(
-            1,
+            2,
         );
     });
 
@@ -1010,7 +1060,7 @@ describe('封面字段容错', () => {
             expect(legacyStore.getString('data')).toBe(raw);
             expect(
                 getStoreVersion(getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID)),
-            ).toBe(1);
+            ).toBe(2);
 
             const reloaded = await setupFresh();
             await expect(reloaded.loadLocalPlaylist(id)).resolves.toEqual(
@@ -2026,7 +2076,7 @@ describe('备份传输：恢复普通歌单', () => {
         expect(snap.map(p => p.title)).toEqual(['', '甲']);
         // 数据损坏型 degraded：$version 本就最新、restore 不动它 → 恢复跨重启粘住
         expect(getStoreVersion(getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID))).toBe(
-            1,
+            2,
         );
         const restarted = new Playlist({ config, errorLog });
         await restarted.setup();

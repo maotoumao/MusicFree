@@ -44,6 +44,11 @@ interface StoredPlaylistSummaryBase {
     readonly hasCustomArtwork: boolean;
     readonly musicCount: number;
     readonly createdAt: number;
+    /**
+     * 待从 legacy（0.x）补迁的自定义封面源（file://）；只在本机存在、不进公开模型
+     * 与摘要同一次写入：补迁成功、确定无法补、用户自设或恢复自动封面、覆盖恢复都会让它随摘要一起消失
+     */
+    readonly legacyArtworkSource?: string;
 }
 /** 固定「我喜欢」歌单摘要 */
 export interface StoredFavoriteSummary extends StoredPlaylistSummaryBase {
@@ -176,7 +181,8 @@ function isSummary(value: unknown): value is StoredPlaylistSummary {
         !isNonNegativeInteger(value.musicCount) ||
         !isFiniteNumber(value.createdAt) ||
         !isOptionalString(value.description) ||
-        !isOptionalString(value.artwork)
+        !isOptionalString(value.artwork) ||
+        !isOptionalString(value.legacyArtworkSource)
     ) {
         return false;
     }

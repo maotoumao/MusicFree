@@ -3,7 +3,10 @@
  * 崩溃安全：每步「migrate 干活 → 提交版本号」，版本号是唯一原子提交点；崩在提交前 → 版本没变、下次重放，故 migrate 必须幂等可重放
  * 本文件是 legacyImport 的唯一 importer（v0→v1 导入经 MIGRATIONS 接入）
  */
-import { importLegacyIntoV1 } from './legacyImport';
+import {
+    importLegacyIntoV1,
+    registerLegacyArtworkCandidates,
+} from './legacyImport';
 
 import type { LegacyImportDeps, LegacyImportReport } from './legacyImport';
 
@@ -64,6 +67,7 @@ export function runMigrations(
 /**
  * playlist 迁移注册表工厂：deps 由 Playlist 装配（openStore / importedAt）
  * v1 = legacy LocalSheet.* 一次性导入干净 Playlist.*
+ * v2 = 在摘要上登记 legacy 自定义封面候选（复制文件由 Playlist 在 setup 后异步做）
  */
 export function playlistMigrations(
     deps: LegacyImportDeps,
@@ -77,6 +81,10 @@ export function playlistMigrations(
                 const report = importLegacyIntoV1(deps);
                 onReport?.(report);
             },
+        },
+        {
+            toVersion: 2,
+            migrate: () => registerLegacyArtworkCandidates(deps.openStore),
         },
     ];
 }

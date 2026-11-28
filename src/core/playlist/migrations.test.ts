@@ -203,9 +203,9 @@ describe('playlistMigrations', () => {
         const migs = playlistMigrations({ openStore, importedAt: 1 }, r => {
             report = r;
         });
-        expect(migs).toHaveLength(1);
-        expect(migs[0]!.toVersion).toBe(1);
+        expect(migs.map(m => m.toVersion)).toEqual([1, 2]);
         expect(() => migs[0]!.migrate()).not.toThrow();
+        expect(() => migs[1]!.migrate()).not.toThrow();
         expect(stores.get('Playlist.index')?.get('data')).toBe('[]');
         expect(report?.skippedLocalPlaylistIds).toEqual([]);
         expect(report?.starredSkipped).toBe(false);

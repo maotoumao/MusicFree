@@ -105,7 +105,7 @@ type LegacyRead =
  * 损坏不静默当空：索引损坏 / legacy 存在却索引丢失 / 重复歌单 id → 中止；单歌单曲目损坏 → 跳过并计入 report；starred 损坏 → 不发空数组
  * MMKV 读写异常一律上抛（版本停 0、下次重放）；仅数据损坏才跳过
  * 自定义封面不在此迁移（迁移步骤必须同步，复制文件是异步 I/O）：一律先按自动导入，
- * 由 Playlist setup 之后经 readLegacyArtworkSources 异步补迁
+ * 由下一步迁移 registerLegacyArtworkCandidates 在摘要上登记候选，Playlist setup 之后异步补迁
  * favorite 的存在/归首不在此处理，由 Playlist setup 水合时保证
  */
 export function importLegacyIntoV1(deps: LegacyImportDeps): LegacyImportReport {
@@ -371,7 +371,7 @@ export function decodeLegacySummary(
 }
 
 /** legacy 设过自定义封面的歌单：封面源与用于核对身份的摘要字段 */
-export interface LegacyArtworkCandidate {
+interface LegacyArtworkCandidate {
     /** 封面源（file://，可能带 #时间戳） */
     readonly source: string;
     /** 解码规则与导入一致（缺失为空串） */
@@ -381,10 +381,67 @@ export interface LegacyArtworkCandidate {
 }
 
 /**
+ * v1→v2：在干净摘要上登记 legacy 自定义封面候选（legacyArtworkSource），复制文件留给 Playlist 异步做
+ * 登记条件：同 id、仍为自动封面、尚未登记，且身份一致——
+ * favorite 按固定 id 认（新版不存它的标题，legacy 存的是「我喜欢」这类显示名）；
+ * 普通歌单要求标题一致，legacy 记了创建时间时创建时间也一致，排除跨设备覆盖恢复后 id 碰巧相同的歌单
+ * 已知取舍：1.0 期间用户主动「恢复自动封面」的歌单无从回溯识别，仍会补回 legacy 封面；1.0 期间改过标题的不补
+ * 索引缺失或损坏时什么都不做（读写异常照常上抛，版本不提交、下次重放）
+ */
+export function registerLegacyArtworkCandidates(
+    openStore: (id: string) => MmkvReader & MmkvWriter,
+): void {
+    const indexStore = openStore(PLAYLIST_INDEX_STORE_ID);
+    const read = readIndex(indexStore);
+    if (read.status !== 'valid') {
+        return;
+    }
+    const candidates = readLegacyArtworkSources(openStore);
+    if (candidates.size === 0) {
+        return;
+    }
+    let changed = false;
+    const next = read.value.map(summary => {
+        const candidate = candidates.get(summary.id);
+        if (
+            !candidate ||
+            summary.hasCustomArtwork ||
+            summary.legacyArtworkSource !== undefined ||
+            !isSameLegacyPlaylist(summary, candidate)
+        ) {
+            return summary;
+        }
+        changed = true;
+        return { ...summary, legacyArtworkSource: candidate.source };
+    });
+    if (changed) {
+        writeIndex(indexStore, next);
+    }
+}
+
+/** 当前摘要是否就是 legacy 里那个歌单（规则见 registerLegacyArtworkCandidates） */
+function isSameLegacyPlaylist(
+    summary: StoredPlaylistSummary,
+    candidate: LegacyArtworkCandidate,
+): boolean {
+    if (summary.kind === 'favorite') {
+        return (
+            candidate.createdAt === undefined ||
+            summary.createdAt === candidate.createdAt
+        );
+    }
+    return (
+        summary.title === candidate.title &&
+        (candidate.createdAt === undefined ||
+            summary.createdAt === candidate.createdAt)
+    );
+}
+
+/**
  * 读 legacy 索引中设过自定义封面的歌单：歌单 id → 候选
  * 导入保留了 legacy 歌单 id，故可按 id 对回当前歌单；索引缺失或损坏时返回空表
  */
-export function readLegacyArtworkSources(
+function readLegacyArtworkSources(
     openStore: (id: string) => MmkvReader,
 ): ReadonlyMap<string, LegacyArtworkCandidate> {
     const candidates = new Map<string, LegacyArtworkCandidate>();
