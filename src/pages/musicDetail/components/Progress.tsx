@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SeekBar } from '@/components/ui/SeekBar';
@@ -8,6 +8,12 @@ import { space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
+
+/**
+ * seek 后等真实 position 追上乐观值的兜底时长（与歌词页同口径）
+ * 不可 seek 的源、或目标被引擎夹位时 position 永远追不上，超时即放弃乐观值、回到真实进度
+ */
+const SEEK_SETTLE_MS = 1200;
 
 /** 进度：SeekBar + 时间标签，独立订阅 useProgress（500ms tick 只重渲染本条） */
 export const Progress = memo(function ProgressBase() {
@@ -19,11 +25,21 @@ export const Progress = memo(function ProgressBase() {
     // 拖动实时预览（喂时间标签）
     const [preview, setPreview] = useState<number | null>(null);
 
+    const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
     useEffect(() => {
         if (optimistic != null && Math.abs(position - optimistic) < 1) {
             setOptimistic(null);
         }
     }, [position, optimistic]);
+    useEffect(
+        () => () => {
+            if (settleTimer.current) {
+                clearTimeout(settleTimer.current);
+            }
+        },
+        [],
+    );
 
     const value = optimistic ?? position;
     return (
@@ -43,6 +59,13 @@ export const Progress = memo(function ProgressBase() {
                 onSeekEnd={v => {
                     setOptimistic(v);
                     setPreview(null);
+                    if (settleTimer.current) {
+                        clearTimeout(settleTimer.current);
+                    }
+                    settleTimer.current = setTimeout(() => {
+                        settleTimer.current = null;
+                        setOptimistic(null);
+                    }, SEEK_SETTLE_MS);
                     // seek 失败则回滚乐观值，条回到真实位置、不卡在目标
                     player.seekTo(v).catch(() => setOptimistic(null));
                 }}
