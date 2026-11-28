@@ -74,6 +74,29 @@ describe('pickSimilarMusic', () => {
         ).toBeNull();
     });
 
+    it('目标有别名而无歌手：原标题一致也不按回退接受', () => {
+        const target = {
+            platform: 'p',
+            id: 't',
+            title: 'Original Name',
+            alias: '中文别名',
+        } as MusicItem;
+
+        expect(
+            pickSimilarMusic(target, [
+                { platform: 'q', id: 'x', title: 'Original Name' } as MusicItem,
+            ]),
+        ).toBeNull();
+    });
+
+    it('别名精确命中优先于原标题 + 歌手回退', () => {
+        const target = song('Original Name', '歌手', '中文别名');
+        const byOriginal = song('Original Name', '歌手');
+        const byAlias = song('中文别名', '别人');
+
+        expect(pickSimilarMusic(target, [byOriginal, byAlias])).toBe(byAlias);
+    });
+
     it('标题不像就拒绝，即使歌手相同', () => {
         expect(pickSimilarMusic(song('甲乙丙'), [song('丁戊己')])).toBeNull();
     });

@@ -160,7 +160,8 @@ function matchDistanceRatio(a: string, b: string): number {
 /**
  * 从别的插件的搜索候选里挑与目标最像的一首：标题（按 similarSearchTitle）是门槛，歌手只负责择优
  * 标题分开算比例，避免「同歌手不同歌」被稀释接受；目标无标题或候选标题都不像则无匹配
- * 目标带 alias 时，候选的标题与目标原标题、歌手都完全一致也算匹配（视为最佳），不放宽模糊阈值
+ * 优先级：标题（含 alias）精确命中 > 原标题与歌手都完全一致（双方歌手非空，目标带 alias 时的回退）> 模糊命中；
+ * 回退不放宽模糊阈值
  */
 export function pickSimilarMusic(
     target: MusicItem,
@@ -172,29 +173,34 @@ export function pickSimilarMusic(
     }
     const targetArtist = normalizeMatchText(target.artist);
     const targetOriginalTitle = normalizeMatchText(target.title);
+    /** 档位越小越优先：0=标题精确命中，1=原标题 + 歌手完全一致，2=模糊命中 */
     let best: MusicItem | null = null;
+    let bestTier = Infinity;
     let bestScore = Infinity;
     for (const candidate of candidates) {
         const candidateTitle = normalizeMatchText(candidate.title);
-        if (
-            targetOriginalTitle &&
-            candidateTitle === targetOriginalTitle &&
-            normalizeMatchText(candidate.artist) === targetArtist
-        ) {
-            return candidate;
-        }
+        const candidateArtist = normalizeMatchText(candidate.artist);
         const titleRatio = matchDistanceRatio(candidateTitle, targetTitle);
-        if (titleRatio > SIMILAR_MATCH_DISTANCE_RATIO) {
+        const artistRatio = matchDistanceRatio(candidateArtist, targetArtist);
+        let tier: number;
+        if (titleRatio === 0) {
+            tier = 0;
+        } else if (
+            targetOriginalTitle &&
+            targetArtist &&
+            candidateTitle === targetOriginalTitle &&
+            candidateArtist === targetArtist
+        ) {
+            tier = 1;
+        } else if (titleRatio <= SIMILAR_MATCH_DISTANCE_RATIO) {
+            tier = 2;
+        } else {
             continue;
         }
-        const score =
-            titleRatio +
-            matchDistanceRatio(
-                normalizeMatchText(candidate.artist),
-                targetArtist,
-            );
-        if (score < bestScore) {
+        const score = titleRatio + artistRatio;
+        if (tier < bestTier || (tier === bestTier && score < bestScore)) {
             best = candidate;
+            bestTier = tier;
             bestScore = score;
         }
     }
