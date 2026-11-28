@@ -83,7 +83,7 @@ export function useLocalPlaylistSource(id: string): MusicCollectionSource {
     // 只认当前 id 的加载结果；id 刚切换、effect 尚未重置时按 loading 处理
     const phase = loaded.id === id ? loaded.phase : 'loading';
 
-    // 不 memo：useT 的 t 引用恒定，memo 依赖 t 会锁旧译文（同 home）；列表行重渲由 renderItem 稳定性挡、与此无关
+    // 不 memo：构造轻；列表行重渲由 renderItem 稳定性挡、与此无关
     // 无 detail（加载中/不存在/失败）时标题留空，避免闪现「未知标题」
     const title = detail
         ? detail.kind === 'favorite'

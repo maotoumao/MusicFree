@@ -6,7 +6,7 @@ import { ContentColumn } from '@/components/layout/ContentColumn';
 import { showToast } from '@/components/overlay';
 import { LabeledIconButton } from '@/components/ui/LabeledIconButton';
 import { borderWidth, space, useColors } from '@/design';
-import { t } from '@/i18n';
+import { useT } from '@/i18n';
 
 import type { PlaylistEditorAction } from '../lib/sources';
 
@@ -27,6 +27,7 @@ export function SelectionActionBar({
     /** 动作生效后调用 */
     onApplied: () => void;
 }) {
+    const t = useT();
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const [pending, setPending] = useState(false);

@@ -10,7 +10,7 @@ import type { MusicItem } from '@/types';
 /**
  * 底部批量动作集 = 公共发送类 + 来源特定动作
  * 发送类对所有来源同构（把选中项送去别处、不改当前列表）；移除由 source.remove 决定有无
- * 不缓存：t 引用恒定，memo 会锁住旧译文；动作对象轻、每次构造无压力
+ * 不缓存：动作对象轻、每次构造无压力
  */
 export function useBatchActions(
     source: MusicSelectionSource,
