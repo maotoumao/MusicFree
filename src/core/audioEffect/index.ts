@@ -34,6 +34,11 @@ export class AudioEffect implements IAudioEffect {
     #setupPromise: Promise<void> | null = null;
     /** 曲线编辑代次：拖频段 / 重置 / 套预设各 +1；预设回读发现代次已变即丢弃（被更新的编辑抢先） */
     #editSeq = 0;
+    /**
+     * 预设已写进原生、但回读还没提交到 JS 的那段窗口：原生各段已是预设值，JS 仍是旧曲线
+     * 此时单段编辑要把整条曲线重申到原生，否则其余各段停在预设值，与界面和持久化分叉
+     */
+    #presetUnsynced = false;
 
     constructor(deps: AudioEffectDeps) {
         this.#config = deps.config;
@@ -130,6 +135,9 @@ export class AudioEffect implements IAudioEffect {
         if (this.#turnOnIfOff()) {
             audioEngine.eqSetEnabled(true).catch(() => {});
         }
+        if (this.#presetUnsynced) {
+            return this.#postAllGains(gains);
+        }
         return audioEngine.eqSetBandGain(index, gain).catch(() => {});
     }
 
@@ -153,10 +161,12 @@ export class AudioEffect implements IAudioEffect {
             audioEngine.eqSetEnabled(true).catch(() => {});
         }
         audioEngine.eqUsePreset(name).catch(() => {}); // 同步 post 原生写各段
+        this.#presetUnsynced = true;
         const bands = await this.#getBands(); // 回读预设写好的增益
         if (gen !== this.#editSeq) {
-            return; // 回读期间有更新的编辑抢先 → 丢弃本次结果
+            return; // 回读期间有更新的编辑抢先 → 丢弃本次结果（抢先的编辑已把整条曲线重申到原生）
         }
+        this.#presetUnsynced = false;
         const meta = atomStore.get(equalizerBandMetaAtom);
         if (bands.length !== meta.length) {
             return; // 回读异常：不提交预设名 / 增益，避免「新名 + 旧值」
@@ -187,13 +197,7 @@ export class AudioEffect implements IAudioEffect {
         if (this.#turnOnIfOff()) {
             audioEngine.eqSetEnabled(true).catch(() => {});
         }
-        return Promise.all(
-            meta.map(m =>
-                audioEngine
-                    .eqSetBandGain(m.index, gains[m.index] ?? 0)
-                    .catch(() => {}),
-            ),
-        ).then(() => {});
+        return this.#postAllGains(gains);
     }
 
     resetEqualizer(): Promise<void> {
@@ -206,10 +210,20 @@ export class AudioEffect implements IAudioEffect {
         this.#commitGains(gains);
         this.#dropPreset();
         // 开关状态不变；各段归零同步 post
+        return this.#postAllGains(gains);
+    }
+
+    /** 整条曲线逐段同步 post 原生；之后原生与 JS 一致，不再处于预设未回读的窗口 */
+    #postAllGains(gains: readonly number[]): Promise<void> {
+        this.#presetUnsynced = false;
         return Promise.all(
-            meta.map(m =>
-                audioEngine.eqSetBandGain(m.index, 0).catch(() => {}),
-            ),
+            atomStore
+                .get(equalizerBandMetaAtom)
+                .map(m =>
+                    audioEngine
+                        .eqSetBandGain(m.index, gains[m.index] ?? 0)
+                        .catch(() => {}),
+                ),
         ).then(() => {});
     }
 

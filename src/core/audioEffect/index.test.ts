@@ -243,6 +243,42 @@ test('预设回读期间被手动编辑抢先 → 丢弃回读结果', async () 
     expect(atomStore.get(equalizerGainsAtom)[0]).toBe(700);
 });
 
+test('预设回读期间改单段 → 整条曲线重申到原生，与界面和持久化一致', async () => {
+    engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
+    engine.eqGetPresets.mockResolvedValueOnce(['Rock']);
+    const config = makeConfig();
+    const fx = new AudioEffect({ config });
+    await fx.setup();
+    engine.eqSetBandGain.mockClear();
+
+    let resolveReadback: (b: EqBand[]) => void = () => {};
+    engine.eqGetBands.mockReturnValueOnce(
+        new Promise<EqBand[]>(res => {
+            resolveReadback = res;
+        }),
+    );
+    const pending = fx.applyEqualizerPreset('Rock'); // 原生各段已被预设改写
+    await fx.setEqualizerBandGain(1, 0);
+    resolveReadback([
+        { index: 0, centerFreq: 60, gain: 700, minGain: -1500, maxGain: 1500 },
+        { index: 1, centerFreq: 230, gain: 500, minGain: -1500, maxGain: 1500 },
+    ]);
+    await pending;
+
+    // 原生最终每段都按 JS 曲线写过一遍（预设改写的第 0 段也被覆盖回去）
+    expect(engine.eqSetBandGain.mock.calls).toEqual([
+        [0, 0],
+        [1, 0],
+    ]);
+    expect(atomStore.get(equalizerGainsAtom)).toEqual([0, 0]);
+    expect(config.get('audioEffect.eqGains')).toEqual([0, 0]);
+
+    // 曲线已对齐，之后的单段编辑恢复只写这一段
+    engine.eqSetBandGain.mockClear();
+    await fx.setEqualizerBandGain(0, 300);
+    expect(engine.eqSetBandGain.mock.calls).toEqual([[0, 300]]);
+});
+
 test('套预设后显式关闭 → 保持关闭（乐观开启不覆盖后发关闭）', async () => {
     engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
     engine.eqGetPresets.mockResolvedValueOnce(['Rock']);
