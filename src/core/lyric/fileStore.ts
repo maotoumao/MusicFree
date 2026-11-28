@@ -8,7 +8,7 @@
  * （扫描写 localPath、拖一下偏移滑杆）都把整份文本重新序列化 append 一遍
  *
  * 两区的写入策略按「毁了要不要紧」分开：cache/ 直接覆写，写坏了下次重取即可；
- * custom/ 不可再生，故每次写独立的临时文件再替换，替换中途出错时旧稿或新稿至少留下一份
+ * custom/ 不可再生，故每次写独立的临时文件、经备份交换替换，新稿确认有效之前旧稿始终可从备份读回
  */
 import {
     exists,
@@ -63,8 +63,8 @@ const TEMP_NAME = /^[0-9a-f]{64}\.json\.[0-9a-z]+\.writing$/;
 /** 超过这个时长的临时文件视为中断残留，可以清掉；远大于一次写入的耗时 */
 const TEMP_STALE_MS = 60 * 60 * 1000;
 /**
- * 目的名已存在且不能直接覆盖（iOS）时，旧稿在替换期间暂放的名字
- * 替换中途失败或进程退出可能只剩它：读取时回退到它，保存时目的文件不在就不碰它
+ * 替换期间旧稿暂放的名字；新正文校验有效后才删
+ * 替换中途失败或进程退出可能只剩它：读取时正文无效就回退到它
  */
 const BACKUP_SUFFIX = '.bak';
 
@@ -77,7 +77,7 @@ let tempSeq = 0;
 
 /**
  * 读某首歌的自定义歌词；没有或文件损坏返回 null
- * 正文缺失而备份还在（替换中途失败 / 进程退出）时读备份，并尽力把它挪回正文名
+ * 正文缺失或损坏（替换中途失败 / 进程退出 / 复制式移动被截断）而备份有效时读备份，并排队把它写回正文名
  */
 export async function readCustomLyric(
     ref: MediaRef,
@@ -87,15 +87,15 @@ export async function readCustomLyric(
     if (result.status === 'ok') {
         return result.text;
     }
-    if (result.status === 'corrupt') {
-        return null;
-    }
     const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
     if (backup.status !== 'ok') {
         return null;
     }
-    enqueueCustomWrite(dest, () => restoreBackup(dest)).catch(() => undefined);
-    return backup.text;
+    const text = backup.text;
+    enqueueCustomWrite(dest, () => restoreBackup(dest, text)).catch(
+        () => undefined,
+    );
+    return text;
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
@@ -124,19 +124,18 @@ function enqueueCustomWrite(
     return run;
 }
 
-/** 正文仍缺失时把备份挪回正文名；排队执行，期间若已有新稿落地就不动 */
-async function restoreBackup(dest: string): Promise<void> {
-    const backup = `${dest}${BACKUP_SUFFIX}`;
-    if ((await exists(dest)) || !(await exists(backup))) {
+/** 正文仍无效时用备份内容走一遍正常保存；排队执行，期间若已有新稿落地就不动 */
+async function restoreBackup(dest: string, text: LyricText): Promise<void> {
+    if ((await readText(dest)).status === 'ok') {
         return;
     }
-    await moveFile(backup, dest);
+    await replaceCustomLyric(dest, text);
 }
 
 /**
- * 用新稿替换目的文件
- * Android 的 moveFile 是 rename(2)，一步原子替换；iOS 的 moveItemAtPath 遇目的已存在会失败，
- * 退而先把旧稿挪到备份名、新稿就位后再删备份，新稿就位失败就把旧稿挪回
+ * 用新稿替换正文：「有效旧正文改名为备份 → 临时文件改名为正文 → 校验新正文 → 删备份」
+ * 不对已存在的正文做移动覆盖：Android 的 moveFile 在改名失败时会退化为打开目标复制，中途失败会截断正文
+ * 新正文确认有效之前，任何路径都不删备份；读取时正文无效就回退到备份
  */
 async function replaceCustomLyric(
     dest: string,
@@ -149,47 +148,22 @@ async function replaceCustomLyric(
     await ensureDir(CUSTOM_DIR);
     try {
         await writeFile(temp, JSON.stringify(text), 'utf8');
-    } catch (error) {
-        await removeQuietly(temp);
-        throw error;
-    }
-    let directError: unknown;
-    try {
-        await moveFile(temp, dest);
-        // 新稿已就位：此前中断留下的备份不再需要
-        await removeQuietly(backup);
-        return;
-    } catch (error) {
-        directError = error;
-    }
-    let destExists: boolean;
-    try {
-        destExists = await exists(dest);
-    } catch {
-        destExists = false;
-    }
-    if (!destExists) {
-        // 正文不在、直接移动又失败：没有旧稿可挪，备份（若有）可能是唯一的旧稿，不能动
-        await removeQuietly(temp);
-        throw directError;
-    }
-    try {
-        await removeQuietly(backup); // 正文在，备份就是更早的残留
-        await moveFile(dest, backup);
-    } catch (error) {
-        // 旧稿没挪动，仍在原位
-        await removeQuietly(temp);
-        throw error;
-    }
-    try {
-        await moveFile(temp, dest);
-    } catch (error) {
-        try {
-            await moveFile(backup, dest);
-            await removeQuietly(temp);
-        } catch {
-            // 旧稿也挪不回：新稿留在临时文件、旧稿留在备份，两份都不删
+        const current = await readText(dest);
+        if (current.status === 'ok') {
+            // 正文有效：已有的备份只会更旧，换成这份
+            await removeQuietly(backup);
+            await moveFile(dest, backup);
+        } else if (current.status === 'corrupt') {
+            // 损坏的正文没有保留价值；备份（若有）原样留着，可能是唯一的旧稿
+            await unlink(dest);
         }
+        await moveFile(temp, dest);
+        if ((await readText(dest)).status !== 'ok') {
+            throw new Error('custom lyric verification failed');
+        }
+    } catch (error) {
+        // 新正文没有确认有效：备份原样保留，读取会回退到它；临时文件清掉（清不掉的残留启动时按时限清理）
+        await removeQuietly(temp);
         throw error;
     }
     await removeQuietly(backup);

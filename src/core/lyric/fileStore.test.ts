@@ -117,50 +117,6 @@ beforeEach(() => {
 });
 
 describe('自定义歌词', () => {
-    it('先写临时文件再 move 到目的名，不直接覆写', async () => {
-        await writeCustomLyric(REF, { rawLrc: '[00:01.00]a' });
-
-        const [temp] = written();
-        expect(temp).toMatch(
-            new RegExp(`^${CUSTOM_DIR}/${REF_NAME}\\.[0-9a-z]+\\.writing$`),
-        );
-        expect(argAt(mockWriteFile.mock.calls, 0, 1)).toBe(
-            JSON.stringify({ rawLrc: '[00:01.00]a' }),
-        );
-        expect(mockMoveFile).toHaveBeenCalledWith(
-            temp,
-            `${CUSTOM_DIR}/${REF_NAME}`,
-        );
-    });
-
-    it('每次写入各用一份临时文件', async () => {
-        await writeCustomLyric(REF, { rawLrc: 'a' });
-        await writeCustomLyric(REF, { rawLrc: 'b' });
-
-        const [first, second] = written();
-        expect(second).not.toBe(first);
-    });
-
-    it('写临时文件失败时向上抛，旧文件不受影响', async () => {
-        mockWriteFile.mockRejectedValue(new Error('boom'));
-
-        await expect(writeCustomLyric(REF, { rawLrc: 'a' })).rejects.toThrow(
-            'boom',
-        );
-        // 只清写了一半的临时文件，目的文件不碰
-        expect(unlinked()).toEqual([written()[0]]);
-        expect(mockMoveFile).not.toHaveBeenCalled();
-    });
-
-    it('move 全部失败时清掉临时文件并抛出', async () => {
-        mockMoveFile.mockRejectedValue(new Error('io'));
-
-        await expect(writeCustomLyric(REF, { rawLrc: 'a' })).rejects.toThrow(
-            'io',
-        );
-        expect(unlinked()).toContain(written()[0]);
-    });
-
     it('读回正文与译文', async () => {
         mockReadFile.mockResolvedValue(
             JSON.stringify({ rawLrc: 'a', translation: 'b' }),
@@ -170,14 +126,6 @@ describe('自定义歌词', () => {
             rawLrc: 'a',
             translation: 'b',
         });
-    });
-
-    it('不同歌不撞名', async () => {
-        await writeCustomLyric(REF, { rawLrc: 'a' });
-        await writeCustomLyric(OTHER, { rawLrc: 'b' });
-
-        const [first, second] = written();
-        expect(second).not.toBe(first);
     });
 
     it('文件不存在时返回 null', async () => {
@@ -210,19 +158,25 @@ describe('自定义歌词', () => {
 const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /**
- * 内存文件系统：moveFile 按 iOS 语义（目的已存在即失败），可按调用序号注入故障
- * 断言看的是落盘结果——旧稿或新稿至少留下一份，而不是调用了哪些函数
+ * 内存文件系统：moveFile 默认按 iOS 语义（目的已存在即失败）；可按调用序号注入故障，
+ * 或模拟 Android 改名失败后退化为复制、中途失败把目标截断（源文件保留）
+ * 断言看的是落盘结果，而不是调用了哪些函数
  */
 describe('自定义歌词覆盖保存（内存文件系统）', () => {
     const DEST = `${CUSTOM_DIR}/${REF_NAME}`;
+    const BAK = `${DEST}.bak`;
+    const lrc = (rawLrc: string) => JSON.stringify({ rawLrc });
     let files: Map<string, string>;
     let moveCalls: number;
     let failMoveAt: Set<number>;
+    /** 在这些序号上模拟「复制式移动中途失败」：目标被写成半截，源保留，然后抛错 */
+    let truncateMoveAt: Set<number>;
 
     beforeEach(() => {
-        files = new Map([[DEST, JSON.stringify({ rawLrc: 'old' })]]);
+        files = new Map([[DEST, lrc('old')]]);
         moveCalls = 0;
         failMoveAt = new Set();
+        truncateMoveAt = new Set();
         mockExists.mockImplementation(async path => files.has(path));
         mockReadFile.mockImplementation(async path => {
             const content = files.get(path);
@@ -243,6 +197,10 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
                 throw new Error(`io at move #${moveCalls}`);
             }
             const content = files.get(from);
+            if (truncateMoveAt.has(moveCalls)) {
+                files.set(to, (content ?? '').slice(0, 5));
+                throw new Error(`copy interrupted at move #${moveCalls}`);
+            }
             if (content === undefined || files.has(to)) {
                 throw new Error('move refused');
             }
@@ -251,51 +209,143 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         });
     });
 
-    /** 盘上所有歌词正文（含临时文件与备份）的 rawLrc */
-    function drafts(): string[] {
-        return [...files.values()].map(
-            content => (JSON.parse(content) as { rawLrc: string }).rawLrc,
-        );
+    /** 盘上的文件名（相对 custom/），排序后便于断言 */
+    function names(): string[] {
+        return [...files.keys()]
+            .map(path => path.slice(CUSTOM_DIR.length + 1))
+            .sort();
     }
 
-    it('目的已存在：经备份替换成功，只留新稿', async () => {
+    it('正常覆盖：旧正文换到备份、新稿就位并校验后删备份，只留新稿', async () => {
         await writeCustomLyric(REF, { rawLrc: 'new' });
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'new' });
-        expect([...files.keys()]).toEqual([DEST]);
+        expect(names()).toEqual([REF_NAME]);
     });
 
-    it('挪旧稿去备份失败：旧稿原位不动，临时文件清掉', async () => {
+    it('首次保存（没有旧正文）', async () => {
+        files.clear();
+
+        await writeCustomLyric(REF, { rawLrc: 'new' });
+
+        expect(files.get(DEST)).toBe(lrc('new'));
+    });
+
+    it('每次写入各用一份临时文件，不同歌不撞名', async () => {
+        await writeCustomLyric(REF, { rawLrc: 'a' });
+        await writeCustomLyric(REF, { rawLrc: 'b' });
+        await writeCustomLyric(OTHER, { rawLrc: 'c' });
+
+        const temps = written();
+        expect(new Set(temps).size).toBe(3);
+        expect(temps.every(path => path.endsWith('.writing'))).toBe(true);
+    });
+
+    it('写临时文件失败：正文不动，临时文件清掉', async () => {
+        mockWriteFile.mockRejectedValueOnce(new Error('boom'));
+
+        await expect(writeCustomLyric(REF, { rawLrc: 'new' })).rejects.toThrow(
+            'boom',
+        );
+
+        expect(names()).toEqual([REF_NAME]);
+        expect(files.get(DEST)).toBe(lrc('old'));
+    });
+
+    it('旧正文换到备份失败：正文原位不动，临时文件清掉', async () => {
+        failMoveAt.add(1);
+
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+        expect(names()).toEqual([REF_NAME]);
+    });
+
+    it('新稿就位失败：读取回退到备份，并排队写回正文名', async () => {
         failMoveAt.add(2);
 
         await expect(
             writeCustomLyric(REF, { rawLrc: 'new' }),
         ).rejects.toThrow();
+        expect(files.has(DEST)).toBe(false);
+        expect(files.get(BAK)).toBe(lrc('old'));
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
-        expect([...files.keys()]).toEqual([DEST]);
+        await flushPromises();
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(files.has(BAK)).toBe(false);
     });
 
-    it('新稿就位失败：旧稿挪回原位', async () => {
-        failMoveAt.add(3);
+    it('新稿就位时复制被截断：半截正文不算数，读取回退到备份', async () => {
+        truncateMoveAt.add(2);
+
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+        expect(files.get(DEST)).toBe(lrc('new').slice(0, 5));
+        expect(files.get(BAK)).toBe(lrc('old'));
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+    });
+
+    it('正文已被截断时再保存又失败：半截正文不会顶替备份里的旧稿', async () => {
+        files.set(DEST, '{"raw');
+        files.set(BAK, lrc('old'));
+        failMoveAt.add(1);
 
         await expect(
             writeCustomLyric(REF, { rawLrc: 'new' }),
         ).rejects.toThrow();
 
+        expect(files.get(BAK)).toBe(lrc('old'));
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
-        expect([...files.keys()]).toEqual([DEST]);
     });
 
-    it('新稿就位与挪回都失败：两份都留在盘上，不删', async () => {
-        failMoveAt.add(3);
-        failMoveAt.add(4);
+    it('正文已被截断时再保存成功：新稿就位后才删备份', async () => {
+        files.set(DEST, '{"raw');
+        files.set(BAK, lrc('old'));
 
+        await writeCustomLyric(REF, { rawLrc: 'new' });
+
+        expect(names()).toEqual([REF_NAME]);
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'new' });
+    });
+
+    it('上次失败只剩备份，再保存又失败：备份不删，仍能读回旧稿', async () => {
+        failMoveAt.add(2);
         await expect(
             writeCustomLyric(REF, { rawLrc: 'new' }),
         ).rejects.toThrow();
 
-        expect(drafts().sort()).toEqual(['new', 'old']);
+        failMoveAt.add(3);
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'newer' }),
+        ).rejects.toThrow();
+
+        expect(files.get(BAK)).toBe(lrc('old'));
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+    });
+
+    it('上次失败只剩备份，再保存成功：新稿落地，备份清掉', async () => {
+        failMoveAt.add(2);
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+
+        await writeCustomLyric(REF, { rawLrc: 'newer' });
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'newer' });
+        expect(files.has(BAK)).toBe(false);
+    });
+
+    it('删除时连同残留备份一起删，读取不会把它找回来', async () => {
+        files.set(BAK, lrc('stale'));
+
+        await deleteCustomLyric(REF);
+
+        expect(await readCustomLyric(REF)).toBeNull();
     });
 
     it('并发保存同一首：按顺序替换，最后一份胜出，不留中间文件', async () => {
@@ -305,55 +355,11 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         ]);
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'second' });
-        expect([...files.keys()]).toEqual([DEST]);
-    });
-
-    it('替换两步都失败后再保存又失败：备份里的旧稿仍在，读取时找回并挪回正文名', async () => {
-        failMoveAt.add(3);
-        failMoveAt.add(4);
-        await expect(
-            writeCustomLyric(REF, { rawLrc: 'new' }),
-        ).rejects.toThrow();
-        expect(files.has(DEST)).toBe(false);
-
-        // 第二次保存：直接移动也失败（第 5 次 move）
-        failMoveAt.add(5);
-        await expect(
-            writeCustomLyric(REF, { rawLrc: 'newer' }),
-        ).rejects.toThrow();
-        expect(files.get(`${DEST}.bak`)).toBe(
-            JSON.stringify({ rawLrc: 'old' }),
-        );
-
-        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
-        await flushPromises();
-        expect(files.get(DEST)).toBe(JSON.stringify({ rawLrc: 'old' }));
-        expect(files.has(`${DEST}.bak`)).toBe(false);
-    });
-
-    it('替换失败后再保存成功：新稿落地，残留备份清掉', async () => {
-        failMoveAt.add(3);
-        failMoveAt.add(4);
-        await expect(
-            writeCustomLyric(REF, { rawLrc: 'new' }),
-        ).rejects.toThrow();
-
-        await writeCustomLyric(REF, { rawLrc: 'newer' });
-
-        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'newer' });
-        expect(files.has(`${DEST}.bak`)).toBe(false);
-    });
-
-    it('删除时连同残留备份一起删，读取不会把它找回来', async () => {
-        files.set(`${DEST}.bak`, JSON.stringify({ rawLrc: 'stale' }));
-
-        await deleteCustomLyric(REF);
-
-        expect(await readCustomLyric(REF)).toBeNull();
+        expect(names()).toEqual([REF_NAME]);
     });
 
     it('前一次保存失败不阻塞后一次', async () => {
-        failMoveAt.add(2);
+        failMoveAt.add(1);
 
         const first = writeCustomLyric(REF, { rawLrc: 'first' });
         const second = writeCustomLyric(REF, { rawLrc: 'second' });
@@ -498,7 +504,8 @@ describe('备份策略（iOS）', () => {
     });
 
     it('custom 留在备份内：手工编辑的词不可再生，正好由系统备份兜住', async () => {
-        await writeCustomLyric(REF, { rawLrc: 'a' });
+        // 这里只看建目录的参数；默认桩读不回有效正文，保存本身会失败
+        await writeCustomLyric(REF, { rawLrc: 'a' }).catch(() => undefined);
 
         expect(mockMkdir).toHaveBeenCalledWith(CUSTOM_DIR, {
             NSURLIsExcludedFromBackupKey: false,
