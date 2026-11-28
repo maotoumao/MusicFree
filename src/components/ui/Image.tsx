@@ -28,14 +28,10 @@ interface ImageProps {
     accessibilityLabel?: string;
     /** 加载失败回调 */
     onError?: ExpoImageProps['onError'];
-    /** 开始加载回调（每次换源发起加载时触发） */
-    onLoadStart?: ExpoImageProps['onLoadStart'];
     /** 加载成功回调（携 intrinsic 尺寸，供调用方算纵横比） */
     onLoad?: ExpoImageProps['onLoad'];
     /** 触摸命中行为（如 absolute 封面盖列表时传 none，让滚动手势透传到下方列表） */
     pointerEvents?: ExpoImageProps['pointerEvents'];
-    /** 回收身份（通常传 uri）：列表回收复用实例时，身份一变立即清掉上一项的图，不残留旧封面 */
-    recyclingKey?: string;
 }
 
 /** 图片图元 */
@@ -48,10 +44,8 @@ export function Image({
     transition = duration.fast,
     accessibilityLabel,
     onError,
-    onLoadStart,
     onLoad,
     pointerEvents,
-    recyclingKey,
 }: ImageProps) {
     // 空/纯空白 alt（如 markdown ![](url)）归为装饰图，不进无障碍树
     const label = accessibilityLabel?.trim() || undefined;
@@ -67,10 +61,8 @@ export function Image({
             accessible={label != null}
             accessibilityLabel={label}
             onError={onError}
-            onLoadStart={onLoadStart}
             onLoad={onLoad}
             pointerEvents={pointerEvents}
-            recyclingKey={recyclingKey}
         />
     );
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { radius as radiusTokens, useColors } from '@/design';
@@ -43,8 +43,7 @@ function iconSizeFor(dimension: number, fill: boolean): number {
 
 /**
  * 媒体封面槽：有图加载、空 / 失败回退到 surfaceVariant 底 + 居中语义图标
- * 不按 URL 设 key（那会让列表回收失效、每次换源都重建原生实例）：recyclingKey=URL 保证回收时不残留上一项封面；
- * 失败态按 URL 记录，源一变即清，返回曾失败的 URL 会重新加载一次
+ * key=URL 令每个源独立原生实例：失败 onError 正确归属该源、返回曾失败 URL 时重挂重试、列表回收不残留上一项封面
  * 纯 UI、主题无关；兜底图标为装饰、不入无障碍树
  */
 export const MediaCover = memo(function MediaCoverBase({
@@ -82,13 +81,8 @@ export const MediaCover = memo(function MediaCoverBase({
         setMeasured(prev => (prev === short ? prev : short));
     }, []);
 
-    // 同一原生实例跨源复用：上一源迟到的失败不能记到新源头上——只认「正在加载的就是当前源」时的失败
-    const loadingUri = useRef<string | undefined>(undefined);
-    const onLoadStart = useCallback(() => {
-        loadingUri.current = uri;
-    }, [uri]);
     const onError = useCallback(() => {
-        if (uri != null && loadingUri.current === uri) {
+        if (uri != null) {
             setFailedUrl(uri);
         }
     }, [uri]);
@@ -108,9 +102,8 @@ export const MediaCover = memo(function MediaCoverBase({
             {showImage ? (
                 // 加载间隙露 surfaceVariant 底（非空白）；缓存命中近即时
                 <Image
+                    key={uri}
                     source={uri}
-                    recyclingKey={uri}
-                    onLoadStart={onLoadStart}
                     style={StyleSheet.absoluteFill}
                     transition={transition}
                     onError={onError}
