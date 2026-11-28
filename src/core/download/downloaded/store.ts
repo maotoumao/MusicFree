@@ -7,7 +7,7 @@
  * 一次只能盯一个 key，故列表视图需要一份镜像。
  *
  * **镜像由监听驱动、不由写入方手工同步**——写侧只管写 MMKV，这里经
- * `addOnValueChangedListener` 自己跟上，双写漏一处的 bug 类别因此不存在（规范 §4.5 flavor 3）
+ * `addOnValueChangedListener` 自己跟上，双写漏一处的 bug 类别因此不存在
  *
  * 注意镜像只服务集合视图：单曲「下过没」的 key 在调用时就知道，命令式查询直读 MMKV
  * （见 `index.ts` 的 `#read`），React 侧亦可直接 `useMMKVObject(key, store)`

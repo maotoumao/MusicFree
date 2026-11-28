@@ -89,7 +89,7 @@ export class Download implements IDownload {
             mediaMeta: deps.mediaMeta,
         });
         // 删文件的属主是 localMusic，本模块只是听着、把自己那份记录收拾干净。
-        // 不订阅的话，跨模块一致性就得摊派给每一个 UI 删除入口，漏一个就是悬空记录（设计 §6）
+        // 不订阅的话，跨模块一致性就得摊派给每一个 UI 删除入口，漏一个就是悬空记录
         deps.localMusic.subscribeFilesDeleted(paths => {
             this.#downloaded.onFilesDeleted(paths);
         });
@@ -289,8 +289,8 @@ export class Download implements IDownload {
         // 新目录**必须在切配置之前**清：那里可能躺着上次用这个文件夹时被强杀留下的、
         // 从别的设备/别的安装带过来的、或上一轮换目录时留在这里的同名 `.part`
         // （keep-list 会放过仍钉着它的活任务，见上）。stagingKey 只由「歌 + 音质」决定，
-        // 同一首歌重下会命中它并**无条件按已有长度续传**（`.part.meta` / If-Range 校验是
-        // A4 欠账），把新字节接在陈旧字节后面 → 发布出一个损坏文件
+        // 同一首歌重下会命中它并**无条件按已有长度续传**（尚无 `.part.meta` / If-Range
+        // 校验），把新字节接在陈旧字节后面 → 发布出一个损坏文件
         // 趁配置还指向旧目录清它，才能保证清的时候没有任何任务会往这个目录写；
         // 切完再清就成了「清一个活目录」——清理期间入队的任务正好会接管那个陈旧 `.part`
         //

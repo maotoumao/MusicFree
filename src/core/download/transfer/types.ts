@@ -149,7 +149,7 @@ export type OwnerLookup =
     | { kind: 'absent' }
     | { kind: 'unknown' };
 
-/** 下载源解析结果：progressive 直链 + headers + 实际命中音质（B3 源解析产出，B5 拿去 start） */
+/** 下载源解析结果：progressive 直链 + headers + 实际命中音质（源解析产出，调度拿去发起传输） */
 export interface DownloadSource {
     readonly url: string;
     readonly headers: Record<string, string>;

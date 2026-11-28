@@ -192,7 +192,7 @@ function backupFileName(at: Date): string {
 }
 
 /**
- * 手机端 settings 白名单（附录 A 纳入项）；排除密钥与设备绑定项
+ * 手机端 settings 白名单（协议约定的纳入项）；排除密钥与设备绑定项
  * 类型上排除两类，误加应当编译失败而不是靠 review 兜：
  * - `webdav.*`：凭据不入备份是协议红线
  * - `basic.downloadPath`：设备本地路径，换机后未必存在，恢复过去只会把下载指向一个不存在的目录

@@ -118,7 +118,7 @@ export class Playlist
 {
     readonly #config: IConfig;
     readonly #errorLog: IErrorLog;
-    /** 本轮 setup / 恢复期间记下的本地数据问题，flush 时合成一条记录 */
+    /** 本次 setup / 恢复期间记下的本地数据问题，flush 时合成一条记录 */
     #localDataIssues: string[] = [];
     readonly #index: MMKV = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
     #status: PlaylistStatus = 'ready';
@@ -262,7 +262,7 @@ export class Playlist
         this.#localDataIssues.push(detail);
     }
 
-    /** 把本轮记下的本地数据问题合成一条进错误日志，不弹提示（用户能在「关于 → 错误日志」看到） */
+    /** 把本次记下的本地数据问题合成一条进错误日志，不弹提示（用户能在「关于 → 错误日志」看到） */
     #flushLocalDataIssues(): void {
         if (this.#localDataIssues.length === 0) {
             return;

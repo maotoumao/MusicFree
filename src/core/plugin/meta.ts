@@ -2,7 +2,7 @@
  * 插件元数据存储：MMKV plugin-meta，一个 store 两类 key
  * ① 用户设置（legacy 冻结 key，升级保留）：disabledPlugins / order / {platform}.userVariables / {platform}.alternativePlugin
  * ② 注册表（元数据缓存，新 key）：{platform}.meta
- * 持久化真相源即 MMKV；React 侧反应式经 useMMKV*（2d hooks），本类不建 jotai 镜像
+ * 持久化真相源即 MMKV；React 侧反应式经 hooks.ts 的 useMMKV*，本类不建 jotai 镜像
  */
 import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 

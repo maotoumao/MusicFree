@@ -140,7 +140,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     async installFromFile(path: string): Promise<InstallResult[]> {
         await this.#ready;
-        // TODO content:// URI（Android SAF/picker）留 song-import 轮；本轮只吃可直接读的路径
+        // 只支持可直接读的路径；content:// URI（Android SAF / picker）暂不支持
         if (this.#isJsonSource(path)) {
             let urls: string[] | null;
             try {
@@ -478,7 +478,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         this.#meta.setAlternative(platform, altPlatform);
     }
 
-    // —— 订阅 / 更新 / 启动：2c ——
+    // —— 订阅 / 更新 / 启动 ——
 
     /**
      * 启动时同步注册表、源码文件和 live 列表；无论成功与否都解除 ready 屏障

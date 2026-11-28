@@ -32,8 +32,8 @@ export interface IMediaMeta {
      * 下载来的歌身份是插件，按身份判会得出「不在设备上」的错误结论
      *
      * 返回的是**锚点的说法**，未经复核：用户在文件管理器里删掉文件时记录会悬空
-     * （设计 §6.1 不做对账），此时它仍为 true。渲染期本也无法同步 stat，
-     * 真读不到时按 §7.2 优雅降级（显示「文件缺失」、点播自动联网回退）
+     * （不做对账），此时它仍为 true。渲染期本也无法同步 stat，
+     * 真读不到时优雅降级（显示「文件缺失」、点播自动联网回退）
      */
     hasLocalFile(ref: MediaRef): boolean;
     /** 写入本地原文件路径（裸路径，写 localPath；与 legacy 同字段）；合并记录并保留其它字段 */
@@ -128,7 +128,7 @@ function rememberPlatforms(platforms: readonly string[]): string[] {
 
 /**
  * 持久化的媒体富信息；沿用 legacy 的 downloadData / localPath / lyricOffset 冻结字段名，无需迁移
- * lyricOverride 是本轮新增的本地字段（legacy 无对应），只在本机使用、不参与跨端 wire
+ * lyricOverride 是新版才有的本地字段（legacy 无对应），只在本机使用、不参与跨端 wire
  * 本地扫描写 localPath（与 legacy 同字段）；下载路径走 downloadData.path，读取时下载优先
  */
 interface StoredMediaMeta {
@@ -512,7 +512,7 @@ export function provideMediaMeta(instance: IMediaMeta): void {
 /**
  * 该身份在设备上有没有文件（响应式）；命令式版本见 `IMediaMeta.hasLocalFile`
  *
- * 走「持久化 · 定键」（规范 §4.5 flavor 2）：每行的 key 在渲染时就知道，直接盯自己那一条。
+ * 走「持久化 · 定键」：每行的 key 在渲染时就知道，直接盯自己那一条。
  * 不为一个布尔值镜像整库——mediaMeta 里每首放过的歌都有记录，代价与收益不成比
  *
  * 不用 `useMMKVObject`：它每个 hook 实例各挂一个原生监听，且内部直接 `JSON.parse`，

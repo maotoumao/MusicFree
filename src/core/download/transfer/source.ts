@@ -34,8 +34,8 @@ export function getQualityFallbackOrder(
  * 下载源解析：按下载音质回退调 `plugin.getMediaSource`，取首个可下载候选（http(s) progressive 直链）
  * 每个候选统一归一化（校验/复制 headers、并入 userAgent、采信插件声明的实际音质）；无效候选跳过继续回退，
  * getMediaSource 抛错视为该档无源；全部失败返 null
- * 注：单次调用与整次回退的超时由 B5 调度统一负责（唯一超时所有者），此处不另计时
- * 注：URL 内嵌 basic auth 归一化（player 有）属边缘场景，B3 暂未做，需要时后续补
+ * 注：单次调用与整次回退的超时由下载调度统一负责（唯一超时所有者），此处不另计时
+ * 注：URL 内嵌 basic auth 归一化（player 有）属边缘场景，暂未做
  */
 export async function resolveDownloadSource(
     plugin: Plugin,

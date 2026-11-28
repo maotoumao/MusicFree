@@ -1,6 +1,6 @@
 /**
  * live 插件列表唯一真相源：platform → Plugin（已装插件，不含内建「本地」）
- * Manager 经 setPlugins 换整个 Map（禁原地 mutate 复用引用）；React 侧 hooks 订阅（2d）
+ * Manager 经 setPlugins 换整个 Map（禁原地 mutate 复用引用）；React 侧经 hooks.ts 订阅
  */
 import { atom } from 'jotai';
 

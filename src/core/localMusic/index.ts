@@ -608,7 +608,7 @@ export class LocalMusic implements ILocalMusic {
      *
      * 删文件要同步清掉其它模块持有的记录（如下载记录），但本模块不得知道它们存在。
      * 广播让依赖保持单向，也把跨模块一致性收到一处——否则它会被摊派给每一个 UI 删除入口，
-     * 漏一个就是悬空记录（设计 §6）
+     * 漏一个就是悬空记录
      *
      * 事件是「文件已删除」而非「库变了」：「从本地库移除」与「清空音乐库」都不删文件，
      * 下载记录不该跟着消失
@@ -683,7 +683,7 @@ export class LocalMusic implements ILocalMusic {
         sizeBytes: number;
         addedAt: number;
     }): void {
-        // 开关关掉 = 用户说「下载完成不要自动写进本地库」（设计 §9）
+        // 开关关掉 = 用户说「下载完成不要自动写进本地库」
         const settings = this.getScanSettings();
         if (!settings.includeDownloadDir) {
             return;
