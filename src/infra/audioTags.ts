@@ -1,4 +1,5 @@
 import { CachesDirectoryPath, exists } from '@dr.pogodin/react-native-fs';
+import CryptoJS from 'crypto-js';
 
 import Native, {
     type AudioTagPatch as NativeAudioTagPatch,
@@ -202,26 +203,32 @@ export async function extractCover(
     return { path: r.path, mime: r.mime, byteCount: r.byteCount };
 }
 
-/** 本地封面缓存路径（约定：id → 缓存目录/localCover_&lt;id&gt;.jpg） */
-function localCoverPath(id: string): string {
-    return `${CachesDirectoryPath}/localCover_${id}.jpg`;
+/**
+ * 本地封面缓存路径：缓存键哈希成定长 hex 文件名（缓存目录/localCover_&lt;md5&gt;.jpg）
+ * 键由调用方给出完整身份；不直接拼进路径，免得含分隔符的外部 id 改变落盘位置
+ */
+function localCoverPath(cacheKey: string): string {
+    return `${CachesDirectoryPath}/localCover_${CryptoJS.MD5(
+        cacheKey,
+    ).toString()}.jpg`;
 }
 
-/** 同 id 在途 extract 的去重表（settle 即删）：防重复原生提取 + 同一 destPath 并发写竞争 */
+/** 同 destPath 在途 extract 的去重表（settle 即删）：防重复原生提取 + 同一 destPath 并发写竞争 */
 const inflightCovers = new Map<string, Promise<string | null>>();
 
 /**
  * 惰性解析本地音频封面 → 可显示 uri（无封面 / 失败 → null）
  * 缓存约定路径 + exists 为单一真相源：系统清缓存后自愈重提；不缓存结果、不在文件系统外造第二真相源
- * 同 id 在途去重（防重复提取与并发写同一文件）；hasCoverArt 缺省 true（无该信息时总试），传 false 跳过无谓 extract
+ * 同缓存键在途去重（防重复提取与并发写同一文件）；hasCoverArt 缺省 true（无该信息时总试），传 false 跳过无谓 extract
+ * @param cacheKey 唯一标识这首歌的键（须含完整身份，如 platform + id），不同歌不得撞键
  */
 export function resolveCover(
-    id: string,
+    cacheKey: string,
     fileLocation: string,
     hasCoverArt = true,
 ): Promise<string | null> {
-    const destPath = localCoverPath(id);
-    const existing = inflightCovers.get(id);
+    const destPath = localCoverPath(cacheKey);
+    const existing = inflightCovers.get(destPath);
     if (existing) {
         return existing; // 已有提取任务在途 → 复用（不论本次 hasCoverArt）
     }
@@ -242,10 +249,10 @@ export function resolveCover(
             return null;
         } finally {
             // settle 即从在途表删除——不缓存结果、下次仍走 exists（保持自愈）
-            inflightCovers.delete(id);
+            inflightCovers.delete(destPath);
         }
     })();
-    inflightCovers.set(id, task);
+    inflightCovers.set(destPath, task);
     return task;
 }
 

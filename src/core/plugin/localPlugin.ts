@@ -8,7 +8,7 @@
 import { exists, readFile } from '@dr.pogodin/react-native-fs';
 
 import { readTags, resolveCover } from '@/infra/audioTags';
-import { LOCAL_MEDIA_PLATFORM, uriToLocalPath } from '@/utils/media';
+import { LOCAL_MEDIA_PLATFORM, mediaKey, uriToLocalPath } from '@/utils/media';
 
 import { buildMethods } from './methods';
 
@@ -84,7 +84,7 @@ async function getLocalMusicInfo(
         return null; // 已有封面 / 无路径，无需补
     }
     // 复用 infra 封面解析（约定路径 + exists 自愈 + 在途去重）；localPlugin 无 hasCoverArt 信息、缺省总试
-    const artwork = await resolveCover(item.id, item.url);
+    const artwork = await resolveCover(mediaKey(item), item.url);
     return artwork ? { artwork } : null;
 }
 

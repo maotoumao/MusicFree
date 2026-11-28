@@ -16,9 +16,13 @@ import type { MusicItem } from '@/types';
 
 const mockUnlink = jest.fn(async (_path: string) => undefined);
 const mockExists = jest.fn(async (_path: string) => false);
+const mockStat = jest.fn(async (_path: string) => ({
+    isFile: (): boolean => true,
+}));
 
 jest.mock('@dr.pogodin/react-native-fs', () => ({
     exists: (path: string) => mockExists(path),
+    stat: (path: string) => mockStat(path),
     unlink: (path: string) => mockUnlink(path),
 }));
 
@@ -190,6 +194,7 @@ beforeEach(() => {
     mockCheckStorageReadAccess.mockResolvedValue('granted');
     mockUnlink.mockResolvedValue(undefined);
     mockExists.mockResolvedValue(false); // 删完不复存在 = 删除成功
+    mockStat.mockResolvedValue({ isFile: () => true });
     seed([]);
 });
 
@@ -296,6 +301,34 @@ describe('下载完成后加入本地音乐的设置', () => {
             minDurationSec: 60,
             includeDownloadDir: enabled,
         });
+    });
+});
+
+describe('删除只删普通文件', () => {
+    it('持久化路径已变成目录时拒删，不交给会递归删目录的 unlink', async () => {
+        seed(['/dl/a.mp3']);
+        mockStat.mockResolvedValue({ isFile: () => false });
+        const localMusic = new LocalMusic(deps);
+
+        const report = await localMusic.deleteFilesAt(['/dl/a.mp3']);
+
+        expect(mockUnlink).not.toHaveBeenCalled();
+        expect(report).toMatchObject({
+            deleted: 0,
+            failed: 1,
+            failures: [{ code: 'unknown', path: '/dl/a.mp3' }],
+        });
+    });
+
+    it('目标已不存在时视为删除达成', async () => {
+        seed(['/dl/a.mp3']);
+        mockStat.mockRejectedValue(new Error('File does not exist'));
+        const localMusic = new LocalMusic(deps);
+
+        const report = await localMusic.deleteFilesAt(['/dl/a.mp3']);
+
+        expect(mockUnlink).not.toHaveBeenCalled();
+        expect(report).toMatchObject({ deleted: 1, failed: 0 });
     });
 });
 

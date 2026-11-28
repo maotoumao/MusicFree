@@ -4,7 +4,7 @@
  * 扫描在原生 TagLib 批量做（native/mediaScanner 引擎桥，core/localMusic 属主），core 订阅事件、
  * 按 scanId 丢弃迟到事件、增量合并、落 MMKV、发 atom → UI
  */
-import { exists, unlink } from '@dr.pogodin/react-native-fs';
+import { exists, stat, unlink } from '@dr.pogodin/react-native-fs';
 
 import {
     AudioTagStatus,
@@ -32,7 +32,7 @@ import {
     onScanProgress,
     startScan as nativeStartScan,
 } from '@/native/mediaScanner';
-import { isSameMediaRef, localPathToUri } from '@/utils/media';
+import { isSameMediaRef, localPathToUri, mediaKey } from '@/utils/media';
 import {
     filePathKey,
     isAtOrUnderDir,
@@ -220,8 +220,19 @@ async function stillExists(path: string): Promise<boolean | undefined> {
     }
 }
 
-/** 删单个文件并复核真删除（RNFS Android unlink 无条件 resolve、不校 File.delete()）；成功返 null、失败返码 */
+/**
+ * 删单个文件并复核真删除（RNFS Android unlink 无条件 resolve、不校 File.delete()）；成功返 null、失败返码
+ * 先确认目标是普通文件：持久化路径若已变成目录，RNFS 在 Android 上会递归删掉整个目录
+ */
 async function deleteOne(path: string): Promise<LocalDeleteFailCode | null> {
+    try {
+        if (!(await stat(path)).isFile()) {
+            return 'unknown';
+        }
+    } catch (reason) {
+        const code = deleteFailCode(reason);
+        return code === 'notFound' ? null : code;
+    }
     try {
         await unlink(path);
     } catch (reason) {
@@ -795,7 +806,7 @@ export class LocalMusic implements ILocalMusic {
             return Promise.resolve(null);
         }
         return resolveCoverFile(
-            item.id,
+            mediaKey(item),
             item.url,
             library.files[path]?.hasCoverArt ?? false,
         );
