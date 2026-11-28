@@ -684,10 +684,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         if (!job) {
             return { ok: false, reason: 'invalid' };
         }
-        return (await this.#installMany([job]))[0] ?? {
-            ok: false,
-            reason: 'invalid',
-        };
+        return (
+            (await this.#installMany([job]))[0] ?? {
+                ok: false,
+                reason: 'invalid',
+            }
+        );
     }
 
     async updateAll(): Promise<InstallResult[]> {

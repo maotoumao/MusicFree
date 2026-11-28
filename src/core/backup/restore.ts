@@ -38,7 +38,11 @@ import type { DeepReadonly } from '@/types';
 const INVALID_SECTION_ERROR_CODE = 'BACKUP_SECTION_INVALID';
 
 /** 覆盖会先清掉现有内容；段里有被丢弃的条目时宁可不动，也不能用残缺数据替换 */
-function invalidSectionOutcome(): { status: 'failed'; errorCode: string; message: string } {
+function invalidSectionOutcome(): {
+    status: 'failed';
+    errorCode: string;
+    message: string;
+} {
     return {
         status: 'failed',
         errorCode: INVALID_SECTION_ERROR_CODE,

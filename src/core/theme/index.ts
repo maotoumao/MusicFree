@@ -494,7 +494,9 @@ class Theme implements ITheme {
             ) {
                 this.#errorLog.capture({
                     source: 'localData',
-                    error: new Error('主题偏好无法完整解析，已跳过背景文件清理'),
+                    error: new Error(
+                        '主题偏好无法完整解析，已跳过背景文件清理',
+                    ),
                 });
                 return;
             }

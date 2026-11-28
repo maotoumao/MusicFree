@@ -1009,7 +1009,9 @@ describe('页面底色必须不透明，其余角色可带 alpha', () => {
             selection: DEFAULT_SELECTION,
         };
 
-        expect(new Theme({ errorLog }).getPreferences().packs[0]!.colors).toEqual({
+        expect(
+            new Theme({ errorLog }).getPreferences().packs[0]!.colors,
+        ).toEqual({
             surface: '#44556680',
             primary: '#ABCDEF80',
         });
@@ -1035,7 +1037,9 @@ describe('页面底色必须不透明，其余角色可带 alpha', () => {
             selection: DEFAULT_SELECTION,
         };
 
-        expect(new Theme({ errorLog }).getPreferences().packs[0]!.colors).toEqual({
+        expect(
+            new Theme({ errorLog }).getPreferences().packs[0]!.colors,
+        ).toEqual({
             background: '#112233',
         });
     });

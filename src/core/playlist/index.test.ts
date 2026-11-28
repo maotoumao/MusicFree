@@ -573,7 +573,11 @@ describe('legacy 自定义封面补迁', () => {
             'data',
             JSON.stringify([
                 { id: '1', title: 'Legacy A', coverImg: LEGACY_COVER },
-                { id: '2', title: 'Legacy B', coverImg: 'https://remote/x.jpg' },
+                {
+                    id: '2',
+                    title: 'Legacy B',
+                    coverImg: 'https://remote/x.jpg',
+                },
             ]),
         );
     }

@@ -1875,7 +1875,12 @@ describe('恢复模式敏感段', () => {
         'overwrite 下 musicSheets 解析时丢过%s → 整段拒绝，不调端口',
         async (_name, invalid) => {
             expect(
-                await restoreMusicSheetsSection(local, [], 'overwrite', invalid),
+                await restoreMusicSheetsSection(
+                    local,
+                    [],
+                    'overwrite',
+                    invalid,
+                ),
             ).toMatchObject({
                 status: 'failed',
                 errorCode: 'BACKUP_SECTION_INVALID',

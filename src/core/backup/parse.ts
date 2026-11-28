@@ -264,7 +264,10 @@ function normalizeStarredPlaylists(raw: unknown):
             continue;
         }
         const droppedMusic = normalizeStarredHead(item);
-        if (hasMediaIdentity(item) && !isLocalPlatform(item.platform as string)) {
+        if (
+            hasMediaIdentity(item) &&
+            !isLocalPlatform(item.platform as string)
+        ) {
             playlists.push(item);
             invalidMusic += droppedMusic;
         }
