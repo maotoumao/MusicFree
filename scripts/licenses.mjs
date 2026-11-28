@@ -189,8 +189,23 @@ for (const artifact of androidArtifacts) {
 // versionFromPackage：版本随 npm 预编译包走（如 Skia 的 react-native-skia-android），从其 package.json 读，免得手填漂移
 for (const item of overrides.native ?? []) {
     const text = overrides.texts[item.text];
+    if (Boolean(item.version) === Boolean(item.versionFromPackage)) {
+        throw new Error(
+            `licenseOverrides.native「${item.name}」须且只能填 version / versionFromPackage 之一`,
+        );
+    }
     const version = item.versionFromPackage
-        ? JSON.parse(readFileSync(join(repoRoot, 'node_modules', item.versionFromPackage, 'package.json'), 'utf8')).version
+        ? JSON.parse(
+              readFileSync(
+                  join(
+                      repoRoot,
+                      'node_modules',
+                      item.versionFromPackage,
+                      'package.json',
+                  ),
+                  'utf8',
+              ),
+          ).version
         : item.version;
     addEntry({
         platform: 'native',
