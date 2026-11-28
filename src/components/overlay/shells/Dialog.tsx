@@ -9,6 +9,7 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { elevation, layout, radius, space, useColors, zIndex } from '@/design';
 
@@ -24,6 +25,7 @@ export const Dialog = memo(function DialogShell({
     instance: OverlayInstance;
 }) {
     const colors = useColors();
+    const insets = useSafeAreaInsets();
     const Component = instance.Component;
     const exiting = !!instance.exiting;
     // 进出 presence：close 只把 instance.exiting 置真，这里驱 transition 退场后 removeDialog 真卸载
@@ -57,7 +59,15 @@ export const Dialog = memo(function DialogShell({
             // 整棵子树（含 elevation 阴影）合成为一个 alpha 层随淡入淡出一起过渡；
             // 否则 Android native elevation 阴影不参与 alpha，会先满强度闪出
             needsOffscreenAlphaCompositing
-            style={[styles.root, popStyle]}
+            style={[
+                styles.root,
+                // 竖向再让出系统栏：卡片限高以此为界，长正文时按钮不落到状态栏 / 导航栏底下
+                {
+                    paddingTop: insets.top + space.xl,
+                    paddingBottom: insets.bottom + space.xl,
+                },
+                popStyle,
+            ]}
         >
             <View
                 accessibilityViewIsModal
@@ -88,9 +98,11 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         padding: space.xl,
     },
+    // 限高到可视区：内容根节点可收缩时（正文区滚动、按钮常驻）不会被顶出屏幕
     card: {
         width: '100%',
         maxWidth: layout.dialogMaxWidth,
+        maxHeight: '100%',
         borderRadius: radius.lg,
         padding: space.xl,
     },

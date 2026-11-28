@@ -26,6 +26,11 @@ export interface OverlayStatus {
     readonly visible: boolean;
     /** 进场动画是否已放完：内容层据此把重活（大列表等）推迟到开场后再渲染，避免压卡进场（非面板内容默认 true） */
     readonly entered: boolean;
+    /**
+     * 竖屏底部 sheet 的内容区最大高度：壳的高度上限减去壳自身上下内距（不含键盘避让收缩）
+     * 内容要给自己定固定高时以它封顶，与壳同一口径、不会被壳裁掉；横屏侧栏与非 panel 为 undefined（交给 flex）
+     */
+    readonly contentMaxHeight?: number;
 }
 
 export interface OverlayOptions {

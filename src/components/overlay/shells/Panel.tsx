@@ -44,6 +44,8 @@ import type { OverlayInstance, PanelOptions } from '../kernel/types';
 
 /** 进场进度越过此阈值即揭示重内容（对齐旧版 ~0.8）：让列表在滑动尾部渲染、hitch 被运动掩盖 */
 const ENTER_REVEAL_PROGRESS = 0.8;
+/** 竖屏底部 sheet 的高度上限占窗口比 */
+const SHEET_MAX_RATIO = 0.8;
 
 export const Panel = memo(function PanelShell({
     instance,
@@ -77,10 +79,20 @@ export const Panel = memo(function PanelShell({
     // active 已由 host 收窄为「物理栈顶 + 无 dialog + 未退场」= 真正可交互那一个，直接用
     // 进场进度过阈值即置 true：内容层据此把重活（如大列表）推迟到滑动尾部渲染，hitch 被运动掩盖、不压卡开场
     const [entered, setEntered] = useState(false);
+    // 竖屏内容区可用高 = 壳上限 − 上内距 lg − 下内距（底部安全区 + xl），与 sheetDynamic / sheetStyle 同口径
+    const contentMaxHeight = landscape
+        ? undefined
+        : Math.max(
+              0,
+              Math.min(windowHeight * SHEET_MAX_RATIO, windowHeight - insets.top) -
+                  space.lg -
+                  insets.bottom -
+                  space.xl,
+          );
     // 内容层稳定读到 active/visible/entered：只在真值变化时换引用，避免无谓重渲染
     const status = useMemo(
-        () => ({ active, visible, entered }),
-        [active, visible, entered],
+        () => ({ active, visible, entered, contentMaxHeight }),
+        [active, visible, entered, contentMaxHeight],
     );
     // 进出 presence：close 只把 instance.exiting 置真，这里驱 transition 退场后 removePanel 真卸载
     const onExited = useCallback(() => removePanel(instance.id), [instance.id]);
@@ -183,7 +195,7 @@ export const Panel = memo(function PanelShell({
             // 长 sheet 收缩到「顶部安全区↔键盘上沿」，防标题被顶出屏幕
             maxHeight: landscape
                 ? undefined
-                : Math.min(windowHeight * 0.8, availableHeight),
+                : Math.min(windowHeight * SHEET_MAX_RATIO, availableHeight),
             transform: [
                 landscape
                     ? { translateX: (1 - enter) * offscreen }

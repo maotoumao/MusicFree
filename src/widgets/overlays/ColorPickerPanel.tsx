@@ -4,7 +4,7 @@
  * 标题由唤起方按自身 namespace 传入已翻译文案（业务壳不持标题串）
  */
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
@@ -41,7 +41,13 @@ function ColorPickerPanelView({
         payload.onChange(normalized);
     };
     return (
-        <View style={styles.root}>
+        // 矮窗口（如手机横屏）放不下色板 + 两条滑轨 + 按钮时整体可滚动，底部控件够得着
+        <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.root}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+        >
             <Text size="xl" weight="bold" lineHeight="tight">
                 {payload.title}
             </Text>
@@ -59,7 +65,7 @@ function ColorPickerPanelView({
                     {t('colorPickerPanel.restoreDefault')}
                 </Button>
             ) : null}
-        </View>
+        </ScrollView>
     );
 }
 
@@ -67,6 +73,11 @@ function ColorPickerPanelView({
 const showColorPickerPanel = definePanel(ColorPickerPanelView);
 
 const styles = StyleSheet.create({
+    // 内容不满时按内容高、超出壳限高时收缩到壳内并滚动
+    scroll: {
+        flexGrow: 0,
+        flexShrink: 1,
+    },
     root: {
         paddingHorizontal: space.lg,
         gap: space.lg,

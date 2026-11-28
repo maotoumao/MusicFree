@@ -8,7 +8,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { memo, useCallback, useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { definePanel, useOverlayStatus } from '@/components/overlay';
 import { Box } from '@/components/ui/Box';
@@ -151,10 +150,9 @@ function PlayQueuePanelView({ close }: OverlayProps<void, void>) {
     const t = useT();
     const colors = useColors();
     // 进场动画放完才为真：期间只显 loading，把重队列列表推迟到开场后再渲染
-    const { entered } = useOverlayStatus();
+    const { entered, contentMaxHeight } = useOverlayStatus();
     const orientation = useOrientation();
     const { height: windowHeight } = useWindowDimensions();
-    const insets = useSafeAreaInsets();
     const queue = useQueue();
     const current = useCurrentMusic();
     const repeatMode = useRepeatMode();
@@ -162,14 +160,11 @@ function PlayQueuePanelView({ close }: OverlayProps<void, void>) {
     const landscape = orientation === 'landscape';
     // 仅「引擎实际在播」才让律动条跳动；缓冲 / 暂停 / 停止都静止
     const isPlaying = playbackState === PlaybackState.Playing;
-    // 竖屏内容整体高度：期望占比，但收敛到壳 maxHeight 之内（减顶部内距 + 底部安全区），
-    // 避免固定高在小窗 / 大 inset 下溢出被 maxHeight 裁切、末行遮挡；横屏交给 flex 撑满
+    // 竖屏内容整体高度：期望占比，但收敛到壳给出的内容区上限之内，
+    // 避免固定高在矮窗 / 大 inset 下溢出被壳裁切、末行遮挡；横屏交给 flex 撑满
     const portraitHeight = Math.min(
         windowHeight * PORTRAIT_CONTENT_RATIO,
-        Math.min(windowHeight * 0.9, windowHeight - insets.top) -
-            space.lg -
-            insets.bottom -
-            space.xl,
+        contentMaxHeight ?? windowHeight,
     );
 
     // 打开滚到当前曲：推迟到进场结束、列表真正挂载那刻再取下标（进场期间切歌不致旧下标失准）

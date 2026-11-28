@@ -2,7 +2,7 @@
  * 通用确认弹窗（组合内容，非壳/机制）：Promise 返回，结算靠 close
  * 右对齐按钮对：取消 ghost neutral / 确认 filled（primary・danger）——主动作给实底，破坏性操作才有足够视觉重量
  */
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { defineDialog } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
@@ -27,18 +27,21 @@ function ConfirmDialogView({
 }: OverlayProps<ConfirmOptions, boolean>) {
     const t = useT();
     return (
-        <View>
+        <View style={styles.root}>
             <Text size="xl" weight="bold" lineHeight="tight">
                 {payload.title}
             </Text>
             {payload.message ? (
-                <Text
-                    color="textSecondary"
-                    lineHeight="normal"
-                    style={styles.message}
-                >
-                    {payload.message}
-                </Text>
+                // 正文过长（如插件说明里的长 URL）时只有正文区滚动，按钮常驻可视区
+                <ScrollView style={styles.messageScroll} bounces={false}>
+                    <Text
+                        color="textSecondary"
+                        lineHeight="normal"
+                        style={styles.message}
+                    >
+                        {payload.message}
+                    </Text>
+                </ScrollView>
             ) : null}
             <View style={styles.actions}>
                 <Button
@@ -63,6 +66,14 @@ function ConfirmDialogView({
 export const showConfirmDialog = defineDialog(ConfirmDialogView);
 
 const styles = StyleSheet.create({
+    // 可收缩：卡片被壳限高时让出空间给正文区收缩
+    root: {
+        flexShrink: 1,
+    },
+    messageScroll: {
+        flexGrow: 0,
+        flexShrink: 1,
+    },
     // 标题与正文是同一语块，间距小于语块到动作区的距离
     message: {
         marginTop: space.sm,

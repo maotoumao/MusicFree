@@ -6,9 +6,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { definePanel, showToast } from '@/components/overlay';
+import {
+    definePanel,
+    showToast,
+    useOverlayStatus,
+} from '@/components/overlay';
 import { Box } from '@/components/ui/Box';
 import { Button } from '@/components/ui/Button';
 import { ChipRow } from '@/components/ui/ChipRow';
@@ -202,7 +205,7 @@ function LyricSearchPanelView({
     const t = useT();
     const orientation = useOrientation();
     const { height: windowHeight } = useWindowDimensions();
-    const insets = useSafeAreaInsets();
+    const { contentMaxHeight } = useOverlayStatus();
     const landscape = orientation === 'landscape';
 
     // 只留能真正取词关联的源：既支持 lyric 搜索、又支持 getLyric（协议上两能力独立，避免「搜得到点不了」）
@@ -342,10 +345,7 @@ function LyricSearchPanelView({
     // 竖屏内容高度：期望占比，收敛到壳可用高之内，避免溢出被裁；横屏交给 flex
     const portraitHeight = Math.min(
         windowHeight * PORTRAIT_CONTENT_RATIO,
-        Math.min(windowHeight * 0.9, windowHeight - insets.top) -
-            space.lg -
-            insets.bottom -
-            space.xl,
+        contentMaxHeight ?? windowHeight,
     );
 
     const header = (

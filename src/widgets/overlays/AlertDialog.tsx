@@ -2,7 +2,7 @@
  * 通用提示弹窗（组合内容，非壳/机制）：单确认按钮，任意关闭路径都 settle
  * 右对齐 filled primary 按钮：单动作即主动作，ghost 会显得「还没做完」
  */
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { defineDialog } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
@@ -21,18 +21,21 @@ export interface AlertOptions {
 function AlertDialogView({ payload, close }: OverlayProps<AlertOptions, void>) {
     const t = useT();
     return (
-        <View>
+        <View style={styles.root}>
             <Text size="xl" weight="bold" lineHeight="tight">
                 {payload.title}
             </Text>
             {payload.message ? (
-                <Text
-                    color="textSecondary"
-                    lineHeight="normal"
-                    style={styles.message}
-                >
-                    {payload.message}
-                </Text>
+                // 正文过长（如插件说明里的长 URL）时只有正文区滚动，按钮常驻可视区
+                <ScrollView style={styles.messageScroll} bounces={false}>
+                    <Text
+                        color="textSecondary"
+                        lineHeight="normal"
+                        style={styles.message}
+                    >
+                        {payload.message}
+                    </Text>
+                </ScrollView>
             ) : null}
             <View style={styles.actions}>
                 <Button onPress={() => close()}>
@@ -47,6 +50,14 @@ function AlertDialogView({ payload, close }: OverlayProps<AlertOptions, void>) {
 export const showAlertDialog = defineDialog(AlertDialogView);
 
 const styles = StyleSheet.create({
+    // 可收缩：卡片被壳限高时让出空间给正文区收缩
+    root: {
+        flexShrink: 1,
+    },
+    messageScroll: {
+        flexGrow: 0,
+        flexShrink: 1,
+    },
     // 标题与正文是同一语块，间距小于语块到动作区的距离
     message: {
         marginTop: space.sm,
