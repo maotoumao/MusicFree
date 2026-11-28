@@ -6,15 +6,12 @@ import { MalformedTextError, readUtf8File } from '@/infra/fileSystem';
 import { createTextFileWriter } from '@/infra/fileWriter';
 import { getInstallationId } from '@/infra/installationId';
 import { saveToDownloads } from '@/infra/sharedStorage';
-import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 import { delay, TimeoutError } from '@/infra/timer';
 import {
     createWebdavStore,
     WebdavRequestError,
     type WebdavCredentials,
-    type WebdavStore,
 } from '@/infra/webdav';
-import { isRecord } from '@/utils/guards';
 import { LOCAL_MEDIA_PLATFORM, uriToLocalPath } from '@/utils/media';
 import { utf8ByteLength } from '@/utils/text';
 import { looksLikeHttpUrl } from '@/utils/url';
@@ -72,188 +69,6 @@ class BackupTooLargeError extends Error {
         this.name = 'BackupTooLargeError';
         this.sizeBytes = sizeBytes;
     }
-}
-
-/** 等待临时文件删除的上限（ms）；删不掉也照样继续，只是不再干等 */
-const TEMP_CLEANUP_WAIT_MS = 5_000;
-
-/** 本机记录「WebDAV 上待清理的临时文件」的 store / key（新 key，仅本机使用） */
-const BACKUP_STORE_ID = 'App.backup';
-const PENDING_TEMPS_KEY = 'webdavPendingTemps';
-/** 待清理记录的上限：换过服务器的旧记录不该无限留着 */
-const MAX_PENDING_TEMPS = 20;
-
-/**
- * 一条待清理的临时文件：只在同一服务器地址 + 用户名下清理（不存密码）
- * uncertain：上传结果未知（还没拿到结果、取消、超时、网络中断、网关超时）——服务端可能还在落盘，
- * DELETE 回 404 不代表它不会再出现，要连续 404 满 UNCERTAIN_MISS_LIMIT 次才淘汰；misses 记连续 404 次数
- */
-interface PendingTemp {
-    url: string;
-    username: string;
-    path: string;
-    uncertain?: boolean;
-    misses?: number;
-}
-
-/** 上传结果未知的残留，DELETE 连续 404 这么多次才确认它不会再出现 */
-const UNCERTAIN_MISS_LIMIT = 3;
-
-function readPendingTemps(): PendingTemp[] {
-    const stored = getObject<unknown>(
-        getOrCreateMMKV(BACKUP_STORE_ID),
-        PENDING_TEMPS_KEY,
-    );
-    return Array.isArray(stored)
-        ? stored.filter(
-              (entry): entry is PendingTemp =>
-                  isRecord(entry) &&
-                  typeof entry.url === 'string' &&
-                  typeof entry.username === 'string' &&
-                  typeof entry.path === 'string',
-          )
-        : [];
-}
-
-/** 改写待清理记录；本机写失败只会让残留多留一轮，不影响导出 */
-function updatePendingTemps(
-    update: (entries: PendingTemp[]) => PendingTemp[],
-): void {
-    try {
-        setObject(
-            getOrCreateMMKV(BACKUP_STORE_ID),
-            PENDING_TEMPS_KEY,
-            update(readPendingTemps()).slice(-MAX_PENDING_TEMPS),
-        );
-    } catch {
-        // 见上
-    }
-}
-
-/** 记录是否属于这组凭据对应的服务器账号 */
-function isSameAccount(
-    entry: PendingTemp,
-    credentials: WebdavCredentials,
-): boolean {
-    return (
-        entry.url === credentials.url && entry.username === credentials.username
-    );
-}
-
-/**
- * 按一次 DELETE 的结局更新某条记录：删掉了 → 移除；404 → 结果确定的移除，
- * 结果未知的连续 404 累计一次、满 UNCERTAIN_MISS_LIMIT 才移除；其它失败 → 保留并把连续计数清零
- */
-function settlePendingTemp(
-    credentials: WebdavCredentials,
-    path: string,
-    outcome: 'deleted' | 'missing' | 'failed',
-): void {
-    updatePendingTemps(entries =>
-        entries.flatMap(entry => {
-            if (!isSameAccount(entry, credentials) || entry.path !== path) {
-                return [entry];
-            }
-            if (outcome === 'failed') {
-                return [entry.misses ? { ...entry, misses: 0 } : entry];
-            }
-            if (outcome === 'deleted' || !entry.uncertain) {
-                return [];
-            }
-            const misses = (entry.misses ?? 0) + 1;
-            return misses >= UNCERTAIN_MISS_LIMIT ? [] : [{ ...entry, misses }];
-        }),
-    );
-}
-
-/** 删除一个远端文件并按结局更新记录；从不抛出 */
-function deletePendingTemp(
-    store: WebdavStore,
-    credentials: WebdavCredentials,
-    path: string,
-): Promise<void> {
-    return Promise.resolve()
-        .then(() => store.remove(path))
-        .then(
-            () => settlePendingTemp(credentials, path, 'deleted'),
-            error =>
-                settlePendingTemp(
-                    credentials,
-                    path,
-                    isGone(error) ? 'missing' : 'failed',
-                ),
-        );
-}
-
-/** 网关超时类状态：网关放弃等待，后端可能仍在处理 */
-const GATEWAY_TIMEOUT_STATUSES: ReadonlySet<number> = new Set([504, 524]);
-
-/** 上传失败但服务端那头结果未知：没拿到答复（取消、超时、网络中断），或网关超时 */
-function hasUnknownOutcome(error: unknown): boolean {
-    const status =
-        error instanceof Error
-            ? (error as { status?: unknown }).status
-            : undefined;
-    return typeof status !== 'number' || GATEWAY_TIMEOUT_STATUSES.has(status);
-}
-
-function backupCancelled(): Error {
-    return Object.assign(new Error('Backup export cancelled'), {
-        name: 'AbortError',
-    });
-}
-
-/**
- * 有界等待：task 结算或到点即返回（task 的失败吞掉）；外部取消立即以 AbortError 结束
- */
-async function waitBounded(
-    task: Promise<unknown>,
-    signal: AbortSignal | undefined,
-): Promise<void> {
-    if (signal?.aborted) {
-        throw backupCancelled();
-    }
-    const timer = new AbortController();
-    const onAbort = () => timer.abort();
-    signal?.addEventListener('abort', onAbort, { once: true });
-    try {
-        await Promise.race([
-            task.then(
-                () => undefined,
-                () => undefined,
-            ),
-            delay(TEMP_CLEANUP_WAIT_MS, {
-                runInBackground: true,
-                signal: timer.signal,
-            }).catch(() => undefined),
-        ]);
-    } finally {
-        timer.abort();
-        signal?.removeEventListener('abort', onAbort);
-    }
-    if (signal?.aborted) {
-        throw backupCancelled();
-    }
-}
-
-/** 删除结局：删掉了或本就不在（404）都算清理完成 */
-function isGone(error: unknown): boolean {
-    return (
-        error instanceof Error && (error as { status?: unknown }).status === 404
-    );
-}
-
-/**
- * MOVE 失败后能否退回直接 PUT 正式名：服务端给了答复（带 HTTP 状态）就退，最坏退回原来直接覆盖的行为
- * 例外：401（换个方法也一样认证不过）、507（空间不够，再 PUT 一份只会更糟）；
- * 取消 / 超时 / 网络错误不带状态，照常上抛
- */
-function canFallBackToPut(error: unknown): boolean {
-    const status =
-        error instanceof Error
-            ? (error as { status?: unknown }).status
-            : undefined;
-    return typeof status === 'number' && status !== 401 && status !== 507;
 }
 
 /**
@@ -572,14 +387,7 @@ export class Backup implements IBackup {
         }
 
         await store.ensureDir(WEBDAV_DIR);
-        await this.#cleanupPendingTemps(store, credentials, options?.signal);
-        await this.#publishToWebdav(
-            store,
-            credentials,
-            text,
-            sizeBytes,
-            options?.signal,
-        );
+        await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
 
         return {
             location: WEBDAV_BACKUP_PATH,
@@ -587,95 +395,6 @@ export class Backup implements IBackup {
             exceedsInteropGuarantee:
                 countMusicItems(envelope.sections) > MAX_INTEROP_MUSIC_ITEMS,
         };
-    }
-
-    /**
-     * 上传前清掉此前导出中断留在同一服务器账号上的临时文件（有界等待、响应取消）
-     * 记录如何更新见 settlePendingTemp；没删成的留到下次
-     */
-    async #cleanupPendingTemps(
-        store: WebdavStore,
-        credentials: WebdavCredentials,
-        signal: AbortSignal | undefined,
-    ): Promise<void> {
-        const leftovers = readPendingTemps().filter(entry =>
-            isSameAccount(entry, credentials),
-        );
-        if (leftovers.length === 0) {
-            return;
-        }
-        await waitBounded(
-            Promise.all(
-                leftovers.map(({ path }) =>
-                    deletePendingTemp(store, credentials, path),
-                ),
-            ),
-            signal,
-        );
-    }
-
-    /**
-     * 先传到同目录临时名，再 MOVE 覆盖正式名：上传中断、超时或取消时远端上一份备份保持完好
-     * MOVE 被服务端拒绝（见 canFallBackToPut）时退回直接 PUT 正式名；退回前有界地等一次临时文件删除，
-     * 免得配额被它占着导致 PUT 507；这段等待响应取消，取消即不再 PUT
-     * 临时名每次唯一（不会被上一次的延迟删除误删），上传前记入本机待清理记录，
-     * 删掉或 MOVE 成功后移除；中断留下的残留由下次导出开头清理
-     * 其余失败路径的清理用不带取消信号的连接、且不 await：已取消的信号会把 DELETE 挡回来，
-     * 等它又会让失败结算再拖一份预算
-     */
-    async #publishToWebdav(
-        store: WebdavStore,
-        credentials: WebdavCredentials,
-        text: string,
-        sizeBytes: number,
-        signal: AbortSignal | undefined,
-    ): Promise<void> {
-        const tempPath = `${WEBDAV_BACKUP_PATH}.${uuidv4()}.part`;
-        const discardTemp = (): Promise<void> =>
-            deletePendingTemp(
-                createWebdavStore(credentials),
-                credentials,
-                tempPath,
-            );
-        // 发出 PUT 前先按「结果未知」登记：应用中途被杀也能留下记录，拿到确定结果后再收窄
-        updatePendingTemps(entries => [
-            ...entries,
-            {
-                url: credentials.url,
-                username: credentials.username,
-                path: tempPath,
-                uncertain: true,
-            },
-        ]);
-        const markCertain = () =>
-            updatePendingTemps(entries =>
-                entries.map(entry =>
-                    isSameAccount(entry, credentials) && entry.path === tempPath
-                        ? { ...entry, uncertain: false }
-                        : entry,
-                ),
-            );
-        try {
-            await store.writeFile(tempPath, text, sizeBytes);
-        } catch (error) {
-            if (!hasUnknownOutcome(error)) {
-                markCertain();
-            }
-            discardTemp();
-            throw error;
-        }
-        markCertain();
-        try {
-            await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
-            settlePendingTemp(credentials, tempPath, 'deleted');
-        } catch (error) {
-            if (!canFallBackToPut(error)) {
-                discardTemp();
-                throw error;
-            }
-            await waitBounded(discardTemp(), signal);
-            await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
-        }
     }
 
     async parseBackupFromWebdav(

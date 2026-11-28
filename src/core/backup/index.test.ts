@@ -64,19 +64,6 @@ jest.mock('@/infra/timer', () => ({
         }
     },
 }));
-/** 本机 MMKV 替身：待清理临时文件记录写在这里 */
-const mockKv = new Map<string, string>();
-jest.mock('@/infra/storage', () => ({
-    getOrCreateMMKV: () => ({}),
-    getObject: (_store: unknown, key: string) => {
-        const raw = mockKv.get(key);
-        return raw === undefined ? undefined : JSON.parse(raw);
-    },
-    setObject: (_store: unknown, key: string, value: unknown) => {
-        mockKv.set(key, JSON.stringify(value));
-        return true;
-    },
-}));
 jest.mock('@/infra/fileSystem', () => ({
     readUtf8File: jest.fn(),
     MalformedTextError: class extends Error {
@@ -137,18 +124,6 @@ const webdavStore = {
     moveFile: jest.fn(),
     remove: jest.fn(),
 };
-
-/** 本机记录的待清理临时文件 */
-function pendingTemps(): unknown {
-    return JSON.parse(mockKv.get('webdavPendingTemps') ?? '[]');
-}
-
-/** 让「不 await 的清理请求」跑完：它挂在几层 then 之后 */
-async function flushMicrotasks(): Promise<void> {
-    for (let i = 0; i < 5; i += 1) {
-        await Promise.resolve();
-    }
-}
 
 /** 收集写入文本的假写入器；close 汇报的字节数可控 */
 function fakeWriter(): {
@@ -222,7 +197,6 @@ const emptyPlugins = { installed: [], subscriptions: [], alternatives: [] };
 
 beforeEach(() => {
     jest.clearAllMocks();
-    mockKv.clear();
     mockUnlink.mockResolvedValue(undefined);
     mockStat.mockResolvedValue({ size: 1024 } as Awaited<
         ReturnType<typeof stat>
@@ -2776,7 +2750,7 @@ describe('WebDAV 备份', () => {
         );
     });
 
-    it('完整快照就绪后建目录，先传临时名再 MOVE 覆盖固定文件', async () => {
+    it('完整快照就绪后建目录，直接写固定文件且不移动或删除', async () => {
         configureWebdav();
 
         const result = await makeBackup().exportBackupToWebdav([
@@ -2785,26 +2759,15 @@ describe('WebDAV 备份', () => {
 
         expect(webdavStore.ensureDir).toHaveBeenCalledWith('/MusicFree');
         const [path, text] = webdavStore.writeFile.mock.calls[0]!;
-        // 临时名每次唯一，上传成功后不留待清理记录
-        expect(path).toMatch(
-            /^\/MusicFree\/MusicFreeBackup\.json\.uuid-\d+\.part$/,
-        );
-        expect(pendingTemps()).toEqual([]);
+        expect(path).toBe('/MusicFree/MusicFreeBackup.json');
         expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
-        expect(webdavStore.moveFile).toHaveBeenCalledWith(
-            path,
-            '/MusicFree/MusicFreeBackup.json',
-        );
         expect(
             snapshotStarredPlaylists.mock.invocationCallOrder[0],
         ).toBeLessThan(webdavStore.ensureDir.mock.invocationCallOrder[0]!);
         expect(webdavStore.ensureDir.mock.invocationCallOrder[0]).toBeLessThan(
             webdavStore.writeFile.mock.invocationCallOrder[0]!,
         );
-        expect(webdavStore.writeFile.mock.invocationCallOrder[0]).toBeLessThan(
-            webdavStore.moveFile.mock.invocationCallOrder[0]!,
-        );
-        await flushMicrotasks();
+        expect(webdavStore.moveFile).not.toHaveBeenCalled();
         expect(webdavStore.remove).not.toHaveBeenCalled();
         // 上传的就是完整信封，且没绕道本地临时文件
         expect(JSON.parse(text as string)).toMatchObject({
@@ -2817,341 +2780,6 @@ describe('WebDAV 备份', () => {
         const [, , byteCount] = webdavStore.writeFile.mock.calls[0]!;
         expect(byteCount).toBe(result.sizeBytes);
     });
-
-    it.each([403, 405, 409, 412, 501, 502])(
-        'MOVE 被服务端以 %p 拒绝时，先删临时文件再直接 PUT 正式名',
-        async status => {
-            configureWebdav();
-            webdavStore.moveFile.mockRejectedValue(
-                Object.assign(new Error(`WebDAV MOVE: HTTP ${status}`), {
-                    status,
-                }),
-            );
-
-            await expect(
-                makeBackup().exportBackupToWebdav(['starredPlaylists']),
-            ).resolves.toMatchObject({
-                location: '/MusicFree/MusicFreeBackup.json',
-            });
-
-            const [tempPath, tempText] = webdavStore.writeFile.mock.calls[0]!;
-            const [finalPath, finalText] = webdavStore.writeFile.mock.calls[1]!;
-            expect(finalPath).toBe('/MusicFree/MusicFreeBackup.json');
-            expect(finalText).toBe(tempText);
-            expect(webdavStore.remove).toHaveBeenCalledWith(tempPath);
-            // 先删后 PUT：临时文件占着配额时 PUT 可能 507
-            expect(webdavStore.remove.mock.invocationCallOrder[0]).toBeLessThan(
-                webdavStore.writeFile.mock.invocationCallOrder[1]!,
-            );
-        },
-    );
-
-    it('中断残留记在本机，下次导出开头先清理再上传，清掉后移出记录', async () => {
-        configureWebdav();
-        webdavStore.writeFile.mockRejectedValueOnce(new Error('连接中断'));
-        webdavStore.remove.mockRejectedValueOnce(new Error('还是断着'));
-        const backup = makeBackup();
-
-        await expect(backup.exportBackupToWebdav()).rejects.toThrow('连接中断');
-        await flushMicrotasks();
-        const [leftover] = webdavStore.writeFile.mock.calls[0]!;
-        // 上传因网络中断失败：服务端结果未知
-        expect(pendingTemps()).toEqual([
-            {
-                url: 'https://ex/dav',
-                username: 'u',
-                path: leftover,
-                uncertain: true,
-            },
-        ]);
-
-        webdavStore.remove.mockClear();
-        webdavStore.writeFile.mockClear();
-        await backup.exportBackupToWebdav();
-
-        expect(webdavStore.remove).toHaveBeenCalledWith(leftover);
-        expect(webdavStore.remove.mock.invocationCallOrder[0]).toBeLessThan(
-            webdavStore.writeFile.mock.invocationCallOrder[0]!,
-        );
-        const [fresh] = webdavStore.writeFile.mock.calls[0]!;
-        expect(fresh).not.toBe(leftover);
-        expect(pendingTemps()).toEqual([]);
-    });
-
-    it.each([
-        ['服务器地址不同', { url: 'https://old/dav', username: 'u' }],
-        ['用户名不同', { url: 'https://ex/dav', username: 'other' }],
-    ])('%s的残留不在当前账号上删', async (_name, account) => {
-        configureWebdav();
-        const entry = { ...account, path: '/x.part' };
-        mockKv.set('webdavPendingTemps', JSON.stringify([entry]));
-
-        await makeBackup().exportBackupToWebdav();
-
-        expect(webdavStore.remove).not.toHaveBeenCalled();
-        expect(pendingTemps()).toEqual([entry]);
-    });
-
-    it('结果确定的残留 DELETE 回 404 即移出记录', async () => {
-        configureWebdav();
-        mockKv.set(
-            'webdavPendingTemps',
-            JSON.stringify([
-                { url: 'https://ex/dav', username: 'u', path: '/x.part' },
-            ]),
-        );
-        webdavStore.remove.mockRejectedValueOnce(
-            Object.assign(new Error('WebDAV DELETE: HTTP 404'), {
-                status: 404,
-            }),
-        );
-
-        await makeBackup().exportBackupToWebdav();
-
-        expect(pendingTemps()).toEqual([]);
-    });
-
-    it('结果未知的残留要连续 404 三次才淘汰，期间每次导出都复查', async () => {
-        configureWebdav();
-        mockKv.set(
-            'webdavPendingTemps',
-            JSON.stringify([
-                {
-                    url: 'https://ex/dav',
-                    username: 'u',
-                    path: '/x.part',
-                    uncertain: true,
-                },
-            ]),
-        );
-        webdavStore.remove.mockImplementation(async (path: string) => {
-            if (path === '/x.part') {
-                throw Object.assign(new Error('WebDAV DELETE: HTTP 404'), {
-                    status: 404,
-                });
-            }
-        });
-        const backup = makeBackup();
-        const leftover = () =>
-            (pendingTemps() as { path: string; misses?: number }[]).find(
-                entry => entry.path === '/x.part',
-            );
-
-        await backup.exportBackupToWebdav();
-        expect(leftover()?.misses).toBe(1);
-        await backup.exportBackupToWebdav();
-        expect(leftover()?.misses).toBe(2);
-        await backup.exportBackupToWebdav();
-        expect(leftover()).toBeUndefined();
-        expect(
-            webdavStore.remove.mock.calls.filter(
-                ([path]) => path === '/x.part',
-            ),
-        ).toHaveLength(3);
-    });
-
-    it('PUT 发出前就按结果未知登记，应用中途被杀也留得下记录', async () => {
-        configureWebdav();
-        let notify!: () => void;
-        const issued = new Promise<void>(resolve => {
-            notify = resolve;
-        });
-        webdavStore.writeFile.mockImplementationOnce(() => {
-            notify();
-            return new Promise(() => undefined);
-        });
-
-        makeBackup()
-            .exportBackupToWebdav()
-            .catch(() => undefined);
-        await issued;
-
-        const [tempPath] = webdavStore.writeFile.mock.calls[0]!;
-        expect(pendingTemps()).toEqual([
-            {
-                url: 'https://ex/dav',
-                username: 'u',
-                path: tempPath,
-                uncertain: true,
-            },
-        ]);
-    });
-
-    it('PUT 遇网关超时（504）仍按结果未知处理', async () => {
-        configureWebdav();
-        webdavStore.writeFile.mockRejectedValueOnce(
-            Object.assign(new Error('WebDAV PUT: HTTP 504'), { status: 504 }),
-        );
-        webdavStore.remove.mockReturnValueOnce(new Promise(() => undefined));
-
-        await expect(makeBackup().exportBackupToWebdav()).rejects.toThrow(
-            'HTTP 504',
-        );
-
-        expect(pendingTemps()).toEqual([
-            expect.objectContaining({ uncertain: true }),
-        ]);
-    });
-
-    it('404 按连续计：404→503→404→404 不淘汰，再一次 404 才淘汰', async () => {
-        configureWebdav();
-        mockKv.set(
-            'webdavPendingTemps',
-            JSON.stringify([
-                {
-                    url: 'https://ex/dav',
-                    username: 'u',
-                    path: '/x.part',
-                    uncertain: true,
-                },
-            ]),
-        );
-        const outcomes = [404, 503, 404, 404, 404];
-        webdavStore.remove.mockImplementation(async (path: string) => {
-            if (path === '/x.part') {
-                const status = outcomes.shift()!;
-                throw Object.assign(
-                    new Error(`WebDAV DELETE: HTTP ${status}`),
-                    { status },
-                );
-            }
-        });
-        const backup = makeBackup();
-        const leftover = () =>
-            (pendingTemps() as { path: string; misses?: number }[]).find(
-                entry => entry.path === '/x.part',
-            );
-
-        for (const expected of [1, 0, 1, 2]) {
-            await backup.exportBackupToWebdav();
-            expect(leftover()?.misses).toBe(expected);
-        }
-        await backup.exportBackupToWebdav();
-        expect(leftover()).toBeUndefined();
-    });
-
-    it('上传被服务端明确拒绝的临时文件不标结果未知', async () => {
-        configureWebdav();
-        webdavStore.writeFile.mockRejectedValueOnce(
-            Object.assign(new Error('WebDAV PUT: HTTP 409'), { status: 409 }),
-        );
-        webdavStore.remove.mockReturnValueOnce(new Promise(() => undefined));
-
-        await expect(makeBackup().exportBackupToWebdav()).rejects.toThrow(
-            'HTTP 409',
-        );
-
-        expect(pendingTemps()).toEqual([
-            expect.objectContaining({ uncertain: false }),
-        ]);
-    });
-
-    it('清理残留期间按取消：立即以取消结束，不上传', async () => {
-        configureWebdav();
-        mockKv.set(
-            'webdavPendingTemps',
-            JSON.stringify([
-                { url: 'https://ex/dav', username: 'u', path: '/x.part' },
-            ]),
-        );
-        webdavStore.remove.mockReturnValue(new Promise(() => undefined));
-        const controller = new AbortController();
-
-        const pending = makeBackup().exportBackupToWebdav(undefined, {
-            signal: controller.signal,
-        });
-        await flushMicrotasks();
-        await new Promise(resolve => setImmediate(resolve));
-        controller.abort();
-
-        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-        expect(webdavStore.writeFile).not.toHaveBeenCalled();
-    });
-
-    it('回退 PUT 前等待删除时按取消：立即以取消结束，不再 PUT', async () => {
-        configureWebdav();
-        webdavStore.moveFile.mockRejectedValue(
-            Object.assign(new Error('WebDAV MOVE: HTTP 405'), { status: 405 }),
-        );
-        webdavStore.remove.mockReturnValue(new Promise(() => undefined));
-        const controller = new AbortController();
-
-        const pending = makeBackup().exportBackupToWebdav(undefined, {
-            signal: controller.signal,
-        });
-        for (
-            let i = 0;
-            i < 5 && webdavStore.moveFile.mock.calls.length === 0;
-            i += 1
-        ) {
-            await new Promise(resolve => setImmediate(resolve));
-        }
-        await flushMicrotasks();
-        controller.abort();
-
-        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-        expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
-        expect(classifyBackupFailure(await pending.catch(e => e))).toBe(
-            'cancelled',
-        );
-    });
-
-    it('临时文件迟迟删不掉时最多等 5 秒，随后照常 PUT', async () => {
-        jest.useFakeTimers();
-        try {
-            configureWebdav();
-            webdavStore.moveFile.mockRejectedValue(
-                Object.assign(new Error('WebDAV MOVE: HTTP 405'), {
-                    status: 405,
-                }),
-            );
-            webdavStore.remove.mockReturnValue(new Promise(() => undefined));
-
-            const pending = makeBackup().exportBackupToWebdav([
-                'starredPlaylists',
-            ]);
-            await jest.advanceTimersByTimeAsync(4_999);
-            expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
-            await jest.advanceTimersByTimeAsync(1);
-
-            await expect(pending).resolves.toMatchObject({
-                location: '/MusicFree/MusicFreeBackup.json',
-            });
-            expect(webdavStore.writeFile).toHaveBeenCalledTimes(2);
-        } finally {
-            jest.useRealTimers();
-        }
-    });
-
-    it.each([
-        [
-            '401',
-            Object.assign(new Error('WebDAV MOVE: HTTP 401'), { status: 401 }),
-        ],
-        [
-            '507',
-            Object.assign(new Error('WebDAV MOVE: HTTP 507'), { status: 507 }),
-        ],
-        ['取消', new WebdavRequestError('cancelled')],
-        ['超时', new WebdavRequestError('timeout')],
-    ])(
-        'MOVE 失败为 %s 时上抛、不覆盖正式名，并在后台清理临时文件',
-        async (_name, error) => {
-            configureWebdav();
-            webdavStore.moveFile.mockRejectedValue(error);
-
-            await expect(makeBackup().exportBackupToWebdav()).rejects.toBe(
-                error,
-            );
-
-            expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
-            const [tempPath] = webdavStore.writeFile.mock.calls[0]!;
-            expect(tempPath).not.toBe('/MusicFree/MusicFreeBackup.json');
-            await flushMicrotasks();
-            expect(webdavStore.remove).toHaveBeenCalledWith(tempPath);
-        },
-    );
-
     it('超出本端可读上限时不建目录、不上传，直接拒绝', async () => {
         configureWebdav();
         snapshotStarredPlaylists.mockResolvedValue([
@@ -3192,7 +2820,7 @@ describe('WebDAV 备份', () => {
         expect(result.sizeBytes).toBeGreaterThan((text as string).length);
     });
 
-    it('两次导出各用唯一临时名，最终都覆盖同一路径', async () => {
+    it('两次导出覆盖同一路径，正文使用各次完整快照', async () => {
         configureWebdav();
         const backup = makeBackup();
         snapshotStarredPlaylists
@@ -3204,21 +2832,17 @@ describe('WebDAV 备份', () => {
 
         const [firstPath, firstText] = webdavStore.writeFile.mock.calls[0]!;
         const [secondPath, secondText] = webdavStore.writeFile.mock.calls[1]!;
-        expect(secondPath).not.toBe(firstPath);
-        expect(webdavStore.moveFile.mock.calls).toEqual([
-            [firstPath, '/MusicFree/MusicFreeBackup.json'],
-            [secondPath, '/MusicFree/MusicFreeBackup.json'],
-        ]);
+        expect(firstPath).toBe('/MusicFree/MusicFreeBackup.json');
+        expect(secondPath).toBe(firstPath);
         expect(JSON.parse(firstText).sections.starredPlaylists[0].id).toBe(
             'first',
         );
         expect(JSON.parse(secondText).sections.starredPlaylists[0].id).toBe(
             'second',
         );
-        await flushMicrotasks();
+        expect(webdavStore.moveFile).not.toHaveBeenCalled();
         expect(webdavStore.remove).not.toHaveBeenCalled();
     });
-
     it.each([
         ['网络失败', new Error('连接中断')],
         [
@@ -3227,40 +2851,37 @@ describe('WebDAV 备份', () => {
         ],
         ['用户取消', new WebdavRequestError('cancelled')],
         ['请求超时', new WebdavRequestError('timeout')],
-    ])(
-        '%s 原样上抛，不重试、不移动，用不带取消信号的连接清理临时文件',
-        async (_name, error) => {
-            configureWebdav();
-            const controller = new AbortController();
-            webdavStore.writeFile.mockRejectedValue(error);
-
-            await expect(
-                makeBackup().exportBackupToWebdav(undefined, {
-                    signal: controller.signal,
-                }),
-            ).rejects.toBe(error);
-            expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
-            expect(webdavStore.moveFile).not.toHaveBeenCalled();
-            await flushMicrotasks();
-            const [tempPath] = webdavStore.writeFile.mock.calls[0]!;
-            expect(tempPath).not.toBe('/MusicFree/MusicFreeBackup.json');
-            expect(webdavStore.remove).toHaveBeenCalledWith(tempPath);
-            expect(mockCreateWebdavStore).toHaveBeenCalledTimes(2);
-            expect(mockCreateWebdavStore.mock.calls[1]).toEqual([
-                { url: 'https://ex/dav', username: 'u', password: 'p' },
-            ]);
-        },
-    );
-
-    it('清理请求失败不影响上抛的原始错误', async () => {
+    ])('%s 原样上抛，不重试、不移动或删除远端文件', async (_name, error) => {
         configureWebdav();
-        const error = new Error('连接中断');
         webdavStore.writeFile.mockRejectedValue(error);
-        webdavStore.remove.mockRejectedValue(new Error('删除也失败'));
 
         await expect(makeBackup().exportBackupToWebdav()).rejects.toBe(error);
-        await flushMicrotasks();
-        expect(webdavStore.remove).toHaveBeenCalledTimes(1);
+        expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
+        expect(webdavStore.moveFile).not.toHaveBeenCalled();
+        expect(webdavStore.remove).not.toHaveBeenCalled();
+        expect(mockCreateWebdavStore).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+        ['cancelled', new WebdavRequestError('cancelled')],
+        ['timedOut', new WebdavRequestError('timeout')],
+        [
+            'unauthorized',
+            Object.assign(new Error('WebDAV PUT: HTTP 401'), { status: 401 }),
+        ],
+    ] as const)('直接 PUT 失败的分类不变（%s）', async (expected, error) => {
+        configureWebdav();
+        webdavStore.writeFile.mockRejectedValue(error);
+
+        const caught = await makeBackup()
+            .exportBackupToWebdav()
+            .catch((e: unknown) => e);
+
+        expect(classifyBackupFailure(caught)).toBe(expected);
+        expect(webdavStore.writeFile).toHaveBeenCalledWith(
+            '/MusicFree/MusicFreeBackup.json',
+            expect.any(String),
+            expect.any(Number),
+        );
     });
 
     it('PUT 尚未成功时不返回导出结果', async () => {
@@ -3412,7 +3033,7 @@ describe('WebDAV 备份', () => {
         ).resolves.toMatchObject({ ok: true });
     });
 
-    it('导出失败时上传只走开始时的连接与取消信号，清理另起不带信号的连接', async () => {
+    it('导出失败也只使用开始时的连接与取消信号', async () => {
         configureWebdav();
         const controller = new AbortController();
         webdavStore.writeFile.mockRejectedValue(new Error('连接中断'));
@@ -3422,17 +3043,14 @@ describe('WebDAV 备份', () => {
                 signal: controller.signal,
             }),
         ).rejects.toThrow('连接中断');
-        await flushMicrotasks();
 
-        expect(mockCreateWebdavStore.mock.calls).toEqual([
-            [
-                { url: 'https://ex/dav', username: 'u', password: 'p' },
-                { signal: controller.signal },
-            ],
-            [{ url: 'https://ex/dav', username: 'u', password: 'p' }],
-        ]);
+        expect(mockCreateWebdavStore).toHaveBeenCalledTimes(1);
+        expect(mockCreateWebdavStore).toHaveBeenCalledWith(
+            { url: 'https://ex/dav', username: 'u', password: 'p' },
+            { signal: controller.signal },
+        );
+        expect(webdavStore.remove).not.toHaveBeenCalled();
     });
-
     it('创建目录失败时不上传、不删除远端内容', async () => {
         configureWebdav();
         webdavStore.ensureDir.mockRejectedValue(new Error('目录不可写'));
@@ -3457,13 +3075,12 @@ describe('WebDAV 备份', () => {
             '连接中断',
         );
 
-        await flushMicrotasks();
-        // 清理临时文件也用开始时快照的凭据，不会打到新服务器
-        for (const [credentials] of mockCreateWebdavStore.mock.calls) {
-            expect(credentials).toMatchObject({ url: 'https://ex/dav' });
-        }
+        expect(mockCreateWebdavStore).toHaveBeenCalledTimes(1);
+        expect(mockCreateWebdavStore.mock.calls[0]![0]).toMatchObject({
+            url: 'https://ex/dav',
+        });
+        expect(webdavStore.remove).not.toHaveBeenCalled();
     });
-
     it('快照失败时不开始远端写入', async () => {
         configureWebdav();
         snapshotPlugins.mockRejectedValue(new Error('快照失败'));
