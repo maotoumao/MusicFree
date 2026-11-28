@@ -101,17 +101,6 @@ type SourceMeta = Pick<
     'srcUrl' | 'installUrl' | 'declaredSrcUrl' | 'lastFetchedUrl'
 >;
 
-/** 换一个候选地址可能就好的更新失败：取不到源、拿到的不是插件、编译失败、平台不符 */
-function isRetryableUpdateFailure(result: InstallResult): boolean {
-    return (
-        !result.ok &&
-        (result.reason === 'network' ||
-            result.reason === 'notPluginSource' ||
-            result.reason === 'parseError' ||
-            result.reason === 'invalid')
-    );
-}
-
 /** 取值里第一个 http(s) 地址 */
 function firstHttpUrl(...values: unknown[]): string | undefined {
     return values.find(
@@ -760,14 +749,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     }
 
     /**
-     * 逐个插件按候选来源更新：首个候选有界并发预取，按顺序提交；
-     * 取源失败、拿到的不是插件、编译失败或平台不符就换下一个候选，全部失败报第一个的原因
+     * 逐个插件按候选来源更新：首个候选有界并发预取，按顺序提交
+     * 任何失败都换下一个候选，全部失败报第一个的原因；已是最新时再多试一个候选
      * 没有任何候选的插件不出结果
      */
     async #updatePlugins(plugins: readonly Plugin[]): Promise<InstallResult[]> {
         const jobs: UpdateJob[] = [];
         for (const plugin of plugins) {
-            const urls = await this.#updateCandidates(plugin);
+            const urls = this.#updateCandidates(plugin);
             if (urls.length > 0) {
                 jobs.push({ platform: plugin.platform, urls });
             }
@@ -779,20 +768,29 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             pending => this.#fetchSource(pending.urls[0]!),
         )) {
             let firstFailure: InstallResult | undefined;
+            let upToDate: { result: InstallResult; index: number } | undefined;
             let settled: InstallResult | undefined;
             for (let i = 0; i < job.urls.length && !settled; i += 1) {
+                // 已是最新时只再多看一个候选：照顾声明地址停更、镜像已有新版，又不为每个最新插件把候选全拉一遍
+                if (upToDate && i > upToDate.index + 1) {
+                    break;
+                }
                 const url = job.urls[i]!;
                 const fetched = i === 0 ? first : await this.#fetchSource(url);
                 const result = fetched.ok
                     ? await this.#install(fetched.source, url, job.platform)
                     : fetched;
-                if (isRetryableUpdateFailure(result)) {
+                if (!result.ok) {
+                    // 失败都在提交前判定、无副作用（取不到源、不是插件、编译失败、平台不符、
+                    // App 版本不满足、比已装的旧），换个候选可能就好
                     firstFailure ??= result;
+                } else if (result.alreadyInstalled) {
+                    upToDate ??= { result, index: i };
                 } else {
                     settled = result;
                 }
             }
-            const outcome = settled ?? firstFailure;
+            const outcome = settled ?? upToDate?.result ?? firstFailure;
             if (outcome) {
                 results.push(outcome);
             }
@@ -802,33 +800,25 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     /**
      * 插件的更新候选（http(s)、去重、按优先级）：
-     * 已加载实例声明的 srcUrl → 记录里的声明值 →（旧记录两者都没有时先加载已装源码读出声明值）
-     * → 安装地址
-     * 插件作者靠改 srcUrl 迁址，故声明值优先；安装地址兜住「声明地址在本地网络不可达、经镜像安装」的用户
+     * 已加载实例声明的 srcUrl → 记录里的声明值 → 最近取到源的地址 → 安装地址
+     * 插件作者靠改 srcUrl 迁址，故声明值优先；后两者兜住「声明地址在本地网络不可达、经镜像安装 / 更新」的用户
+     * 不为排候选而加载插件：旧记录（没记过声明值）这一轮按已知地址取源，装上或确认已装时会记下声明值，下一轮自然改走声明地址
      */
-    async #updateCandidates(plugin: Plugin): Promise<string[]> {
+    #updateCandidates(plugin: Plugin): string[] {
         const record = this.#meta.getMeta(plugin.platform);
         const urls: string[] = [];
-        const push = (value: unknown) => {
+        for (const value of [
+            plugin.definition?.srcUrl,
+            record?.declaredSrcUrl,
+            record?.lastFetchedUrl,
+            record?.installUrl,
+            record?.srcUrl ?? plugin.srcUrl,
+        ]) {
             const url = firstHttpUrl(value);
             if (url !== undefined && !urls.includes(url)) {
                 urls.push(url);
             }
-        };
-        // 经函数读：load() 之后 definition 会变，不能沿用前面的类型收窄
-        const declared = () => plugin.definition?.srcUrl;
-        push(declared());
-        push(record?.declaredSrcUrl);
-        if (
-            plugin.definition === undefined &&
-            record !== undefined &&
-            record.declaredSrcUrl === undefined
-        ) {
-            await plugin.load().catch(() => undefined);
-            push(declared());
         }
-        push(record?.installUrl);
-        push(record?.srcUrl ?? plugin.srcUrl);
         return urls;
     }
 
@@ -982,6 +972,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 if (typeof url === 'string' && url.length > 0) {
                     installedSrc.add(url);
                 }
+            }
+        }
+        // 旧记录没记过声明值：备份里的地址认不出时，才读本地源码补齐（只在这条用户主动的路径上做）
+        if (input.installed.some(entry => !installedSrc.has(entry.srcUrl))) {
+            for (const url of await this.#backfillDeclaredSrcUrls()) {
+                installedSrc.add(url);
             }
         }
         const pending: PluginsTransfer['installed'][number][] = [];
@@ -1151,6 +1147,39 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             );
         }
         return results;
+    }
+
+    /**
+     * 给没记过声明值、实例也未加载的已装插件读本地源码补齐 declaredSrcUrl，并写回记录；返回补到的地址
+     * 只编译取元数据、不常驻；读或编译失败的跳过
+     */
+    async #backfillDeclaredSrcUrls(): Promise<string[]> {
+        const found: string[] = [];
+        for (const plugin of this.getAll()) {
+            const record = this.#meta.getMeta(plugin.platform);
+            if (
+                !record ||
+                record.declaredSrcUrl !== undefined ||
+                plugin.definition !== undefined
+            ) {
+                continue;
+            }
+            let declaredSrcUrl: string | null;
+            try {
+                const { definition } = compile(
+                    await this.#store.read(record.file),
+                    createSandboxEnv(() => ({})),
+                );
+                declaredSrcUrl = firstHttpUrl(definition.srcUrl) ?? null;
+            } catch {
+                continue;
+            }
+            this.#persistRecord(plugin.platform, { ...record, declaredSrcUrl });
+            if (declaredSrcUrl !== null) {
+                found.push(declaredSrcUrl);
+            }
+        }
+        return found;
     }
 
     /**

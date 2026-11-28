@@ -537,7 +537,8 @@ describe('更新源', () => {
         expect(mockRead).not.toHaveBeenCalled();
     });
 
-    it('升级前的旧记录（没记声明值）：先加载已装源码读出声明地址', async () => {
+    /** 预置一条 1.0 时期的注册记录（没有来源元数据字段） */
+    function seedLegacyRecord(): void {
         registry.get('plugin-meta')!.set(
             'pa.meta',
             JSON.stringify({
@@ -550,12 +551,93 @@ describe('更新源', () => {
         );
         mockList.mockResolvedValue(['old.js']);
         mockRead.mockResolvedValue(declaring('1.0.0'));
+    }
+
+    it('升级前的旧记录：不为排候选读源码，先按已知地址更新并记下声明值，下一轮改走声明地址', async () => {
+        seedLegacyRecord();
         const manager = await setupFresh();
-        routeHttp({});
+        routeHttp({ [MIRROR]: declaring('1.0.0') });
 
-        await manager.updateAll();
+        await manager.update('pa');
+        expect(requested()).toEqual([MIRROR]);
+        expect(storedMeta()).toMatchObject({ declaredSrcUrl: OFFICIAL });
 
+        axiosGet.mockClear();
+        await manager.update('pa');
         expect(requested()).toEqual([OFFICIAL, MIRROR]);
+        expect(mockRead).not.toHaveBeenCalled();
+    });
+
+    it('A 安装 → B 更新 → 新版声明 C：C、A 不可达时走最近取到源的 B', async () => {
+        const manager = await setupFresh();
+        const A = 'https://a/p.js';
+        const B = 'https://b/p.js';
+        const C = 'https://c/p.js';
+        routeHttp({ [A]: declaring('1.0.0', B) });
+        await manager.installFromUrl(A);
+        routeHttp({ [B]: declaring('2.0.0', C) });
+        await manager.update('pa');
+        expect(storedMeta()).toMatchObject({
+            installUrl: A,
+            declaredSrcUrl: C,
+            lastFetchedUrl: B,
+        });
+
+        routeHttp({ [B]: declaring('3.0.0', C) });
+        axiosGet.mockClear();
+        await expect(manager.update('pa')).resolves.toEqual({
+            ok: true,
+            platform: 'pa',
+        });
+
+        expect(requested()).toEqual([C, B]);
+        expect(manager.getAll()[0]?.version).toBe('3.0.0');
+    });
+
+    it.each([
+        ['旧版', declaring('0.9.0')],
+        ['同版（已是最新）', declaring('1.0.0')],
+    ])(
+        '声明地址停在%s、镜像已有新版：继续试镜像并装上',
+        async (_name, officialSource) => {
+            const manager = await installFromMirror();
+            routeHttp({
+                [OFFICIAL]: officialSource,
+                [MIRROR]: declaring('2.0.0'),
+            });
+
+            await expect(manager.update('pa')).resolves.toEqual({
+                ok: true,
+                platform: 'pa',
+            });
+            expect(requested()).toEqual([OFFICIAL, MIRROR]);
+            expect(manager.getAll()[0]?.version).toBe('2.0.0');
+        },
+    );
+
+    it('各候选都已是最新：报已装，且只多看一个候选', async () => {
+        const manager = await setupFresh();
+        const A = 'https://a/p.js';
+        const B = 'https://b/p.js';
+        const C = 'https://c/p.js';
+        routeHttp({ [A]: declaring('1.0.0', B) });
+        await manager.installFromUrl(A);
+        routeHttp({ [B]: declaring('2.0.0', C) });
+        await manager.update('pa');
+        // 候选此时为 C、B、A，三处都是同一份源码
+        routeHttp({
+            [A]: declaring('2.0.0', C),
+            [B]: declaring('2.0.0', C),
+            [C]: declaring('2.0.0', C),
+        });
+        axiosGet.mockClear();
+
+        await expect(manager.update('pa')).resolves.toEqual({
+            ok: true,
+            platform: 'pa',
+            alreadyInstalled: true,
+        });
+        expect(requested()).toEqual([C, B]);
     });
 
     it('已加载实例的声明地址排在最前', async () => {
@@ -600,21 +682,8 @@ describe('更新源', () => {
     });
 
     it('1.0 旧记录 + 声明地址不可达：恢复本机快照时跳过而非报失败', async () => {
-        registry.get('plugin-meta')!.set(
-            'pa.meta',
-            JSON.stringify({
-                file: 'old.js',
-                hash: 'h',
-                version: '1.0.0',
-                srcUrl: MIRROR,
-                supportedMethods: [],
-            }),
-        );
-        mockList.mockResolvedValue(['old.js']);
-        mockRead.mockResolvedValue(declaring('1.0.0'));
+        seedLegacyRecord();
         const manager = await setupFresh();
-        // 实例已加载：声明地址进入已知地址集合
-        await manager.getAll()[0]!.load();
         const snapshot = await manager.snapshotPlugins();
         routeHttp({});
         axiosGet.mockClear();
@@ -626,8 +695,9 @@ describe('更新源', () => {
             pluginInstallFailures: [],
         });
         expect(axiosGet).not.toHaveBeenCalled();
+        expect(mockRead).not.toHaveBeenCalled();
 
-        // 备份里记的是声明地址（来自别的设备）也认得
+        // 备份里记的是声明地址（来自别的设备）：按需读本地源码补齐声明值后也认得
         const fromElsewhere = await manager.restorePlugins(
             transfer({ installed: [{ srcUrl: OFFICIAL, enabled: true }] }),
         );
@@ -635,6 +705,8 @@ describe('更新源', () => {
             pluginsSkipped: 1,
             pluginInstallFailures: [],
         });
+        expect(axiosGet).not.toHaveBeenCalled();
+        expect(storedMeta()).toMatchObject({ declaredSrcUrl: OFFICIAL });
     });
 
     it('插件未声明 srcUrl：只有安装地址一个候选', async () => {
