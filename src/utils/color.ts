@@ -30,7 +30,9 @@ export function hsvToRgb(
     const rising = v * (1 - (1 - t + sector) * s);
     // colord 用三个数组按扇区查表；这里改写成 switch 只为过 noUncheckedIndexedAccess，
     // 每档取的数与它逐位对应（default 对应 k=0，t<6 恒成立、实际到不了）
-    const to255 = (channel: number) => Math.round(255 * channel);
+    // colord 2.14 起先按 1e-9 吸附再在 toHex 取整（.5 边界一律进位），照抄两步以保持逐字节一致
+    const to255 = (channel: number) =>
+        Math.round(Math.round(255e9 * channel) / 1e9);
     switch (sector % 6) {
         case 1:
             return { r: to255(falling), g: to255(v), b: to255(low) };

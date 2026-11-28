@@ -262,7 +262,8 @@ function renderSpans(
                     </Text>
                 );
             case 'link': {
-                const href = node.token.attrGet('href') ?? '';
+                // markdown-it 15 的类型把属性值放宽为 string | number；href/src 实为字符串，统一转串
+                const href = String(node.token.attrGet('href') ?? '');
                 if (!ctx.onOpenLink || !isAllowedLinkUrl(href)) {
                     // 无 opener 或非 http(s)：只渲染文字、不可点
                     return (
@@ -289,7 +290,7 @@ function renderSpans(
                 );
             }
             case 'image': {
-                const src = node.token.attrGet('src') ?? '';
+                const src = String(node.token.attrGet('src') ?? '');
                 if (
                     isAllowedImageUrl(src) &&
                     ctx.imageBudget.count < MAX_IMAGES
