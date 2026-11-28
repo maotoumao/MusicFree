@@ -43,6 +43,12 @@ const MAX_STREAM_TYPES = 1500;
  */
 const PERMANENT_MS = Number.MAX_SAFE_INTEGER;
 
+/**
+ * 落盘条目的格式版本：持久化的条目都是精确结果（不精确的不落盘），
+ * 不带此版本的旧条目可能是音质回退 / 相似歌的结果，水合时丢弃重新解析
+ */
+const ENTRY_FORMAT = 2;
+
 /** 缓存 MMKV store id（TODO 待 infra 支持后迁到可再生、不外露的内部 cache 路径） */
 const CACHE_STORE_ID = 'Cache.MediaSource';
 
@@ -72,6 +78,8 @@ interface CacheEntry {
     quality: QualityKey;
     resolvedAt: number;
     maxAgeMs: number;
+    /** 格式版本，见 ENTRY_FORMAT */
+    format: number;
     /** 只存在于内存条目（不精确的结果不落盘） */
     approximate?: boolean;
 }
@@ -110,6 +118,7 @@ function isValidEntry(value: unknown): value is CacheEntry {
         }
     }
     return (
+        e.format === ENTRY_FORMAT &&
         Number.isFinite(e.resolvedAt) &&
         Number.isFinite(e.maxAgeMs) &&
         (e.maxAgeMs as number) > 0 &&
@@ -272,6 +281,7 @@ export class SourceCache {
             quality: resolved.quality,
             resolvedAt: Date.now(),
             maxAgeMs,
+            format: ENTRY_FORMAT,
             ...(resolved.approximate ? { approximate: true } : {}),
         };
         this.#entries.delete(cacheKey);
