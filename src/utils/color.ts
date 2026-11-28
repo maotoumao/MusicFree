@@ -23,11 +23,19 @@ export function hsvToRgb(
     v: number,
 ): { r: number; g: number; b: number } {
     'worklet';
-    const t = ((((h % 360) + 360) % 360) / 360) * 6;
+    // 输入换算与 colord 2.14 解析 `{ h, s: s * 100, v: v * 100 }` 逐步一致：色相取模（负数加一圈），
+    // s/v 先乘成百分数夹到 0–100 再除回 0–1。直接用 0–1 的 s/v 会与它差一个 ulp，
+    // 在 .5 舍入边界上翻成相邻色阶（如 v = 0.21764705882156862 得 #383838，colord 为 #373737）
+    const wrapped = isFinite(h) ? h % 360 : 0;
+    const hue = wrapped < 0 ? wrapped + 360 : wrapped;
+    const clampPercent = (x: number) => (x > 100 ? 100 : x > 0 ? x : 0);
+    const sat = clampPercent(s * 100) / 100;
+    const val = clampPercent(v * 100) / 100;
+    const t = (hue / 360) * 6;
     const sector = Math.floor(t);
-    const low = v * (1 - s);
-    const falling = v * (1 - (t - sector) * s);
-    const rising = v * (1 - (1 - t + sector) * s);
+    const low = val * (1 - sat);
+    const falling = val * (1 - (t - sector) * sat);
+    const rising = val * (1 - (1 - t + sector) * sat);
     // colord 用三个数组按扇区查表；这里改写成 switch 只为过 noUncheckedIndexedAccess，
     // 每档取的数与它逐位对应（default 对应 k=0，t<6 恒成立、实际到不了）
     // colord 2.14 起先按 1e-9 吸附再在 toHex 取整（.5 边界一律进位），照抄两步以保持逐字节一致
@@ -35,17 +43,17 @@ export function hsvToRgb(
         Math.round(Math.round(255e9 * channel) / 1e9);
     switch (sector % 6) {
         case 1:
-            return { r: to255(falling), g: to255(v), b: to255(low) };
+            return { r: to255(falling), g: to255(val), b: to255(low) };
         case 2:
-            return { r: to255(low), g: to255(v), b: to255(rising) };
+            return { r: to255(low), g: to255(val), b: to255(rising) };
         case 3:
-            return { r: to255(low), g: to255(falling), b: to255(v) };
+            return { r: to255(low), g: to255(falling), b: to255(val) };
         case 4:
-            return { r: to255(rising), g: to255(low), b: to255(v) };
+            return { r: to255(rising), g: to255(low), b: to255(val) };
         case 5:
-            return { r: to255(v), g: to255(low), b: to255(falling) };
+            return { r: to255(val), g: to255(low), b: to255(falling) };
         default:
-            return { r: to255(v), g: to255(rising), b: to255(low) };
+            return { r: to255(val), g: to255(rising), b: to255(low) };
     }
 }
 

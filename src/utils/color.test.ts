@@ -85,6 +85,25 @@ describe('hsvaToHex', () => {
         },
     );
 
+    // s/v 以 0–1 传入，colord 却先收百分数再 /100：两条换算差一个 ulp，就会在 .5 舍入边界上差一阶
+    it('0–1 输入的换算与 colord 一致（.5 舍入边界回归）', () => {
+        expect(hsvaToHex(0, 0, 0.21764705882156862, 1)).toBe('#373737');
+        expect(viaColord(0, 0, 0.21764705882156862, 1)).toBe('#373737');
+        const mismatches: string[] = [];
+        // 灰阶上每一阶的 .5 边界附近都扫一遍（v 取 (k+0.5)/255 及其前后各一个 ulp 级扰动）
+        for (let k = 0; k < 255; k++) {
+            for (const eps of [-1e-12, 0, 1e-12]) {
+                const v = (k + 0.5) / 255 + eps;
+                const mine = hsvaToHex(0, 0, v, 1);
+                const theirs = viaColord(0, 0, v, 1);
+                if (mine !== theirs && mismatches.length < 5) {
+                    mismatches.push(`v=${v} ${mine} ≠ ${theirs}`);
+                }
+            }
+        }
+        expect(mismatches).toEqual([]);
+    });
+
     it('输出小写，且不透明时不带 alpha 后缀', () => {
         const opaque = hsvaToHex(210, 0.8, 0.9, 1);
         expect(opaque).toBe(opaque.toLowerCase());
