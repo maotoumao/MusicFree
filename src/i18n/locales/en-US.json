@@ -1327,7 +1327,7 @@
             "notFound": "The remote file or directory was not found. Check the server address and backup path.",
             "rateLimited": "Too many requests. Try again later.",
             "storageFull": "The server has insufficient storage or quota.",
-            "tooLarge": "The backup exceeds 64 MiB and can't be uploaded to WebDAV.",
+            "tooLarge": "This backup exceeds WebDAV’s 64 MiB limit, so select fewer items in “What to back up” and try again or choose “Save to Downloads”.",
             "unsupported": "The server does not support this request. Check the request method and status code in the error log."
         },
         "title": "Backup & restore",
@@ -1430,7 +1430,7 @@
         "failure": {
             "storageDegraded": "Device storage error; data can't be written",
             "persistenceFailed": "Failed to write to this device",
-            "sectionInvalid": "This part of the backup is incomplete, so existing data was not replaced. Try restoring with Append instead.",
+            "sectionInvalid": "This section contains invalid entries and was skipped to keep its existing data intact, but you can restore the valid entries with “Append to existing playlists”.",
             "unknown": "Write failed"
         },
         "counts": {

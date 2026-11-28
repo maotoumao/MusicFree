@@ -1272,7 +1272,7 @@
             "notFound": "找不到遠端檔案或目錄，請檢查伺服器位址與備份路徑",
             "rateLimited": "伺服器請求過於頻繁，請稍後重試",
             "storageFull": "伺服器儲存空間或配額不足",
-            "tooLarge": "備份超過 64 MiB，無法上傳到 WebDAV",
+            "tooLarge": "備份超過 WebDAV 的 64 MiB 上限，請在「備份內容」中少選幾項再試，或點按「儲存到下載」",
             "unsupported": "伺服器不支援本次請求，請查看錯誤日誌中的請求方法與狀態碼"
         },
         "title": "備份與還原",
@@ -1375,7 +1375,7 @@
         "failure": {
             "storageDegraded": "裝置儲存功能異常，無法寫入資料",
             "persistenceFailed": "寫入裝置失敗",
-            "sectionInvalid": "備份中此項內容不完整，未替換現有資料，可改用「追加」還原",
+            "sectionInvalid": "此項含無效項目，整項未還原，現有資料保持不變，可改用「追加到現有歌單」還原有效項目",
             "unknown": "寫入失敗"
         },
         "counts": {
