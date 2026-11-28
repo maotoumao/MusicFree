@@ -289,6 +289,11 @@ export interface Spec extends TurboModule {
     removeCache(item: AudioItem): Promise<void>;
 
     eqGetBands(): Promise<EqBand[]>;
+    /**
+     * 设某频段增益（millibel）
+     * Android：没写成（设备不支持 / 序号越界 / 设备抛错）reject `E_EQ_WRITE`；参数非法（非有限增益、非整数或负数序号）reject `E_EQ_ARG`
+     * iOS：目前恒 resolve
+     */
     eqSetBandGain(index: number, millibel: number): Promise<void>;
     eqSetEnabled(enabled: boolean): Promise<void>;
     eqGetPresets(): Promise<string[]>;

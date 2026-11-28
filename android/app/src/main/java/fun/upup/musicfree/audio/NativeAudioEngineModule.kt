@@ -224,8 +224,9 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
     }
 
     override fun eqSetBandGain(index: Double, millibel: Double, promise: Promise) {
-        if (!index.isFinite() || !millibel.isFinite()) {
-            promise.resolve(null) // NaN/Inf → toInt 会变 0/极值可能误改频段；直接 no-op
+        // 非法参数截断后可能写错频段却报成功：直接 reject
+        if (!index.isFinite() || index < 0 || index % 1.0 != 0.0 || !millibel.isFinite()) {
+            promise.reject(ERR_EQ_ARG, "invalid equalizer band $index / gain $millibel")
             return
         }
         // 没写成（不支持 / 序号越界 / 设备抛错）就 reject：JS 据此知道原生曲线可能与界面不一致
@@ -382,6 +383,7 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         private const val ENGINE_VERSION = "1.0.0"
         private const val ERR_BAD_ITEM = "E_BAD_ITEM"
         private const val ERR_EQ_WRITE = "E_EQ_WRITE"
+        private const val ERR_EQ_ARG = "E_EQ_ARG"
         private const val ERR_STOPPED = "E_STOPPED"
     }
 }
