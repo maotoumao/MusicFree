@@ -105,6 +105,21 @@ function statWithMtime(msAgo: number): Awaited<ReturnType<typeof stat>> {
     } as unknown as Awaited<ReturnType<typeof stat>>;
 }
 
+/** RNFS 风格的「不存在」错误 */
+function notFound(): Error {
+    return Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+}
+
+/** stat 跟随 exists 桩：存在就回指定 mtime，不存在按 ENOENT 失败 */
+function statFollowingExists(msAgo = 0): void {
+    mockStat.mockImplementation(async path => {
+        if (await mockExists(path)) {
+            return statWithMtime(msAgo);
+        }
+        throw notFound();
+    });
+}
+
 beforeEach(() => {
     jest.resetAllMocks();
     mockExists.mockResolvedValue(true);
@@ -114,6 +129,7 @@ beforeEach(() => {
     mockMoveFile.mockResolvedValue(undefined);
     mockTouch.mockResolvedValue(undefined);
     mockReadDir.mockResolvedValue(asEntries([]));
+    statFollowingExists();
 });
 
 describe('自定义歌词', () => {
@@ -175,6 +191,10 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
     let unreadable: Set<string>;
     /** 读这些路径时挂起，直到用例手动放行 */
     let heldReads: Map<string, () => void>;
+    /** stat 这些路径时出非「不存在」的错误 */
+    let statFails: Set<string>;
+    /** exists 对这些路径误报 false（文件其实还在） */
+    let existsLies: Set<string>;
 
     beforeEach(() => {
         files = new Map([[DEST, lrc('old')]]);
@@ -182,8 +202,21 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         failMoveAt = new Set();
         truncateMoveAt = new Set();
         unreadable = new Set();
+        statFails = new Set();
+        existsLies = new Set();
         heldReads = new Map();
-        mockExists.mockImplementation(async path => files.has(path));
+        mockExists.mockImplementation(
+            async path => files.has(path) && !existsLies.has(path),
+        );
+        mockStat.mockImplementation(async path => {
+            if (statFails.has(path)) {
+                throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+            }
+            if (!files.has(path)) {
+                throw notFound();
+            }
+            return statWithMtime(0);
+        });
         mockReadFile.mockImplementation(async path => {
             if (unreadable.has(path)) {
                 throw new Error('EIO');
@@ -196,7 +229,7 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
                 );
             }
             if (content === undefined) {
-                throw new Error('ENOENT');
+                throw notFound();
             }
             return content;
         });
@@ -396,6 +429,56 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(names()).toEqual([]);
     });
 
+    it('exists 误报不存在但文件仍在：照常读到正文，不回退备份', async () => {
+        files.set(BAK, lrc('older'));
+        existsLies.add(DEST);
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+        await flushPromises();
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(files.get(BAK)).toBe(lrc('older'));
+    });
+
+    it('exists 误报不存在但文件仍在：保存仍先把旧正文换到备份', async () => {
+        existsLies.add(DEST);
+        failMoveAt.add(2); // 新稿就位失败
+
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+
+        expect(files.get(BAK)).toBe(lrc('old'));
+    });
+
+    it('stat 出非「不存在」的错误：按读不到处理，不回退备份', async () => {
+        files.set(BAK, lrc('older'));
+        statFails.add(DEST);
+
+        expect(await readCustomLyric(REF)).toBeNull();
+        await flushPromises();
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(mockMoveFile).not.toHaveBeenCalled();
+    });
+
+    it('写回备份时正文已重新出现：不覆盖', async () => {
+        files.delete(DEST);
+        files.set(BAK, lrc('old'));
+        // 写回流程最后一次确认前，另一份正文出现了（例如外部恢复）
+        const write = mockWriteFile.getMockImplementation();
+        mockWriteFile.mockImplementation(async (path, content, ...rest) => {
+            await write?.(path, content, ...rest);
+            if (String(path).endsWith('.writing')) {
+                files.set(DEST, lrc('appeared'));
+            }
+        });
+
+        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+        await flushPromises();
+
+        expect(files.get(DEST)).toBe(lrc('appeared'));
+        expect(files.get(BAK)).toBe(lrc('old'));
+    });
+
     it('删除时连同残留备份一起删，读取不会把它找回来', async () => {
         files.set(BAK, lrc('stale'));
 
@@ -478,7 +561,7 @@ describe('缓存', () => {
     it('正文损坏时清掉它并返回 absent，不去看负缓存标记', async () => {
         mockReadFile.mockResolvedValue('坏的');
         // 若误去看标记，这个未过期的标记会让结果变成 none
-        mockStat.mockResolvedValue(statWithMtime(1000));
+        statFollowingExists(1000);
 
         await expect(readCachedLyric(REF)).resolves.toEqual({
             kind: 'absent',
@@ -491,7 +574,7 @@ describe('缓存', () => {
         mockExists.mockImplementation(async path =>
             String(path).endsWith('.none'),
         );
-        mockStat.mockResolvedValue(statWithMtime(1000));
+        statFollowingExists(1000);
 
         await expect(readCachedLyric(REF)).resolves.toEqual({ kind: 'none' });
     });
@@ -500,7 +583,7 @@ describe('缓存', () => {
         mockExists.mockImplementation(async path =>
             String(path).endsWith('.none'),
         );
-        mockStat.mockResolvedValue(statWithMtime(25 * 60 * 60 * 1000));
+        statFollowingExists(25 * 60 * 60 * 1000);
 
         await expect(readCachedLyric(REF)).resolves.toEqual({
             kind: 'absent',

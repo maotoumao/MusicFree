@@ -138,7 +138,7 @@ async function restoreBackup(dest: string): Promise<void> {
     if (backup.status !== 'ok') {
         return;
     }
-    await replaceCustomLyric(dest, backup.text);
+    await replaceCustomLyric(dest, backup.text, true);
 }
 
 /**
@@ -149,6 +149,7 @@ async function restoreBackup(dest: string): Promise<void> {
 async function replaceCustomLyric(
     dest: string,
     text: LyricText,
+    onlyIfAbsent = false,
 ): Promise<void> {
     const temp = `${dest}.${Date.now().toString(36)}${(tempSeq++).toString(
         36,
@@ -162,6 +163,10 @@ async function replaceCustomLyric(
             // 读不到正文就不知道它是否完好：中止交换，原件不动
             throw new Error('custom lyric unreadable');
         }
+        if (onlyIfAbsent && current.status === 'ok') {
+            await removeQuietly(temp); // 写回备份期间已有有效正文：不覆盖
+            return;
+        }
         if (current.status === 'ok') {
             // 正文有效：已有的备份只会更旧，换成这份
             await removeQuietly(backup);
@@ -169,6 +174,11 @@ async function replaceCustomLyric(
         } else if (current.status === 'corrupt') {
             // 损坏的正文没有保留价值；备份（若有）原样留着，可能是唯一的旧稿
             await unlink(dest);
+        }
+        if (onlyIfAbsent && (await readText(dest)).status !== 'missing') {
+            // 写回备份的最后一步前再确认正文确实不在：Android 的改名会直接覆盖已有文件
+            await removeQuietly(temp);
+            return;
         }
         await moveFile(temp, dest);
         if ((await readText(dest)).status !== 'ok') {
@@ -311,7 +321,7 @@ export async function pruneLyricCache(): Promise<void> {
 
 // —— 内部 ——
 
-/** 读取结果：missing=文件不存在；corrupt=读到了但内容不可用，两者的处置不同 */
+/** 读取结果，含义见 readText */
 type ReadResult =
     | { status: 'ok'; text: LyricText }
     | { status: 'missing' }
@@ -326,12 +336,14 @@ type ReadResult =
 async function readText(path: string): Promise<ReadResult> {
     let raw: string;
     try {
-        if (!(await exists(path))) {
-            return { status: 'missing' };
-        }
+        // 用 stat 而不是 exists 判存在：exists 遇到 I/O 错误也只回 false（Android File.exists / iOS 丢弃 NSError），
+        // 会把「读不到」误当成「不存在」
+        await stat(path);
         raw = await readFile(path, 'utf8');
-    } catch {
-        return { status: 'unreadable' };
+    } catch (error) {
+        return isNotFound(error)
+            ? { status: 'missing' }
+            : { status: 'unreadable' };
     }
     try {
         const parsed: unknown = JSON.parse(raw);
@@ -378,6 +390,23 @@ async function writeText(
  */
 async function ensureDir(dir: string): Promise<void> {
     await mkdir(dir, { NSURLIsExcludedFromBackupKey: dir === CACHE_DIR });
+}
+
+/** RNFS 的「不存在」错误码：Android 为 ENOENT，iOS 为 NSError 的 domain:code */
+const NOT_FOUND_CODES = new Set([
+    'ENOENT',
+    'NSCocoaErrorDomain:4', // NSFileNoSuchFileError
+    'NSCocoaErrorDomain:260', // NSFileReadNoSuchFileError
+    'NSPOSIXErrorDomain:2', // ENOENT
+]);
+
+/** 是否明确的「文件不存在」；其它错误（权限、I/O）一律不算 */
+function isNotFound(error: unknown): boolean {
+    const code =
+        typeof error === 'object' && error !== null
+            ? (error as { code?: unknown }).code
+            : undefined;
+    return typeof code === 'string' && NOT_FOUND_CODES.has(code);
 }
 
 /** best-effort 删除单个文件；不存在或删不掉都不抛 */
