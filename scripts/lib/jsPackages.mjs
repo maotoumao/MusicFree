@@ -18,7 +18,11 @@ const PLATFORMS = ['android', 'ios'];
  */
 function packagesFromSourceMap(mapPath, repoRoot, found) {
     const map = JSON.parse(readFileSync(mapPath, 'utf8'));
-    for (const source of map.sources ?? []) {
+    // Metro 0.87 起产出 indexed sourcemap（每个模块一段 sections[].map），旧版是扁平的 sources
+    const sources = map.sections
+        ? map.sections.flatMap(section => section.map?.sources ?? [])
+        : map.sources ?? [];
+    for (const source of sources) {
         const normalized = source.replace(/\\/g, '/');
         const index = normalized.lastIndexOf('node_modules/');
         if (index < 0) {

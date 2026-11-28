@@ -140,21 +140,21 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'androidx.collection:collection',
-        version: '1.4.2',
+        version: '1.4.4',
         license: 'Apache-2.0',
         textIndex: 18,
     },
     {
         platform: 'android',
         name: 'androidx.collection:collection-jvm',
-        version: '1.4.2',
+        version: '1.4.4',
         license: 'Apache-2.0',
         textIndex: 18,
     },
     {
         platform: 'android',
         name: 'androidx.collection:collection-ktx',
-        version: '1.4.2',
+        version: '1.4.4',
         license: 'Apache-2.0',
         textIndex: 18,
     },
@@ -644,7 +644,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:drawee',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -652,7 +652,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:fbcore',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -660,7 +660,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:fresco',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -668,7 +668,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:imagepipeline',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -676,7 +676,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:imagepipeline-base',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -684,7 +684,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:imagepipeline-native',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -692,7 +692,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:imagepipeline-okhttp3',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -700,7 +700,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:memory-type-ashmem',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -708,7 +708,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:memory-type-java',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -716,7 +716,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:memory-type-native',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -724,7 +724,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:middleware',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -732,7 +732,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:nativeimagefilters',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -740,7 +740,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:nativeimagetranscoder',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -748,7 +748,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:soloader',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -756,7 +756,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:ui-common',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -764,7 +764,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:ui-core',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -772,7 +772,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:urimod',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -780,7 +780,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.fresco:vito-source',
-        version: '3.6.0',
+        version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -788,7 +788,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.hermes:hermes-android',
-        version: '250829098.0.14',
+        version: '260318099.0.5',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -804,7 +804,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'com.facebook.react:react-android',
-        version: '0.86.0',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -1076,7 +1076,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'expo.modules.asset:expo.modules.asset',
-        version: '57.0.6',
+        version: '58.0.21',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1086,17 +1086,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'expo.modules.image:expo.modules.image',
-        version: '57.0.1',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
-        ],
-        textIndex: 1,
-    },
-    {
-        platform: 'android',
-        name: 'expo.modules.webview:expo.modules.webview',
-        version: '57.0.1',
+        version: '58.0.19',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1106,7 +1096,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.blur',
-        version: '57.0.2',
+        version: '58.0.6',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1116,7 +1106,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.clipboard',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1126,7 +1116,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.documentpicker',
-        version: '57.0.1',
+        version: '58.0.5',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1136,7 +1126,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.filesystem',
-        version: '57.0.1',
+        version: '58.0.15',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1146,7 +1136,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.font',
-        version: '57.0.1',
+        version: '58.0.12',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1156,7 +1146,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.keepawake',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1166,7 +1156,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.lineargradient',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1176,7 +1166,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.medialibrary',
-        version: '57.0.3',
+        version: '58.0.14',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1186,7 +1176,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.sharing',
-        version: '57.0.8',
+        version: '58.0.24',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1196,7 +1186,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'host.exp.exponent:expo.modules.splashscreen',
-        version: '57.0.7',
+        version: '58.0.15',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1205,8 +1195,38 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'android',
-        name: 'io.github.lukmccall.pika:pika-api',
-        version: '0.3.2',
+        name: 'io.github.expo:expo-modules-v2-react',
+        version: '0.3.0',
+        license: 'MIT',
+        copyrights: [
+            'Copyright (c) 2026-present 650 Industries, Inc. (aka Expo)',
+        ],
+        textIndex: 1,
+    },
+    {
+        platform: 'android',
+        name: 'io.github.expo.kolibri:kolibri-android',
+        version: '0.3.0',
+        license: 'MIT',
+        copyrights: [
+            'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
+        ],
+        textIndex: 1,
+    },
+    {
+        platform: 'android',
+        name: 'io.github.expo.kolibri:runtime',
+        version: '0.3.0',
+        license: 'MIT',
+        copyrights: [
+            'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
+        ],
+        textIndex: 1,
+    },
+    {
+        platform: 'android',
+        name: 'io.github.expo.pika:pika-api',
+        version: '1.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2026 Lukasz Kosmaty'],
         textIndex: 0,
@@ -1297,7 +1317,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'org.jetbrains.kotlin:kotlin-reflect',
-        version: '2.1.20',
+        version: '2.2.0',
         license: 'Apache-2.0',
         textIndex: 18,
     },
@@ -1311,7 +1331,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'android',
         name: 'org.jetbrains.kotlin:kotlin-stdlib-jdk7',
-        version: '2.1.20',
+        version: '2.2.10',
         license: 'Apache-2.0',
         textIndex: 18,
     },
@@ -1360,7 +1380,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@babel/runtime',
-        version: '7.29.7',
+        version: '7.29.16',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2014-present Sebastian McKenzie and other contributors',
@@ -1370,7 +1390,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@dr.pogodin/react-native-fs',
-        version: '2.39.2',
+        version: '2.40.4',
         license: 'MIT',
         textIndex: 5,
     },
@@ -1384,8 +1404,8 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: '@react-native/assets-registry',
-        version: '0.86.0',
+        name: '@react-native/asset-utils',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -1393,7 +1413,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-native/js-polyfills',
-        version: '0.86.0',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -1401,7 +1421,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-native/normalize-colors',
-        version: '0.86.0',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -1409,7 +1429,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-native/virtualized-lists',
-        version: '0.86.0',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -1417,7 +1437,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/core',
-        version: '7.21.12',
+        version: '7.25.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1425,7 +1445,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/drawer',
-        version: '7.13.8',
+        version: '7.14.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1433,7 +1453,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/elements',
-        version: '2.9.38',
+        version: '2.9.46',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1441,7 +1461,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/native',
-        version: '7.3.16',
+        version: '7.5.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1449,7 +1469,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/native-stack',
-        version: '7.18.8',
+        version: '7.21.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1457,7 +1477,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@react-navigation/routers',
-        version: '7.6.4',
+        version: '7.6.6',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
         textIndex: 0,
@@ -1465,7 +1485,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@shopify/flash-list',
-        version: '2.3.2',
+        version: '2.3.3',
         license: 'MIT',
         copyrights: ['Copyright 2022-present, Shopify Inc.'],
         textIndex: 2,
@@ -1473,15 +1493,18 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@shopify/react-native-skia',
-        version: '2.10.0',
+        version: '2.14.0',
         license: 'MIT',
-        copyrights: ['Copyright 2021-present, Shopify Inc.'],
+        copyrights: [
+            'Copyright 2026-present, William Candillon',
+            'Copyright 2021-2026, Shopify Inc.',
+        ],
         textIndex: 2,
     },
     {
         platform: 'js',
         name: '@tanstack/query-core',
-        version: '5.101.4',
+        version: '5.108.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021-present Tanner Linsley'],
         textIndex: 0,
@@ -1489,7 +1512,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: '@tanstack/react-query',
-        version: '5.101.4',
+        version: '5.108.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021-present Tanner Linsley'],
         textIndex: 0,
@@ -1504,10 +1527,12 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: 'abort-controller',
-        version: '3.0.0',
+        name: 'ansi-styles',
+        version: '5.2.0',
         license: 'MIT',
-        copyrights: ['Copyright (c) 2017 Toru Nagashima'],
+        copyrights: [
+            'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)',
+        ],
         textIndex: 0,
     },
     {
@@ -1631,7 +1656,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'colord',
-        version: '2.9.3',
+        version: '2.14.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2020 Vlad Shilov omgovich@ya.ru'],
         textIndex: 0,
@@ -1678,16 +1703,6 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         license: 'MIT',
         copyrights: ['Copyright (c) 2018-present, iamkun'],
         textIndex: 0,
-    },
-    {
-        platform: 'js',
-        name: 'decode-uri-component',
-        version: '0.2.2',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) 2017, Sam Verschueren <sam.verschueren@gmail.com> (github.com/SamVerschueren)',
-        ],
-        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1747,6 +1762,14 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
+        name: 'entities',
+        version: '8.1.0',
+        license: 'BSD-2-Clause',
+        copyrights: ['Copyright (c) Felix Böhm'],
+        textIndex: 12,
+    },
+    {
+        platform: 'js',
         name: 'es-define-property',
         version: '1.0.1',
         license: 'MIT',
@@ -1781,16 +1804,8 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: 'event-target-shim',
-        version: '5.0.1',
-        license: 'MIT',
-        copyrights: ['Copyright (c) 2015 Toru Nagashima'],
-        textIndex: 1,
-    },
-    {
-        platform: 'js',
         name: 'expo',
-        version: '57.0.7',
+        version: '58.1.0',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1800,7 +1815,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-asset',
-        version: '57.0.6',
+        version: '58.0.21',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1810,7 +1825,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-blur',
-        version: '57.0.2',
+        version: '58.0.6',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1820,7 +1835,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-clipboard',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1830,7 +1845,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-constants',
-        version: '57.0.6',
+        version: '58.0.16',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1840,7 +1855,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-document-picker',
-        version: '57.0.1',
+        version: '58.0.5',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1850,7 +1865,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-image',
-        version: '57.0.1',
+        version: '58.0.19',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1860,7 +1875,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-keep-awake',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1870,7 +1885,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-linear-gradient',
-        version: '57.0.1',
+        version: '58.0.4',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1880,7 +1895,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-media-library',
-        version: '57.0.3',
+        version: '58.0.14',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1890,7 +1905,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-modules-core',
-        version: '57.0.6',
+        version: '58.2.0',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1900,7 +1915,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-sharing',
-        version: '57.0.8',
+        version: '58.0.24',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1910,7 +1925,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'expo-splash-screen',
-        version: '57.0.7',
+        version: '58.0.15',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
@@ -1932,16 +1947,6 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 Evgeny Poberezkin'],
         textIndex: 0,
-    },
-    {
-        platform: 'js',
-        name: 'filter-obj',
-        version: '1.1.0',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)',
-        ],
-        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2060,7 +2065,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'jotai',
-        version: '2.20.2',
+        version: '3.0.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2020 Poimandres'],
         textIndex: 0,
@@ -2068,7 +2073,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'linkify-it',
-        version: '5.0.2',
+        version: '6.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 Vitaly Puzrin.'],
         textIndex: 2,
@@ -2076,7 +2081,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'markdown-it',
-        version: '14.3.0',
+        version: '15.0.3',
         license: 'MIT',
         copyrights: ['Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.'],
         textIndex: 2,
@@ -2084,7 +2089,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'markdown-it-cjk-friendly',
-        version: '2.0.2',
+        version: '3.0.0',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2024 Tatsunori Uchino',
@@ -2103,7 +2108,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'mdurl',
-        version: '2.0.0',
+        version: '2.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.'],
         textIndex: 16,
@@ -2119,7 +2124,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'metro-runtime',
-        version: '0.84.4',
+        version: '0.87.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2127,10 +2132,18 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'nanoid',
-        version: '3.3.16',
+        version: '3.3.20',
         license: 'MIT',
         copyrights: ['Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>'],
         textIndex: 1,
+    },
+    {
+        platform: 'js',
+        name: 'nitro-core',
+        version: '0.37.2',
+        license: 'MIT',
+        copyrights: ['Copyright (c) 2024 Marc Rousavy'],
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2179,9 +2192,17 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'pinyin-pro',
-        version: '3.28.2',
+        version: '3.29.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2022-present zh-lx'],
+        textIndex: 0,
+    },
+    {
+        platform: 'js',
+        name: 'pretty-format',
+        version: '29.7.0',
+        license: 'MIT',
+        copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
     },
     {
@@ -2218,18 +2239,8 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: 'query-string',
-        version: '7.1.3',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (http://sindresorhus.com)',
-        ],
-        textIndex: 0,
-    },
-    {
-        platform: 'js',
         name: 'react',
-        version: '19.2.8',
+        version: '19.3.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2245,7 +2256,15 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-is',
-        version: '19.2.8',
+        version: '18.3.1',
+        license: 'MIT',
+        copyrights: ['Copyright (c) Facebook, Inc. and its affiliates.'],
+        textIndex: 0,
+    },
+    {
+        platform: 'js',
+        name: 'react-is',
+        version: '19.3.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2253,7 +2272,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native',
-        version: '0.86.0',
+        version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2269,7 +2288,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-drawer-layout',
-        version: '4.2.10',
+        version: '4.2.13',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Native Community'],
         textIndex: 0,
@@ -2277,7 +2296,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-gesture-handler',
-        version: '3.1.0',
+        version: '3.5.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Software Mansion <swmansion.com>'],
         textIndex: 1,
@@ -2285,7 +2304,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-get-random-values',
-        version: '2.0.0',
+        version: '2.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018, 2020 Linus Unnebäck'],
         textIndex: 0,
@@ -2301,7 +2320,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-keyboard-controller',
-        version: '1.22.2',
+        version: '1.24.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021 Kiryl Ziusko'],
         textIndex: 0,
@@ -2317,7 +2336,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-nitro-modules',
-        version: '0.36.1',
+        version: '0.37.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Marc Rousavy'],
         textIndex: 0,
@@ -2333,7 +2352,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-permissions',
-        version: '5.6.0',
+        version: '5.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Mathieu Acthernoene'],
         textIndex: 0,
@@ -2341,7 +2360,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-reanimated',
-        version: '4.5.2',
+        version: '4.8.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Software Mansion <swmansion.com>'],
         textIndex: 1,
@@ -2349,7 +2368,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-safe-area-context',
-        version: '5.8.0',
+        version: '5.11.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Th3rd Wave'],
         textIndex: 0,
@@ -2357,7 +2376,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-screens',
-        version: '4.26.2',
+        version: '4.30.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018 Software Mansion <swmansion.com>'],
         textIndex: 1,
@@ -2365,7 +2384,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-svg',
-        version: '15.15.5',
+        version: '15.16.1',
         license: 'MIT',
         copyrights: ['Copyright (c) [2015-2016] [Horcrux]'],
         textIndex: 1,
@@ -2373,7 +2392,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-tab-view',
-        version: '4.3.2',
+        version: '4.3.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Native Community'],
         textIndex: 0,
@@ -2389,7 +2408,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'react-native-worklets',
-        version: '0.10.2',
+        version: '0.14.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 nobody'],
         textIndex: 0,
@@ -2413,7 +2432,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'scheduler',
-        version: '0.27.0',
+        version: '0.28.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2429,7 +2448,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'semver',
-        version: '7.8.5',
+        version: '7.8.6',
         license: 'ISC',
         copyrights: ['Copyright (c) Isaac Z. Schlueter and Contributors'],
         textIndex: 4,
@@ -2476,16 +2495,6 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: 'split-on-first',
-        version: '1.1.0',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)',
-        ],
-        textIndex: 0,
-    },
-    {
-        platform: 'js',
         name: 'stacktrace-parser',
         version: '0.1.11',
         license: 'MIT',
@@ -2494,18 +2503,8 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     },
     {
         platform: 'js',
-        name: 'strict-uri-encode',
-        version: '2.0.0',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) Kevin Martensson <kevinmartensson@gmail.com> (github.com/kevva)',
-        ],
-        textIndex: 1,
-    },
-    {
-        platform: 'js',
         name: 'uc.micro',
-        version: '2.1.0',
+        version: '3.0.0',
         license: 'MIT',
         textIndex: 9,
     },
@@ -2520,7 +2519,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'use-sync-external-store',
-        version: '1.6.0',
+        version: '1.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
         textIndex: 0,
@@ -2528,7 +2527,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'uuid',
-        version: '14.0.1',
+        version: '14.0.3',
         license: 'MIT',
         copyrights: [
             'Copyright (c) 2010-2020 Robert Kieffer and other contributors',
@@ -2570,7 +2569,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'whatwg-url-minimum',
-        version: '0.1.2',
+        version: '0.2.0',
         license: 'MIT',
         copyrights: [
             'Copyright (c) Phil Pluckthun,',
