@@ -4,7 +4,7 @@
 //
 //  真实实现（TagLib + AudioTagStore 的 iOS 版）留后续里程碑；当前所有方法 reject。
 //  返回走 Promise resolve/reject。
-//  BLIND-WRITE 待 Mac 核对：writeTags 的 patch 具名对象参，RN 0.86 codegen 可能生成
+//  BLIND-WRITE 待 Mac 核对：writeTags 的 patch 具名对象参，codegen 可能生成
 //  `JS::NativeAudioTags::AudioTagPatch &`（struct 引用）而非 NSDictionary*——须按 pod install
 //  后的实际生成头改签名，并把本 .h/.mm 加入 Xcode 工程 Sources build phase 才算完成。
 //
