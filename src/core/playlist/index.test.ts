@@ -864,6 +864,62 @@ describe('legacy 自定义封面补迁', () => {
         expect(mockPersistLegacy).toHaveBeenCalledWith('a', LEGACY_COVER);
     });
 
+    it('迁移结束后 $version 为 2', async () => {
+        seedLegacyWithCover();
+
+        await setupFresh();
+
+        expect(getStoreVersion(getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID))).toBe(
+            2,
+        );
+    });
+
+    it('v2 写索引抛错：版本停在 1、本次只读，下次启动重放成功', async () => {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([{ id: 'a', title: 'a', coverImg: LEGACY_COVER }]),
+        );
+        seedIndex([favoriteSummary(), userSummary('a')]);
+        const index = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
+        const originalSet = index.set.bind(index);
+        const failing = jest.spyOn(index, 'set').mockImplementationOnce(() => {
+            throw new Error('disk full');
+        });
+
+        const first = await setupFresh();
+        expect(first.getStatus()).toBe('degraded');
+        expect(getStoreVersion(index)).toBe(1);
+
+        failing.mockImplementation(originalSet);
+        mockPersistLegacy.mockResolvedValue('file:///managed/a-legacy.jpg');
+        const second = await setupFresh();
+        await settle();
+        expect(second.getStatus()).toBe('ready');
+        expect(getStoreVersion(index)).toBe(2);
+        expect(persisted('a')!.hasCustomArtwork).toBe(true);
+    });
+
+    it('「我喜欢」在 legacy 记了 createAt 但对不上时不登记', async () => {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([
+                {
+                    id: 'favorite',
+                    title: '我喜欢',
+                    createAt: 5,
+                    coverImg: LEGACY_COVER,
+                },
+            ]),
+        );
+        seedIndex([favoriteSummary()]);
+
+        await setupFresh();
+        await settle();
+
+        expect(persisted('favorite')).not.toHaveProperty('legacyArtworkSource');
+        expect(mockPersistLegacy).not.toHaveBeenCalled();
+    });
+
     it('迁移完成后不再解析 legacy 索引', async () => {
         seedLegacyWithCover();
         mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');

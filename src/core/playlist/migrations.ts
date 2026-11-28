@@ -68,6 +68,8 @@ export function runMigrations(
  * playlist 迁移注册表工厂：deps 由 Playlist 装配（openStore / importedAt）
  * v1 = legacy LocalSheet.* 一次性导入干净 Playlist.*
  * v2 = 在摘要上登记 legacy 自定义封面候选（复制文件由 Playlist 在 setup 后异步做）
+ *   它只在读写存储异常时抛出；与其它步骤同样会让本次启动歌单只读、下次启动重放——为一个封面功能
+ *   承担这点代价，是因为吞掉异常就得在版本已提交的情况下永久丢掉候选
  */
 export function playlistMigrations(
     deps: LegacyImportDeps,
