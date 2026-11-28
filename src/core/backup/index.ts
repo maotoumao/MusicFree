@@ -11,6 +11,7 @@ import {
     createWebdavStore,
     WebdavRequestError,
     type WebdavCredentials,
+    type WebdavStore,
 } from '@/infra/webdav';
 import { LOCAL_MEDIA_PLATFORM, uriToLocalPath } from '@/utils/media';
 import { utf8ByteLength } from '@/utils/text';
@@ -47,7 +48,8 @@ import type { PluginsTransfer } from '@/core/plugin';
 
 /**
  * 协议约定的跨端互通保证区间，任一维超出即不再承诺对端读得了
- * 导出时超出只警告不阻断，导入时超出直接拒收
+ * 字节数：导入时超出直接拒收；导出到本机只警告，上传 WebDAV 则拒绝（本端读不回，还会顶掉远端上一份）
+ * 曲目数：只在导出时警告，导入不设闸
  * 曲目维度只统计歌单内嵌曲目；mediaMeta 的 associatedLyric.musicItem 是歌词关联指向，
  * 计入会与歌单里的同一首重复计数
  */
@@ -58,6 +60,26 @@ const URL_DOWNLOAD_TIMEOUT_MS = 20_000 + MAX_INTEROP_FILE_BYTES / 16;
 /** WebDAV 远端固定位置：协议为保跨端互通而约定，不可按设备改 */
 const WEBDAV_DIR = '/MusicFree';
 const WEBDAV_BACKUP_PATH = `${WEBDAV_DIR}/MusicFreeBackup.json`;
+
+/** 待上传的备份超出本端可读上限；上传前就拒绝，远端上一份保持不动 */
+class BackupTooLargeError extends Error {
+    readonly sizeBytes: number;
+
+    constructor(sizeBytes: number) {
+        super(`backup too large: ${sizeBytes} bytes`);
+        this.name = 'BackupTooLargeError';
+        this.sizeBytes = sizeBytes;
+    }
+}
+
+/** MOVE 的这几种状态表示服务端不支持该方法，而不是这次移动失败 */
+function isMoveUnsupported(error: unknown): boolean {
+    const status =
+        error instanceof Error
+            ? (error as { status?: unknown }).status
+            : undefined;
+    return status === 405 || status === 501;
+}
 
 /**
  * 备份操作的失败归类：给 UX 决定「怎么说」用
@@ -110,6 +132,9 @@ export function classifyBackupFailure(error: unknown): BackupFailureKind {
 }
 
 function describeBackupFailure(error: unknown): string {
+    if (error instanceof BackupTooLargeError) {
+        return `tooLarge: ${error.sizeBytes} bytes`;
+    }
     if (
         error instanceof Error &&
         /^WebDAV (PROPFIND|MKCOL|GET|PUT|MOVE|DELETE): HTTP \d{3}$/.test(
@@ -333,7 +358,9 @@ export class Backup implements IBackup {
         selection: readonly BackupSectionName[] = ALL_SECTIONS,
         options?: AbortOptions,
     ): Promise<BackupExportResult> {
-        const store = createWebdavStore(this.#webdavCredentials(), options);
+        // 凭据在操作开始时快照：导出在途时连接面板仍可改配置
+        const credentials = this.#webdavCredentials();
+        const store = createWebdavStore(credentials, options);
         const envelope = await this.createBackup(selection);
 
         // 直接攒成字符串：上传要的就是完整文本，绕道临时文件反而要再读回来一遍
@@ -345,19 +372,59 @@ export class Backup implements IBackup {
             },
         });
         const text = chunks.join('');
+        // 分块与整串同时存活会让峰值内存翻倍
+        chunks.length = 0;
         // 提前量一次字节数：结果里要报，上传也要拿它折算超时预算，不必在 64 MiB 文本上扫两遍
         const sizeBytes = utf8ByteLength(text);
+        // 本端读不回的备份不上传：上传会顶掉远端仍可恢复的上一份
+        if (sizeBytes > MAX_INTEROP_FILE_BYTES) {
+            throw new BackupTooLargeError(sizeBytes);
+        }
 
         await store.ensureDir(WEBDAV_DIR);
-        await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
+        await this.#publishToWebdav(store, credentials, text, sizeBytes);
 
         return {
             location: WEBDAV_BACKUP_PATH,
             sizeBytes,
             exceedsInteropGuarantee:
-                sizeBytes > MAX_INTEROP_FILE_BYTES ||
                 countMusicItems(envelope.sections) > MAX_INTEROP_MUSIC_ITEMS,
         };
+    }
+
+    /**
+     * 先传到同目录临时名，再 MOVE 覆盖正式名：上传中断、超时或取消时远端上一份备份保持完好
+     * 服务端不支持 MOVE（405 / 501）时退回直接 PUT 正式名
+     * 临时文件的清理用不带取消信号的连接、且不 await：已取消的信号会把 DELETE 挡回来，
+     * 等它又会让失败结算再拖一份预算
+     */
+    async #publishToWebdav(
+        store: WebdavStore,
+        credentials: WebdavCredentials,
+        text: string,
+        sizeBytes: number,
+    ): Promise<void> {
+        const tempPath = `${WEBDAV_BACKUP_PATH}.${uuidv4()}.part`;
+        const discardTemp = () => {
+            Promise.resolve()
+                .then(() => createWebdavStore(credentials).remove(tempPath))
+                .catch(() => undefined);
+        };
+        try {
+            await store.writeFile(tempPath, text, sizeBytes);
+        } catch (error) {
+            discardTemp();
+            throw error;
+        }
+        try {
+            await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
+        } catch (error) {
+            discardTemp();
+            if (!isMoveUnsupported(error)) {
+                throw error;
+            }
+            await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
+        }
     }
 
     async parseBackupFromWebdav(

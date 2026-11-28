@@ -186,7 +186,8 @@ export interface IBackup {
     ): Promise<BackupExportResult>;
     /**
      * 写出备份并上传到 WebDAV 的协议固定路径；凭据取自 config，未配置则抛出
-     * 直接 PUT 覆盖固定文件；上传失败或中断时旧内容是否保留取决于服务端
+     * 先传临时文件再 MOVE 覆盖，上传失败或中断时远端上一份保持不动；服务端不支持 MOVE 时退回直接覆盖
+     * 超出本端可读字节上限时不上传、直接抛出；结果里的互通警告只反映曲目数
      * 大备份在慢网上可能要传几十分钟，故给 `options.signal` 留了取消口
      */
     exportBackupToWebdav(
