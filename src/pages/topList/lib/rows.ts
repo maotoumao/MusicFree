@@ -17,8 +17,9 @@ type TopListRow =
  * PlaylistGroup[] → 单一纵向列表的行（分组标题 + 两列成对）
  * 跳过空组、缺 title 的组只出网格
  *
- * key = 分组身份 + 媒体身份：同一榜单可出现在多个分组里，只用媒体身份会撞键。
- * 分组身份取标题（缺省按组序号）；脏数据仍撞键时追加出现次数兜底，保证全表唯一
+ * key = 分组身份 + 媒体身份 + 出现序号：同一榜单可出现在多个分组里，只用媒体身份会撞键。
+ * 分组身份取标题（缺省按组序号）；同名分组 / 组内重复条目靠出现序号区分。
+ * 三者按 JSON 数组结构化编码，任何标题内容（如「榜单#1」）都拼不出别的组合的 key
  */
 function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
     if (!groups) {
@@ -26,10 +27,11 @@ function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
     }
     const rows: TopListRow[] = [];
     const used = new Map<string, number>();
-    const uniqueKey = (base: string): string => {
+    const uniqueKey = (parts: readonly (string | number)[]): string => {
+        const base = JSON.stringify(parts);
         const seen = used.get(base) ?? 0;
         used.set(base, seen + 1);
-        return seen === 0 ? base : `${base}#${seen}`;
+        return JSON.stringify([...parts, seen]);
     };
     let hasHeader = false;
     groups.forEach((group, groupIndex) => {
@@ -38,11 +40,12 @@ function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
             return;
         }
         const title = firstNonBlank(group.title);
-        const groupId = title !== undefined ? `t:${title}` : `i:${groupIndex}`;
+        const groupId: (string | number)[] =
+            title !== undefined ? ['t', title] : ['i', groupIndex];
         if (title) {
             rows.push({
                 type: 'header',
-                key: uniqueKey(`h|${groupId}`),
+                key: uniqueKey(['h', ...groupId]),
                 title,
                 first: !hasHeader,
             });
@@ -54,12 +57,14 @@ function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
                 continue;
             }
             const right = items[i + 1];
-            const media = right
-                ? `${mediaKey(left)}|${mediaKey(right)}`
-                : mediaKey(left);
             rows.push({
                 type: 'pair',
-                key: uniqueKey(`p|${groupId}|${media}`),
+                key: uniqueKey([
+                    'p',
+                    ...groupId,
+                    mediaKey(left),
+                    right ? mediaKey(right) : '',
+                ]),
                 left,
                 right,
             });

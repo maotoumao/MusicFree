@@ -36,3 +36,15 @@ it('分组身份稳定：刷新后同一数据得到同一组 key', () => {
         flattenGroups(make()).map(row => row.key),
     );
 });
+
+it('合法标题恰好长得像去重后缀（榜单、榜单、榜单#1）：key 仍全表唯一', () => {
+    const groups: PlaylistGroup[] = [
+        { title: '榜单', data: [item('a')] },
+        { title: '榜单', data: [item('a')] },
+        { title: '榜单#1', data: [item('a')] },
+        { title: '榜单|i:0', data: [item('a')] },
+        { data: [item('a')] },
+    ];
+    const keys = flattenGroups(groups).map(row => row.key);
+    expect(new Set(keys).size).toBe(keys.length);
+});
