@@ -123,10 +123,34 @@ describe('旧标签码表逐文件打戳与失效', () => {
         expect(meta.tagCharset).toBe('');
     });
 
+    it('已存时长短于最短时长的条目置空，促使原生重读并按时长过滤', () => {
+        const json = serializeKnownFingerprints(
+            {
+                '/short.mp3': metaOf('GBK'),
+                '/long.mp3': metaOf('GBK'),
+                '/unknown.mp3': metaOf('GBK'),
+            },
+            'GBK',
+            {
+                '/short.mp3': { duration: 30 },
+                '/long.mp3': { duration: 90 },
+                '/unknown.mp3': { duration: 0 },
+            },
+            60,
+        );
+        expect(JSON.parse(json)).toEqual({
+            '/short.mp3': '',
+            '/long.mp3': '1:2',
+            '/unknown.mp3': '1:2',
+        });
+    });
+
     it('码表一致的条目保留指纹', () => {
         const json = serializeKnownFingerprints(
             { '/a.mp3': metaOf('GBK') },
             'GBK',
+            {},
+            0,
         );
         expect(JSON.parse(json)).toEqual({ '/a.mp3': '1:2' });
     });
@@ -135,6 +159,8 @@ describe('旧标签码表逐文件打戳与失效', () => {
         const json = serializeKnownFingerprints(
             { '/a.mp3': metaOf('BIG5') },
             'GBK',
+            {},
+            0,
         );
         expect(JSON.parse(json)).toEqual({ '/a.mp3': '' });
     });
@@ -143,6 +169,8 @@ describe('旧标签码表逐文件打戳与失效', () => {
         const json = serializeKnownFingerprints(
             { '/a.mp3': metaOf(undefined) },
             'GBK',
+            {},
+            0,
         );
         expect(JSON.parse(json)).toEqual({ '/a.mp3': '' });
     });
@@ -158,6 +186,8 @@ describe('旧标签码表逐文件打戳与失效', () => {
                 '/failed.mp3': metaOf(undefined),
             },
             'GBK',
+            {},
+            0,
         );
         expect(JSON.parse(json)).toEqual({
             '/done.mp3': '1:2',

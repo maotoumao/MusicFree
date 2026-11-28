@@ -430,6 +430,8 @@ export class LocalMusic implements ILocalMusic {
             knownFingerprintsJson: serializeKnownFingerprints(
                 base.files,
                 tagCharset,
+                base.musicByPath,
+                settings.minDurationSec,
             ),
             batchSize: SCAN_BATCH_SIZE,
             // 旧标签乱码的修复码表；空串=不修（不认识的语言不拿 GBK 去赌）

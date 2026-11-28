@@ -124,15 +124,26 @@ export function toFileMeta(
  *
  * 逐条判而不是整表一刀切：一轮里读失败或未挂载的文件不会被重读，整表切会把它们
  * 一并当成「已按新码表读过」；逐条判则它们保持失效、下次继续重试
+ *
+ * 已存时长短于本轮最短时长（且已知）的条目同样置空：原生对命中指纹的文件直接保留、不过时长过滤，
+ * 不置空的话调高最短时长后未变化的短音频永远留在库里；置空后它被重读、按实测时长过滤并差量删除
  */
 export function serializeKnownFingerprints(
     files: Record<string, LocalFileMeta>,
     tagCharset: string,
+    musicByPath: Record<string, Pick<MusicItem, 'duration'>>,
+    minDurationSec: number,
 ): string {
     const map: Record<string, string> = {};
     for (const [path, meta] of Object.entries(files)) {
+        const duration = musicByPath[path]?.duration;
+        const tooShort =
+            minDurationSec > 0 &&
+            duration !== undefined &&
+            duration > 0 &&
+            duration < minDurationSec;
         map[path] =
-            meta.tagCharset === tagCharset
+            meta.tagCharset === tagCharset && !tooShort
                 ? `${meta.mtimeMs}:${meta.sizeBytes}`
                 : '';
     }
