@@ -195,10 +195,11 @@ export interface NotificationActionEvent {
  * JS 持有权威队列及并发、间隔策略；原生负责已 start 任务的可靠传输和进度汇报：
  * OkHttp 流式写入 `.part` → magic-byte 容器嗅探定扩展名（回退 Content-Type / URL）→ 原子发布 → 内嵌 tag → onComplete
  * 前台服务支持切后台传输：**首个任务启动时才启动服务和通知；没有活动任务时停止服务并移除通知**
- * 完成回执经 getUnackedCompletions / ackCompletion 落地；活动任务不跨进程重连
+ * 完成回执经 getUnackedCompletions / ackCompletion 落地；活动任务不跨进程重连（进程重启后由 JS 把失联任务退回排队、重新 start）
  * 命令走方法；原生自主状态转移（begin / progress / finalizing / complete / error / canceled）走事件
  * 身份三分：`taskId`（队列记录）+ `attemptId`（网络执行代次，事件回带）+ `contentKey`（字节身份，绑 .part）
- * 只支持同进程内基于 `.part` 的续传；不写 `.part.meta`、不发 If-Range
+ * 续传基于 `.part`：start 时目录里已有同名 `.part` 就按其长度发 Range，进程重启后重新 start 的任务同样如此；
+ * 不写 `.part.meta`、不发 If-Range，无法确认服务端资源在两次之间没变
  * iOS 暂无实现：使用 get（而非 getEnforcing）避免 import 失败；桥层由 required() 守卫，在调用时明确报告 unsupported
  */
 export interface Spec extends TurboModule {

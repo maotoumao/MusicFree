@@ -46,7 +46,7 @@ import okhttp3.Request
  * 事件经 Listener 回传 module，再转为 emitOnXxx；emit 异常与传输终态严格隔离
  *
  * 已实现：传输、Range 续传（含起点与完整性校验）、暂停 / 恢复、节流进度、容器嗅探、按冲突策略发布（fail 报 targetExists、overwrite 原子替换、rename 自增后缀避让）、内嵌 tag（复用 audiotags 的 TagLib 写入引擎）、取消、前台服务保活和有界容量
- * `.part.meta` / If-Range / 活动任务跨进程重连 → A4 后续
+ * 未实现：`.part.meta`、If-Range（续传无法确认服务端资源未变）、活动任务跨进程重连（进程重启后由 JS 把失联任务退回排队，重新 start 时按已有 `.part` 长度续传）
  */
 object DownloadEngine {
 
@@ -314,7 +314,7 @@ object DownloadEngine {
             taskId, attemptId, contentKey, url, sanitizeHeaders(headers),
             destDir, stagingKey, finalName, partFile, partKey, nameKey, tags, conflictStrategy,
         )
-        // 原子登记 taskId、`.part` 路径与最终文件名；任一冲突即整体回滚并拒绝（A1 不顶替、不共享文件）
+        // 原子登记 taskId、`.part` 路径与最终文件名；任一冲突即整体回滚并拒绝（不顶替、不共享文件）
         if (active.putIfAbsent(taskId, attempt) != null) {
             capacity.release()
             throw AlreadyActiveException()
@@ -742,7 +742,7 @@ object DownloadEngine {
      * 占位是我们自己刚创建的零字节文件，rename 覆盖的正常就是它；`Os.rename` 是单次
      * POSIX rename，没有「先删后建」的空窗。同进程并发另由 reservedPaths 占名串行化
      *
-     * 残余风险（无法用现有 API 消掉，与既有的「完整原子 no-replace 留 A4」同一条欠账）：
+     * 残余风险（无法用现有 API 消掉，根源同是缺少完整原子的 no-replace）：
      * - 别的应用若在这微秒级窗口里**删掉我们的占位再建自己的同名文件**，rename 仍会覆盖它。
      *   独立创建同名文件的常见竞争已被 O_EXCL 挡住；要连这种也挡住得靠 renameat2(RENAME_NOREPLACE)
      * - 占名成功后进程被杀（或 rename 失败且占位删不掉），最终名上会留下一个零字节文件。
