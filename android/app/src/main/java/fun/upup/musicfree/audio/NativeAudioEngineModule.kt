@@ -17,7 +17,6 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
 
     override fun setup(options: ReadableMap, promise: Promise) {
         AudioEngine.setListener(this)
-        AudioEngine.resetJsIntentCommands()
         AudioEngine.init(reactContext)
         AudioEngine.setMixWithOthers(
             options.hasKey("mixWithOthers") && options.getBoolean("mixWithOthers"),
@@ -64,8 +63,6 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         next: ReadableMap?,
         promise: Promise,
     ) {
-        // 先计数再校验：被拒的调用 JS 侧同样计过，两边口径必须一致
-        AudioEngine.countJsIntentCommand()
         val slot = toSlotItem(item)
         if (slot == null) {
             promise.reject(ERR_BAD_ITEM, "item requires platform + id")
@@ -99,19 +96,16 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
     }
 
     override fun play(promise: Promise) {
-        AudioEngine.countJsIntentCommand()
         AudioEngine.play()
         promise.resolve(null)
     }
 
     override fun pause(promise: Promise) {
-        AudioEngine.countJsIntentCommand()
         AudioEngine.pause()
         promise.resolve(null)
     }
 
     override fun stop(promise: Promise) {
-        AudioEngine.countJsIntentCommand()
         AudioEngine.stop()
         promise.resolve(null)
     }
@@ -153,6 +147,10 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         AudioEngine.getState { promise.resolve(it) }
     }
 
+    override fun getPlayWhenReady(promise: Promise) {
+        AudioEngine.getPlayWhenReady { promise.resolve(it) }
+    }
+
     override fun updateMeta(item: ReadableMap, promise: Promise) {
         // 只更新展示信息；platform+id 是身份，仅当与当前曲一致才应用(防竞态：为已切走的旧曲发的更新贴错到新曲)
         AudioEngine.updateMeta(
@@ -166,7 +164,6 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
     }
 
     override fun reset(promise: Promise) {
-        AudioEngine.countJsIntentCommand()
         AudioEngine.reset()
         promise.resolve(null)
     }
@@ -294,10 +291,9 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         emitOnEmbeddedArtwork(m)
     }
 
-    override fun onRemote(command: String, jsIntentCommands: Int) {
+    override fun onRemote(command: String) {
         val m = Arguments.createMap()
         m.putString("command", command)
-        m.putInt("jsIntentCommands", jsIntentCommands)
         emitOnRemote(m)
     }
 

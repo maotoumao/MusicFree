@@ -118,11 +118,8 @@ object AudioEngine {
         fun onEmbeddedArtwork(item: SlotItem, uri: String)
         /** 请 JS 解析某槽音源；JS 解析完调 provideSource(requestId) 回填。 */
         fun onResolveSource(requestId: Int, item: SlotItem)
-        /**
-         * 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）；play/pause 为原生已执行的意图变化，供 JS 同步。
-         * jsIntentCommands=此刻已执行的 JS 播放意图命令数
-         */
-        fun onRemote(command: String, jsIntentCommands: Int)
+        /** 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）；play/pause 为原生已执行的意图变化，供 JS 同步。 */
+        fun onRemote(command: String)
         /** 通知栏自定义按钮被点击；原生不解释含义，由 JS 按当前状态决策。 */
         fun onCustomNotificationButton(button: String)
     }
@@ -233,13 +230,6 @@ object AudioEngine {
      */
     private var remoteSkipWakeLock: PowerManager.WakeLock? = null
 
-    /**
-     * 已执行的 JS 播放意图命令数：TurboModule 入口的 play / pause / stop / setAudio / reset 各 +1，
-     * 在主线程按到达顺序累加，setup 时归零（JS 侧同口径计数）。随远程 play/pause 上报，
-     * JS 据此判断该远程动作之后是否还有自己的命令要落地
-     */
-    private var jsIntentCommands = 0
-
     val mediaSession: MediaSession?
         get() = session
 
@@ -277,11 +267,6 @@ object AudioEngine {
             cancelStalePending()
         }
     }
-
-    /** TurboModule 入口在转交命令前调用；与随后的命令同序排进主线程 */
-    fun countJsIntentCommand() = runOnMain { jsIntentCommands++ }
-
-    fun resetJsIntentCommands() = runOnMain { jsIntentCommands = 0 }
 
     fun acknowledgeProgress(deliveryId: Int) = runOnMain {
         progressMailbox.acknowledge(deliveryId)?.let(::emitProgressDelivery)
@@ -361,7 +346,7 @@ object AudioEngine {
                 }
                 MusicFreeForwardingPlayer.CMD_PLAY -> onRemotePlay()
             }
-            listener?.onRemote(cmd, jsIntentCommands)
+            listener?.onRemote(cmd)
         }
         // 通知点击主体拉起 MainActivity 把 app 带到前台（singleTask：热态回前台、冷态启动）
         val openApp = PendingIntent.getActivity(
@@ -686,6 +671,9 @@ object AudioEngine {
 
     fun getState(cb: (String) -> Unit) = runOnMain { cb(currentState()) }
 
+    /** 当前播放意图（playWhenReady）；主线程读，与先前的命令同序。远程控制会直接改它，JS 重建槽前据此定 autoPlay */
+    fun getPlayWhenReady(cb: (Boolean) -> Unit) = runOnMain { cb(player?.playWhenReady ?: false) }
+
     fun getRate(cb: (Float) -> Unit) = runOnMain { cb(player?.playbackParameters?.speed ?: 1f) }
 
     fun release() = runOnMain {
@@ -911,7 +899,7 @@ object AudioEngine {
             // 原生自行暂停（拔耳机 / 音频焦点永久丢失 / 被抑制过久）JS 无从得知，按远程暂停上报以同步播放意图；
             // 瞬时焦点丢失只置 suppression、不改 playWhenReady，系统会自动恢复，不在此列
             if (!playWhenReady && reason in NATIVE_PAUSE_REASONS) {
-                listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE, jsIntentCommands)
+                listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE)
             }
             emitState()
         }

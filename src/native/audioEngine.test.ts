@@ -16,13 +16,6 @@ jest.mock('./specs/NativeAudioEngine', () => ({
     __esModule: true,
     default: {
         setup: (options: unknown) => mockSetup(options),
-        setAudio: async () => undefined,
-        setNext: async () => undefined,
-        play: async () => undefined,
-        pause: async () => undefined,
-        stop: async () => undefined,
-        reset: async () => undefined,
-        seekTo: async () => undefined,
         ackProgress: (deliveryId: number) => mockAckProgress(deliveryId),
         onProgress: (
             listener: NonNullable<
@@ -172,24 +165,5 @@ describe('audioEngine progress ack', () => {
         expect(
             (globalThis as MockProgressRuntime).__mockAudioProgressCalls,
         ).toBe(1);
-    });
-});
-
-describe('audioEngine 播放意图命令计数', () => {
-    it('与原生同口径：setAudio / play / pause / stop / reset 各计 1，其余不计，setup 归零', async () => {
-        await audioEngine.setup();
-        const item = { platform: 'p', id: '1' };
-
-        await audioEngine.setAudio(item, true, null);
-        await audioEngine.play();
-        await audioEngine.pause();
-        await audioEngine.stop();
-        await audioEngine.reset();
-        await audioEngine.setNext(null);
-        await audioEngine.seekTo(1);
-        expect(audioEngine.intentCommandCount()).toBe(5);
-
-        await audioEngine.setup();
-        expect(audioEngine.intentCommandCount()).toBe(0);
     });
 });

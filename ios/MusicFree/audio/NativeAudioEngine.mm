@@ -143,6 +143,12 @@ RCT_EXPORT_MODULE()
     // （命令类 Promise 按“已受理” resolve；后续 engine 调用因主线程串行队自然排在其后）
     [[self engine] stateWithCompletion:^(NSString *s) { resolve(s); }];
 }
+- (void)getPlayWhenReady:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
+    // 引擎不单独记播放意图：按状态取，播放中或加载 / 缓冲中视为意图播放（与 JS isPlaybackActive 同口径）
+    [[self engine] stateWithCompletion:^(NSString *s) {
+        resolve(@([s isEqualToString:@"playing"] || [s isEqualToString:@"loading"] || [s isEqualToString:@"buffering"]));
+    }];
+}
 
 - (void)updateMeta:(NSDictionary *)item
            resolve:(RCTPromiseResolveBlock)resolve

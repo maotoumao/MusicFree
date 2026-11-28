@@ -22,8 +22,17 @@ export type PlaybackState =
 /** 音源流类型，决定原生用哪条 MediaSource。 */
 export type StreamType = 'progressive' | 'hls' | 'dash';
 
-/** 远程控制命令（通知/锁屏/蓝牙/车机）。play/pause 由引擎直接执行后再外发，JS 只同步意图；seek 不外发。 */
-export type RemoteCommand = 'next' | 'prev' | 'stop' | 'play' | 'pause' | 'duck';
+/**
+ * 远程控制命令（通知/锁屏/蓝牙/车机）。play/pause 由引擎直接执行后再外发，JS 只同步意图；seek 不外发。
+ * play/pause 的上报目前仅 Android 生效，iOS 尚未上报
+ */
+export type RemoteCommand =
+    | 'next'
+    | 'prev'
+    | 'stop'
+    | 'play'
+    | 'pause'
+    | 'duck';
 
 /** 槽的瘦身份 + 展示信息；完整 musicItem 留在 JS，不跨桥。 */
 export interface AudioItem {
@@ -60,7 +69,10 @@ export interface AudioSource {
     url: string;
     /** 请求头，如鉴权/防盗链 */
     headers?: { [key: string]: string };
-    /** 是否按槽的 cacheKey 落字节缓存；false=实际资源与 cacheKey 不精确对应，原生绕过字节缓存直连。缺省 true */
+    /**
+     * 是否按槽的 cacheKey 落字节缓存；false=实际资源与 cacheKey 不精确对应，原生绕过字节缓存直连。缺省 true
+     * 目前仅 Android 生效，iOS 尚未读取此字段
+     */
     cacheByKey?: boolean;
 }
 
@@ -195,12 +207,6 @@ export interface RemoteEvent {
     /** RemoteCommand */
     command: string;
     payload?: RemotePayload;
-    /**
-     * 原生执行该远程动作时，已执行的 JS 播放意图命令数（play / pause / stop / setAudio / reset 各计 1，setup 归零）
-     * JS 与自己已发出的同口径计数比对：不相等说明之后还有 JS 命令落地，远程的 play/pause 不再采纳
-     * 目前只有 Android 上报；iOS 尚未上报（缺省时 JS 直接采纳），后续补齐
-     */
-    jsIntentCommands?: number;
 }
 
 /** onResolveSource payload：请 JS 解析某槽音源。 */
@@ -260,6 +266,8 @@ export interface Spec extends TurboModule {
     getProgress(): Promise<Progress>;
     /** 返回 PlaybackState */
     getState(): Promise<string>;
+    /** 当前播放意图：远程控制（耳机 / 通知）会绕过 JS 直接改它；与先前的命令同序读取 */
+    getPlayWhenReady(): Promise<boolean>;
 
     updateMeta(item: AudioItem): Promise<void>;
     /** 清空两槽并停止，回到未加载状态 */

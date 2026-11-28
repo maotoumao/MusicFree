@@ -1,3 +1,4 @@
+import { os } from '@/infra/device';
 import { delay } from '@/infra/timer';
 import {
     audioEngine,
@@ -27,8 +28,8 @@ const ERROR_SKIP_DELAY_MS = 500;
 const MAX_ERROR_SKIP_DELAY_MS = 4000;
 
 /**
- * 播放意图：重发 / 恢复槽时据此决定是否自动出声
- * 由 JS 命令与原生上报的远程播放 / 暂停（onRemote 的 play / pause）维护，不从状态事件回填
+ * 播放意图（JS 侧记账）：stopped 只认它；playing / paused 由 JS 命令、原生上报的远程播放 / 暂停尽力维护，
+ * 不从状态事件回填。重建 / 重载当前槽决定是否出声时以原生查询为准（#playWhenReady），并据此校正
  */
 type Intent = 'playing' | 'paused' | 'stopped';
 
@@ -88,7 +89,7 @@ export class SlotController {
     #next: Slot | null = null;
     /** 单调递增 slotId 分配器（从 1 起；勿 ≤0，原生缺省 -1 表「无」） */
     #slotSeq = 0;
-    /** 播放意图；重发/恢复槽时决定 autoPlay。写入方见 Intent */
+    /** 播放意图；含义与写入方见 Intent */
     #intent: Intent = 'stopped';
     /** 本轮最终失败的歌曲身份；成功出声或用户主动播放操作后清空 */
     readonly #failedTracks = new Set<string>();
@@ -288,6 +289,7 @@ export class SlotController {
                 return;
             }
             this.#onUserCommand();
+            const autoPlay = await this.#playWhenReady();
             const prevCurrent = this.#current;
             const prevNext = this.#next;
             const rebuilt = this.#makeSlot(
@@ -300,7 +302,7 @@ export class SlotController {
             try {
                 await audioEngine.setAudio(
                     rebuilt.audioItem,
-                    this.#intent === 'playing',
+                    autoPlay,
                     this.#nextForNative(),
                 );
             } catch (e) {
@@ -433,37 +435,25 @@ export class SlotController {
                 this.skipToPrevious();
                 break;
             case RemoteCommand.Stop:
-                this.stop();
+                this.#onRemoteStop();
                 break;
             case RemoteCommand.Play:
-                this.#syncRemoteIntent('playing', action.jsIntentCommands);
+                this.#syncRemoteIntent('playing');
                 break;
             case RemoteCommand.Pause:
-                this.#syncRemoteIntent('paused', action.jsIntentCommands);
+                this.#syncRemoteIntent('paused');
                 break;
             // duck：原生不发，JS 只认 onStateChange
         }
     };
 
     /**
-     * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：只同步意图，不再命令原生，避免回声
+     * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：尽力同步意图，不再命令原生，避免回声
      * 瞬时焦点丢失由系统自动恢复，原生不上报，意图保持不变
-     *
-     * 定序：原生回带它执行该动作时已执行的 JS 命令数，轮到本 op 时与 JS 已发出的数比对；
-     * JS 发得更多，说明有命令在该远程动作之后才在原生落地，以那条命令的意图为准，丢弃本次。
-     * 在 op 里比对而不是事件到达时：排在前面的 op 也可能在此之后才把命令发出去
+     * 事件与 JS 自身命令的先后无法可靠定序，这里只服务一般判断；要决定是否出声的重建点另向原生查询（#playWhenReady）
      */
-    #syncRemoteIntent(
-        intent: 'playing' | 'paused',
-        jsIntentCommands: number | undefined,
-    ): void {
+    #syncRemoteIntent(intent: 'playing' | 'paused'): void {
         this.#reconcile(() => {
-            if (
-                jsIntentCommands !== undefined &&
-                jsIntentCommands !== audioEngine.intentCommandCount()
-            ) {
-                return Promise.resolve();
-            }
             this.#onUserCommand();
             if (intent === 'paused') {
                 // 停止态不降级为暂停：停止后的恢复要重建当前槽
@@ -476,6 +466,47 @@ export class SlotController {
             }
             return Promise.resolve();
         });
+    }
+
+    /**
+     * 远程停止（通知划走 / 停止键）
+     * Android 原生已先自行停止，JS 只做收尾；事件可能迟到——期间 App 已恢复播放的话不能再停，
+     * 故先查原生状态，仍是停止态才收尾（查询失败按已停止处理）。iOS 原生不自停，照旧由 JS 执行 stop
+     */
+    #onRemoteStop(): void {
+        if (os !== 'android') {
+            this.stop();
+            return;
+        }
+        this.#reconcile(async () => {
+            const state = await audioEngine
+                .getState()
+                .catch(() => PlaybackState.Stopped);
+            if (state !== PlaybackState.Stopped) {
+                return;
+            }
+            this.#onUserCommand();
+            this.#intent = 'stopped';
+        });
+    }
+
+    /**
+     * 重建 / 重载当前槽时该不该出声：以原生此刻的播放意图为准，并据此校正 #intent
+     * 耳机、通知等远程控制绕过 JS 直接改原生，远程事件与 JS 命令的先后无法可靠定序；
+     * 在 reconciler op 内查询，与之前下发的命令同序。查询失败回退 JS 的 #intent
+     * 调用方须先排除停止态：原生停止后仍保留 playWhenReady，停止只认 JS 意图
+     */
+    async #playWhenReady(): Promise<boolean> {
+        let playing: boolean;
+        try {
+            playing = await audioEngine.getPlayWhenReady();
+        } catch {
+            return this.#intent === 'playing';
+        }
+        if (this.#intent !== 'stopped') {
+            this.#intent = playing ? 'playing' : 'paused';
+        }
+        return playing;
     }
 
     #onStateChange = (state: PlaybackState): void => {
@@ -674,6 +705,7 @@ export class SlotController {
         if (this.#current !== slot || this.#intent === 'stopped') {
             return;
         }
+        const autoPlay = await this.#playWhenReady();
         const rebuilt = this.#makeSlot(
             slot.item,
             slot.quality,
@@ -682,7 +714,7 @@ export class SlotController {
         this.#current = rebuilt;
         await audioEngine.setAudio(
             rebuilt.audioItem,
-            this.#intent === 'playing',
+            autoPlay,
             this.#nextForNative(),
         );
     }
@@ -740,8 +772,11 @@ export class SlotController {
     }
 
     async #autoSkipFrom(slot: Slot): Promise<void> {
-        if (this.#current !== slot || this.#intent !== 'playing') {
-            return; // 等待期间用户已操作 / 暂停 → 不跳
+        if (this.#current !== slot || this.#intent === 'stopped') {
+            return; // 等待期间用户已切歌 / 停止 → 不跳
+        }
+        if (!(await this.#playWhenReady())) {
+            return; // 等待期间已暂停（含耳机 / 通知等远程暂停）→ 不跳
         }
         const target = this.#autoSkipTarget(slot.item);
         if (!target) {
@@ -816,6 +851,7 @@ export class SlotController {
                 this.#current?.slotId === slotId &&
                 this.#intent !== 'stopped'
             ) {
+                const autoPlay = await this.#playWhenReady();
                 const rebuilt = this.#makeSlot(
                     this.#current.item,
                     this.#current.quality,
@@ -824,7 +860,7 @@ export class SlotController {
                 this.#current = rebuilt;
                 await audioEngine.setAudio(
                     rebuilt.audioItem,
-                    this.#intent === 'playing',
+                    autoPlay,
                     this.#nextForNative(),
                 );
             } else if (which === 'next' && this.#next?.slotId === slotId) {
