@@ -995,6 +995,27 @@ describe('编辑器读写', () => {
         expect(h.getStored(music('1'))).toBeUndefined();
     });
 
+    it('重取当前歌长期不结算时，保存 / 清空保存 / 恢复默认仍在持久化后结算', async () => {
+        // 插件取词永不返回：模拟联网很久的重取
+        const h = makeHarness(() => new Promise(() => {}));
+        h.setCurrent(music('1'));
+        const settled = jest.fn();
+
+        await h
+            .setCustom(music('1'), { rawLrc: '[00:01.00]mine' })
+            .then(settled);
+        expect(h.getStored(music('1'))).toEqual({ kind: 'custom' });
+
+        await h.setCustom(music('1'), { rawLrc: '  ' }).then(settled);
+        expect(h.getStored(music('1'))).toBeUndefined();
+
+        h.seedOverride(music('1'), { kind: 'custom' });
+        await h.reset(music('1')).then(settled);
+        expect(h.getStored(music('1'))).toBeUndefined();
+        expect(mockDeleteCustom).toHaveBeenCalledWith(music('1'));
+        expect(settled).toHaveBeenCalledTimes(3);
+    });
+
     it('setCustomLyric 空白译文不落库，避免存下一个空字段', async () => {
         const h = makeHarness(async () => ({ rawLrc: '[00:09.00]plugin' }));
 

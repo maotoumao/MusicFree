@@ -604,7 +604,9 @@ export class Lyric implements ILyric {
         // 不能等在删文件之后，否则间隙里的进度事件仍会按旧时间轴发布当前行
         const removal = deleteCustomLyric(target);
         // 恢复的正是当前播放歌 → 立即重取重渲染（回落插件默认词）；非当前歌只清除
-        await Promise.all([this.#refetchIfCurrent(target), removal]);
+        // 重取要联网、可能很久，不等它：持久化完成即结算，调用方（编辑页）不被插件拖住
+        this.#refetchIfCurrent(target).catch(() => {});
+        await removal;
     }
 
     getEffectiveLyric(target: MusicItem): Promise<EffectiveLyric> {
@@ -645,7 +647,8 @@ export class Lyric implements ILyric {
         if (!this.#mediaMeta.setLyricOverride(target, { kind: 'custom' })) {
             throw new Error('failed to persist custom lyric marker');
         }
-        await this.#refetchIfCurrent(target);
+        // 重取不等：持久化完成即结算（同 resetLyric）
+        this.#refetchIfCurrent(target).catch(() => {});
     }
 
     /**
