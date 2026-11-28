@@ -32,6 +32,8 @@ interface ImageProps {
     onLoad?: ExpoImageProps['onLoad'];
     /** 触摸命中行为（如 absolute 封面盖列表时传 none，让滚动手势透传到下方列表） */
     pointerEvents?: ExpoImageProps['pointerEvents'];
+    /** 回收身份（通常传 uri）：列表回收复用实例时，身份一变立即清掉上一项的图，不残留旧封面 */
+    recyclingKey?: string;
 }
 
 /** 图片图元 */
@@ -46,6 +48,7 @@ export function Image({
     onError,
     onLoad,
     pointerEvents,
+    recyclingKey,
 }: ImageProps) {
     // 空/纯空白 alt（如 markdown ![](url)）归为装饰图，不进无障碍树
     const label = accessibilityLabel?.trim() || undefined;
@@ -63,6 +66,7 @@ export function Image({
             onError={onError}
             onLoad={onLoad}
             pointerEvents={pointerEvents}
+            recyclingKey={recyclingKey}
         />
     );
 }
