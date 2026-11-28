@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问答 / Q&A
+    url: https://musicfree.catcat.work/qa/mobile.html
+    about: 提问前请先查阅常见问题 / Please check the FAQ first
+  - name: 讨论区 / Discussions
+    url: https://github.com/maotoumao/MusicFree/discussions
+    about: 使用求助、想法交流请到这里 / Questions and ideas go here

@@ -10,3 +10,6 @@ coverage/
 
 # 临时脚本目录
 tmp/
+
+# 外部更新清单，须与线上 master 字节一致
+release/

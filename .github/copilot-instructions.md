@@ -99,7 +99,7 @@
 
 ## Changelog
 
-项目根目录维护单一 `CHANGELOG.md`，遵循 [Keep a Changelog](https://keepachangelog.com/) + 语义化版本，中文书写。
+项目根目录维护单一 `changelog.md`，遵循 [Keep a Changelog](https://keepachangelog.com/) + 语义化版本，中文书写。
 
 - **记什么**：只记终端用户能感知的变更（新功能、行为变化、Bug 修复、破坏性变更）。纯重构/测试/构建/依赖升级等用户感知不到的变更**不记**。
 - **写到哪**：日常一律写入顶部 `## [Unreleased]`；已发布的版本节**只读永不修改**。小节用 `### 新增 / 变更 / 修复 / 移除 / 破坏性变更`（按需出现）。

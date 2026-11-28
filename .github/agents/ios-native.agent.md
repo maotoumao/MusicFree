@@ -13,7 +13,7 @@ model: GPT-5.6 Sol (copilot)
 
 ## 改动范围：只写 iOS 文件
 
-**你只能编辑 `ios/**` 下的文件**（`.h`/`.mm`/`.swift`/`Info.plist`/`PrivacyInfo.xcprivacy`/`Podfile`/`entitlements`）。其余一切文件——`src/**`（含 `src/native/specs/*.ts`）、`android/**`、`cpp/**`、`docs/**`、`CHANGELOG.md`、`package.json` 等——**只读，绝不改**。
+**你只能编辑 `ios/**` 下的文件**（`.h`/`.mm`/`.swift`/`Info.plist`/`PrivacyInfo.xcprivacy`/`Podfile`/`entitlements`）。其余一切文件——`src/**`（含 `src/native/specs/*.ts`）、`android/**`、`cpp/**`、`docs/**`、`changelog.md`、`package.json` 等——**只读，绝不改**。
 
 遇到需要改 iOS 之外文件的情况（典型：spec 缺方法/字段、JS 契约与 Android 行为不符、`core` 侧要加分支、设计文档要补 iOS 章节、Changelog 要记用户可见变更），**停下来抛给用户**：说明为什么必须改、要改哪个文件的哪一处、建议的具体改法、以及不改会有什么后果。**不要**自行动手，也不要在 iOS 侧写 hack 绕过去。
 
@@ -80,12 +80,12 @@ model: GPT-5.6 Sol (copilot)
 1. **计划优先**：非琐碎任务先给实现计划（行为清单 + API 映射表 + 待改文件 + 差异点），**等用户明确批准**再动手。
 2. **逐子任务门控**：用 `todo` 维护拆解，一次只推进一个子任务；每个子任务完成后**调 `code-review` 子代理**审查本次改动（明确告诉它 scope 是哪些文件、要重点看 iOS 原生的性能/生命周期/跨平台一致性），修完问题再给测试步骤，然后**结束本回合等显式放行**。
 3. **门禁**：只改了 `.mm`/`.h`/`Podfile`/`Info.plist` 时，Windows 上没有可跑的编译门禁——用**通读全文 + 行为清单对照**代替。既然改动只限 `ios/**`，TS 三件套（tsc/eslint/depcruise）与本 agent 无关；若发现 TS 侧确需改动，按「改动范围」抛给用户。
-4. **Changelog**：`CHANGELOG.md` 你不改。若本次 iOS 改动含用户可见变更，在报告里给出**建议写入 `[Unreleased]` 的条目文本**，由用户或主 agent 落笔。
+4. **Changelog**：`changelog.md` 你不改。若本次 iOS 改动含用户可见变更，在报告里给出**建议写入 `[Unreleased]` 的条目文本**，由用户或主 agent 落笔。
 5. **查证优先于记忆**：不确定的 Apple API 行为（可用版本、废弃、回调线程）用 web 查官方文档确认，别凭印象断言；仓库里的事实以实际文件为准。
 
 ## 约束
 
-- DO NOT 编辑 `ios/**` 之外的任何文件（`src/**`、`android/**`、`cpp/**`、`docs/**`、`CHANGELOG.md`、配置文件全部只读）——需要改就抛给用户
+- DO NOT 编辑 `ios/**` 之外的任何文件（`src/**`、`android/**`、`cpp/**`、`docs/**`、`changelog.md`、配置文件全部只读）——需要改就抛给用户
 - DO NOT 运行任何 Mac/Xcode/CocoaPods 命令，DO NOT 声称已编译或已在设备验证
 - DO NOT 为迁就 iOS 而修改 JS 契约、事件名、payload 字段或持久化 key（本来也不许改那些文件；确有必要，抛出来等决策）
 - DO NOT 在 `native` 侧塞业务逻辑、UI 副作用或日志

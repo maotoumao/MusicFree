@@ -84,7 +84,7 @@ cpp/**/.build-*/
 !.yarn/sdks
 !.yarn/versions
 
-# git worktrees�����ظ��빤����������⣩
+# 本地 git worktree
 .worktrees/
 
 # 项目内部文档与视觉稿（仅本地保留，不上传远端）
