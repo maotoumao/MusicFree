@@ -14,7 +14,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 
 /**
  * 按 scheme 分流的上游 DataSource：
- * - http(s)：cacheEnabled 时走 CacheDataSource（边下边播缓存），否则直连 OkHttp；
+ * - http(s)：cacheEnabled 且未标记 BYPASS_CACHE 时走 CacheDataSource（边下边播缓存），否则直连 OkHttp；
  * - file/content/asset/rawresource 等本地：走 DefaultDataSource，不进缓存。
  * open() 时按 dataSpec.uri.scheme 选 delegate（此时 URI 已被 ResolvingDataSource 改写成真实地址）。
  */
@@ -36,7 +36,8 @@ class RoutingDataSource private constructor(
 
     override fun open(dataSpec: DataSpec): Long {
         val d = when (dataSpec.uri.scheme?.lowercase()) {
-            "http", "https" -> if (cacheEnabled()) cacheHttp else directHttp
+            "http", "https" ->
+                if (cacheEnabled() && dataSpec.customData !== BYPASS_CACHE) cacheHttp else directHttp
             else -> local
         }
         delegate = d
@@ -57,6 +58,11 @@ class RoutingDataSource private constructor(
         } finally {
             delegate = null
         }
+    }
+
+    companion object {
+        /** 放在 DataSpec.customData 上：这次请求不读写字节缓存、直连 */
+        val BYPASS_CACHE = Any()
     }
 
     /** 每次 createDataSource 造一套 delegate；cacheEnabled 由 provider 动态读（setup 可切）。 */

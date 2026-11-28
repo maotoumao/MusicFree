@@ -144,7 +144,7 @@ object AudioEngine {
         val extractEmbeddedArtwork: Boolean = true,
     )
 
-    /** cacheByKey=false：实际资源与槽的 cacheKey 不精确对应，字节缓存改按 URL 作键 */
+    /** cacheByKey=false：实际资源与槽的 cacheKey 不精确对应，绕过字节缓存直连 */
     private data class ResolvedSource(val url: String, val headers: Map<String, String>, val cacheByKey: Boolean)
 
     private class PendingResolve(val cacheKey: String) {
@@ -1208,8 +1208,8 @@ object AudioEngine {
             dataSpec.buildUpon()
                 .setUri(resolvedUri)
                 .setHttpRequestHeaders(mergeHeaders(resolved.headers, dataSpec.httpRequestHeaders))
-                // 不精确的资源去掉 cacheKey，缓存按 URL 作键：别把不同文件的字节拼进同一桶
-                .apply { if (!resolved.cacheByKey) setKey(null) }
+                // 不精确的资源绕过字节缓存：按 cacheKey 会把不同文件拼进同一桶，按 URL 又会被同 URL 不同鉴权串用
+                .apply { if (!resolved.cacheByKey) setCustomData(RoutingDataSource.BYPASS_CACHE) }
                 .build()
         }
     }

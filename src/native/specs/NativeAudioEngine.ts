@@ -60,7 +60,7 @@ export interface AudioSource {
     url: string;
     /** 请求头，如鉴权/防盗链 */
     headers?: { [key: string]: string };
-    /** 是否按槽的 cacheKey 落字节缓存；false=实际资源与 cacheKey 不精确对应，原生改按 URL 作键。缺省 true */
+    /** 是否按槽的 cacheKey 落字节缓存；false=实际资源与 cacheKey 不精确对应，原生绕过字节缓存直连。缺省 true */
     cacheByKey?: boolean;
 }
 
