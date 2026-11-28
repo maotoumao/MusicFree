@@ -1,6 +1,10 @@
 import { layout } from '@/design';
 
-import { appBarHeightFor, appBarRowStyleFor } from './appBarLayout';
+import {
+    appBarHeightFor,
+    appBarOuterHeightFor,
+    appBarRowStyleFor,
+} from './appBarLayout';
 
 jest.mock('react-native', () => ({
     Dimensions: { get: jest.fn(), addEventListener: jest.fn() },
@@ -9,6 +13,7 @@ jest.mock('react-native', () => ({
 jest.mock('@/design', () => ({
     layout: jest.requireActual('@/design/tokens/layout').layout,
     iconSize: jest.requireActual('@/design/tokens/iconSize').iconSize,
+    borderWidth: jest.requireActual('@/design/tokens/borderWidth').borderWidth,
     breakpoints: jest.requireActual('@/design/tokens/breakpoints').breakpoints,
 }));
 
@@ -42,6 +47,11 @@ describe('平板顶栏行', () => {
 });
 
 describe('顶栏行高两档', () => {
+    it('外框高 = 行高 + 1dp 底边框', () => {
+        expect(appBarOuterHeightFor(false)).toBe(layout.appBarHeight + 1);
+        expect(appBarOuterHeightFor(true)).toBe(layout.appBarCompactHeight + 1);
+    });
+
     it('非矮窗取 appBarHeight、矮窗取 appBarCompactHeight', () => {
         expect(appBarHeightFor(false)).toBe(layout.appBarHeight);
         expect(appBarHeightFor(true)).toBe(layout.appBarCompactHeight);

@@ -12,6 +12,8 @@ import { useHasCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useEmptyPageContinuation } from '@/hooks/useEmptyPageContinuation';
+import { useFullWidthGridColumns } from '@/hooks/useFullWidthGridColumns';
+import { COVER_GRID_IDEAL_WIDTH } from '@/hooks/useGridColumns';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
 import { mediaKey } from '@/utils/media';
@@ -21,6 +23,7 @@ import { showRecommendTagPanel } from '@/widgets/overlays/RecommendTagPanel';
 import { useRecommendPlaylists } from '../hooks/useRecommendPlaylists';
 import { useRecommendTags } from '../hooks/useRecommendTags';
 import { useSelectedRecommendTag } from '../hooks/useSelectedRecommendTag';
+import { toGridRows } from '../lib/gridRows';
 
 import { CategoryBar } from './CategoryBar';
 
@@ -29,20 +32,6 @@ import type { PlaylistItemBase } from '@/types';
 
 /** 无数据时的稳定空引用，避免每次渲染新数组触发下游重渲染 */
 const EMPTY_ITEMS: readonly PlaylistItemBase[] = [];
-
-/** 拍成两列的行数据（尾单个成一行） */
-function toPairRows(items: readonly PlaylistItemBase[]): PlaylistItemBase[][] {
-    const rows: PlaylistItemBase[][] = [];
-    for (let i = 0; i < items.length; i += 2) {
-        const left = items[i];
-        if (!left) {
-            continue;
-        }
-        const right = items[i + 1];
-        rows.push(right ? [left, right] : [left]);
-    }
-    return rows;
-}
 
 /** 单个推荐歌单封面格：封面 artwork→coverImg→兜底图，标题 / 描述取非空串 */
 function RecommendCell({
@@ -66,7 +55,7 @@ function RecommendCell({
 }
 
 /**
- * 单个推荐源：分类带（pinned + 全部分类入口）+ 该分类的两列封面网格 + 分页
+ * 单个推荐源：分类带（pinned + 全部分类入口）+ 该分类的封面网格（手机竖屏两列，宽窗口按宽度加列）+ 分页
  * 标签与推荐列表两套查询独立：标签失败只在分类带原位重试，不波及已加载网格（§4.4）
  * 切分类 = FlashList 按 tagId 重建（回顶 + 新分类首屏）；切源保持挂载由 PluginSourcePager 承担
  */
@@ -103,7 +92,13 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         }
         return out;
     }, [listQuery.data]);
-    const pairRows = useMemo(() => toPairRows(items), [items]);
+    const { columns, onLayout: onGridLayout } = useFullWidthGridColumns(
+        COVER_GRID_IDEAL_WIDTH,
+    );
+    const gridRows = useMemo(
+        () => toGridRows(items, columns),
+        [items, columns],
+    );
 
     // 不打断在途请求：触底 / 重试连点都只排一次
     const { fetchNextPage } = listQuery;
@@ -144,22 +139,26 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         });
     }, [pinnedTags, tags, selectedTag, selectTag]);
 
+    // 补齐空格占位：末行不满时每格仍是 1/columns 宽，与上面的行对齐
     const renderRow = useCallback(
-        ({ item: pair }: { item: PlaylistItemBase[] }) => (
+        ({ item: row }: { item: PlaylistItemBase[] }) => (
             <View style={styles.row}>
-                <View style={styles.cell}>
-                    {pair[0] ? (
-                        <RecommendCell item={pair[0]} onPress={openPlaylist} />
-                    ) : null}
-                </View>
-                <View style={styles.cell}>
-                    {pair[1] ? (
-                        <RecommendCell item={pair[1]} onPress={openPlaylist} />
-                    ) : null}
-                </View>
+                {Array.from({ length: columns }, (_, i) => {
+                    const cell = row[i];
+                    return (
+                        <View key={i} style={styles.cell}>
+                            {cell ? (
+                                <RecommendCell
+                                    item={cell}
+                                    onPress={openPlaylist}
+                                />
+                            ) : null}
+                        </View>
+                    );
+                })}
             </View>
         ),
-        [openPlaylist],
+        [openPlaylist, columns],
     );
 
     // 平板：行自带 16 内距，再补 16 落到内容线 32（手机 gutterExtra 为 undefined、不变）
@@ -248,12 +247,9 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
             <FlashList
                 // 切分类重建：回顶 + 展示新分类首屏，不把旧分类结果留在新分类名下
                 key={selectedTag.id}
-                data={pairRows}
-                keyExtractor={pair =>
-                    pair[1]
-                        ? `${mediaKey(pair[0]!)}|${mediaKey(pair[1])}`
-                        : mediaKey(pair[0]!)
-                }
+                data={gridRows}
+                // 条目已按 mediaKey 去重，行内各格身份按数组结构编码即全表唯一
+                keyExtractor={row => JSON.stringify(row.map(mediaKey))}
                 renderItem={renderRow}
                 onEndReached={() => {
                     // 门控：有下一页、不在途、无分页错误才自动翻页；cancelRefetch:false 不打断在途请求
@@ -297,7 +293,10 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
                 onSelect={selectTag}
                 onOpenAll={openAllCategories}
             />
-            <View style={styles.listArea}>{listContent}</View>
+            {/* 列数按网格容器实测宽算（见 useFullWidthGridColumns） */}
+            <View style={styles.listArea} onLayout={onGridLayout}>
+                {listContent}
+            </View>
         </View>
     );
 }

@@ -1,5 +1,5 @@
 import { iconButtonEdgeInset } from '@/components/ui/iconButtonGeometry';
-import { layout } from '@/design';
+import { borderWidth, layout } from '@/design';
 import { contentMaxWidthFor } from '@/hooks/useContentColumn';
 
 import type { ContentColumnKind } from '@/hooks/useContentColumn';
@@ -21,6 +21,14 @@ import type { ViewStyle } from 'react-native';
  */
 export function appBarHeightFor(isCompact: boolean): number {
     return isCompact ? layout.appBarCompactHeight : layout.appBarHeight;
+}
+
+/** AppBar 底边框宽（dp）：AppBar 的样式与外框高都从这里取 */
+export const APP_BAR_BORDER_WIDTH = borderWidth.hairline;
+
+/** AppBar 外框高（dp，不含顶部安全区）：内容行高 + 底边框 */
+export function appBarOuterHeightFor(isCompact: boolean): number {
+    return appBarHeightFor(isCompact) + APP_BAR_BORDER_WIDTH;
 }
 
 /**

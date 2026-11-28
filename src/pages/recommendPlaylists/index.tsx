@@ -12,7 +12,7 @@ import { RECOMMEND_METHODS } from './lib/methods';
 
 import type { Plugin } from '@/core/plugin';
 
-/** 推荐歌单页：源 TabBar 横滑切源 + 每源「分类带 + 两列封面网格」 */
+/** 推荐歌单页：源 TabBar 横滑切源 + 每源「分类带 + 封面网格」 */
 export default function RecommendPlaylistsScreen() {
     const t = useT();
     const back = useBackAction();

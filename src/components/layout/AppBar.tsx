@@ -18,19 +18,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePressAnimation } from '@/components/hooks/usePressAnimation';
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
 import { Text } from '@/components/ui/Text';
-import {
-    borderWidth,
-    layout,
-    opacity,
-    pressScale,
-    space,
-    useColors,
-} from '@/design';
+import { layout, opacity, pressScale, space, useColors } from '@/design';
 import { useCompactHeight } from '@/hooks/useCompactHeight';
 import { useLayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
 
-import { appBarRowStyleFor } from './appBarLayout';
+import { APP_BAR_BORDER_WIDTH, appBarRowStyleFor } from './appBarLayout';
 
 import type { IconName } from '@/components/ui/icons.generated';
 import type { ContentColumnKind } from '@/hooks/useContentColumn';
@@ -219,7 +212,7 @@ export function AppBar({
 
 const styles = StyleSheet.create({
     container: {
-        borderBottomWidth: borderWidth.hairline,
+        borderBottomWidth: APP_BAR_BORDER_WIDTH,
     },
     row: { ...ROW_BASE, height: layout.appBarHeight },
     /** 矮窗档：只换高度，内容线与排布不变 */

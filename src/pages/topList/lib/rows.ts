@@ -3,25 +3,23 @@ import { firstNonBlank } from '@/utils/text';
 
 import type { PlaylistGroup, PlaylistItemBase } from '@/types';
 
-/** 展平后的一行：分组标题 或 一行两个榜单 */
+/** 展平后的一行：分组标题 或 一行 1…columns 个榜单（组末行可不满） */
 type TopListRow =
     | { type: 'header'; key: string; title: string; first: boolean }
-    | {
-          type: 'pair';
-          key: string;
-          left: PlaylistItemBase;
-          right?: PlaylistItemBase;
-      };
+    | { type: 'cells'; key: string; items: PlaylistItemBase[] };
 
 /**
- * PlaylistGroup[] → 单一纵向列表的行（分组标题 + 两列成对）
- * 跳过空组、缺 title 的组只出网格
+ * PlaylistGroup[] → 单一纵向列表的行（分组标题 + 每 columns 个一行）
+ * 跳过空组、缺 title 的组只出网格；每组从新的一行起排，不与上一组的末行拼行
  *
  * key = 分组身份 + 媒体身份 + 出现序号：同一榜单可出现在多个分组里，只用媒体身份会撞键。
  * 分组身份取标题（缺省按组序号）；同名分组 / 组内重复条目靠出现序号区分。
  * 三者按 JSON 数组结构化编码，任何标题内容（如「榜单#1」）都拼不出别的组合的 key
  */
-function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
+function flattenGroups(
+    groups: PlaylistGroup[] | undefined,
+    columns: number,
+): TopListRow[] {
     if (!groups) {
         return [];
     }
@@ -35,8 +33,9 @@ function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
     };
     let hasHeader = false;
     groups.forEach((group, groupIndex) => {
-        const items = group.data ?? [];
-        if (!items[0]) {
+        // 空洞（稀疏 / null 条目）先剔掉再判空：行内格子恒连续、末行才会不满
+        const present = (group.data ?? []).filter(Boolean);
+        if (present.length === 0) {
             return;
         }
         const title = firstNonBlank(group.title);
@@ -51,22 +50,13 @@ function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
             });
             hasHeader = true;
         }
-        for (let i = 0; i < items.length; i += 2) {
-            const left = items[i];
-            if (!left) {
-                continue;
-            }
-            const right = items[i + 1];
+        const step = Math.max(1, Math.floor(columns));
+        for (let i = 0; i < present.length; i += step) {
+            const cells = present.slice(i, i + step);
             rows.push({
-                type: 'pair',
-                key: uniqueKey([
-                    'p',
-                    ...groupId,
-                    mediaKey(left),
-                    right ? mediaKey(right) : '',
-                ]),
-                left,
-                right,
+                type: 'cells',
+                key: uniqueKey(['r', ...groupId, ...cells.map(mediaKey)]),
+                items: cells,
             });
         }
     });

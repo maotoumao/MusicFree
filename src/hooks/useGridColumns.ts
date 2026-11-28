@@ -2,6 +2,8 @@ import { useWindowDimensions } from 'react-native';
 
 import { layout } from '@/design';
 
+import { layoutClassFor } from './useLayoutClass';
+
 /**
  * 按当前宽度算网格列数
  *
@@ -47,6 +49,43 @@ export function gridColumnsForAvailable(
 ): number {
     // round 而非 floor：floor 会让「差一点点」的宽度白白少一列
     return Math.max(minColumns, Math.round(availableWidth / idealItemWidth));
+}
+
+/** 封面网格页（榜单 / 推荐歌单）的理想格宽（dp）：手机竖屏上算出来恰好是两列 */
+export const COVER_GRID_IDEAL_WIDTH = 200;
+
+/**
+ * 满幅网格页（行自带 screenGutter、平板再由列表补 gutterExtra）的列数
+ *
+ * - 手机竖向窗口（phone 且宽 ≤ 高）固定 minColumns：较宽的竖屏手机（532–599dp）
+ *   按宽度会算出 3 列，竖屏一律保持两列
+ * - 其余（手机横向、平板）按宽度加列：格子能分的宽 = 网格容器宽 − 两侧 screenGutter
+ *   − 平板两侧补的内距（gutter.tablet − gutter.compact，与 gutterExtraFor 同一笔账）
+ *
+ * 尺寸类与朝向看窗口，加几列看网格容器自身的宽
+ *
+ * @param containerWidth 网格容器宽（dp）：实测值；未量到时用窗口宽 − 左右安全区估
+ */
+export function fullWidthGridColumnsFor(
+    containerWidth: number,
+    windowWidth: number,
+    windowHeight: number,
+    idealItemWidth: number,
+    minColumns = 2,
+): number {
+    const layoutClass = layoutClassFor(windowWidth, windowHeight);
+    if (layoutClass === 'phone' && windowWidth <= windowHeight) {
+        return minColumns;
+    }
+    const tabletExtra =
+        layoutClass === 'phone'
+            ? 0
+            : layout.gutter.tablet - layout.gutter.compact;
+    return gridColumnsFor(
+        containerWidth - tabletExtra * 2,
+        idealItemWidth,
+        minColumns,
+    );
 }
 
 /**

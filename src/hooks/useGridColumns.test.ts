@@ -1,7 +1,18 @@
-import { gridColumnsFor, gridColumnsWithoutOrphan } from './useGridColumns';
+import {
+    COVER_GRID_IDEAL_WIDTH,
+    fullWidthGridColumnsFor,
+    gridColumnsFor,
+    gridColumnsWithoutOrphan,
+} from './useGridColumns';
 
-jest.mock('react-native', () => ({ useWindowDimensions: jest.fn() }));
-jest.mock('@/design', () => ({ layout: { screenGutter: 16 } }));
+jest.mock('react-native', () => ({
+    useWindowDimensions: jest.fn(),
+    Dimensions: { get: jest.fn(), addEventListener: jest.fn() },
+}));
+jest.mock('@/design', () => ({
+    layout: { screenGutter: 16, gutter: { compact: 16, tablet: 32 } },
+    breakpoints: { tabletMinEdge: 600, compactHeight: 480 },
+}));
 
 /** 测纯计算而非 hook：列数只是宽度的函数，不必为每个宽度渲染一次组件 */
 function columnsAt(width: number, ideal: number, min?: number): number {
@@ -70,5 +81,90 @@ describe('不出末行孤卡', () => {
         expect(gridColumnsWithoutOrphan(2, 5)).toBe(2);
         expect(gridColumnsWithoutOrphan(3, 5)).toBe(3);
         expect(gridColumnsWithoutOrphan(2, 3)).toBe(2);
+    });
+});
+
+describe('满幅网格页（榜单 / 推荐歌单）', () => {
+    it('加列看容器宽、尺寸类与朝向看窗口：窗口仍报 640 × 360 而容器已是 780 → 4 列', () => {
+        expect(
+            fullWidthGridColumnsFor(780, 640, 360, COVER_GRID_IDEAL_WIDTH),
+        ).toBe(4);
+        expect(
+            fullWidthGridColumnsFor(640, 640, 360, COVER_GRID_IDEAL_WIDTH),
+        ).toBe(3);
+    });
+
+    it('手机竖向窗口不看容器宽，恒两列', () => {
+        expect(
+            fullWidthGridColumnsFor(780, 412, 915, COVER_GRID_IDEAL_WIDTH),
+        ).toBe(2);
+    });
+
+    /** 容器宽 = 窗口宽 − 左右安全区（未量到时的估值口径） */
+    const at = (width: number, height: number, insets = 0) =>
+        fullWidthGridColumnsFor(
+            width - insets,
+            width,
+            height,
+            COVER_GRID_IDEAL_WIDTH,
+        );
+
+    it('理想格宽是 200（与本地专辑 / 歌手专辑同档）', () => {
+        expect(COVER_GRID_IDEAL_WIDTH).toBe(200);
+    });
+
+    it.each([
+        [320, 568],
+        [360, 780],
+        [411, 891],
+        [430, 932],
+        [531, 900],
+        [532, 900],
+        [540, 900],
+        [599, 960],
+        [500, 500],
+    ])('手机竖向 %i × %i 固定两列', (w, h) => {
+        expect(at(w, h)).toBe(2);
+    });
+
+    it.each([
+        [531, 400, 2],
+        [532, 400, 3],
+        [599, 400, 3],
+        [780, 360, 4],
+        [915, 412, 4],
+        [1536, 576, 8],
+    ])('手机横向 %i × %i 按宽度加列 → %i', (w, h, expected) => {
+        expect(at(w, h)).toBe(expected);
+    });
+
+    it('手机横向扣左右安全区：780 宽带 48dp 侧边 inset 仍 4 列，532 宽带 48 回到 2 列', () => {
+        expect(at(780, 360, 48)).toBe(4);
+        expect(at(532, 400, 48)).toBe(2);
+    });
+
+    it.each([
+        ['平板竖屏 800 × 1280', 800, 1280, 4],
+        ['折叠屏内屏 841 × 701', 841, 701, 4],
+        ['平板横屏 1280 × 800', 1280, 800, 6],
+        ['宽车机 1463 × 617', 1463, 617, 7],
+    ])('%s → %i 列（平板两侧各再扣 16）', (_label, w, h, expected) => {
+        expect(at(w, h)).toBe(expected);
+    });
+
+    it.each([
+        [780, 360],
+        [800, 1280],
+        [841, 701],
+        [1280, 800],
+        [1463, 617],
+        [1536, 576],
+    ])('%i × %i 的格宽落在手机两列格宽的邻域：150…210dp', (w, h) => {
+        const columns = at(w, h);
+        const extra = Math.min(w, h) >= 600 ? 16 : 0;
+        const rowInner = w - 2 * 16 - 2 * extra;
+        const cell = (rowInner - 12 * (columns - 1)) / columns;
+        expect(cell).toBeGreaterThanOrEqual(150);
+        expect(cell).toBeLessThanOrEqual(210);
     });
 });

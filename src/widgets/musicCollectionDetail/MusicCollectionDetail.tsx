@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { useAtomValue } from 'jotai';
-import { useCallback, useMemo } from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
     useAnimatedScrollHandler,
     useSharedValue,
@@ -13,7 +13,7 @@ import { ContentColumn } from '@/components/layout/ContentColumn';
 import { ImmersiveAppBar } from '@/components/layout/ImmersiveAppBar';
 import { MediaList } from '@/components/ui/MediaList';
 import { Text } from '@/components/ui/Text';
-import { player } from '@/core/player';
+import { player, useHasCurrentMusic } from '@/core/player';
 import { chromeIsDarkAtom, space } from '@/design';
 import { useBackAction } from '@/hooks/useBackAction';
 import { useContentGutter } from '@/hooks/useContentColumn';
@@ -31,6 +31,12 @@ import { PlayAllBar } from '@/widgets/PlayAllBar';
 
 import { CollectionHeader, COVER_HEIGHT } from './components/CollectionHeader';
 import { CollectionSidePane } from './components/CollectionSidePane';
+import {
+    collectionDetailLayoutFor,
+    collectionPaneVisibleHeightFor,
+    collectionSidePaneFor,
+    type PanesMeasurement,
+} from './lib/layout';
 
 import type { CollectionMenuAction, MusicCollectionDetailProps } from './types';
 import type { ImmersiveAppBarAction } from '@/components/layout/ImmersiveAppBar';
@@ -77,6 +83,31 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const layoutClass = useLayoutClass();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+    // 左右安全区由 Screen 恒缩，分栏判据与栏宽都按扣掉后的内容宽算
+    const contentWidth = windowWidth - insets.left - insets.right;
+    const detailLayout = collectionDetailLayoutFor(
+        layoutClass,
+        contentWidth,
+        windowHeight,
+    );
+    // 迷你播放条在场时分栏区止于它上方；缺席时分栏区铺到窗口底，左栏另补底部安全区
+    const hasMusicBar = useHasCurrentMusic();
+    const paneBottomInset = hasMusicBar ? 0 : insets.bottom;
+    // 分栏区实测（只在手机分栏量，连同当时迷你播放条在不在）：左栏构图与封面按它定
+    const [panesMeasurement, setPanesMeasurement] =
+        useState<PanesMeasurement>();
+    const sidePane = collectionSidePaneFor(
+        layoutClass,
+        contentWidth,
+        collectionPaneVisibleHeightFor(
+            panesMeasurement,
+            windowHeight,
+            insets.top,
+            insets.bottom,
+            hasMusicBar,
+        ),
+    );
     // 平板竖屏：头部 banner 内容线 16 → 32（手机 undefined、styles.banner 原样）
     const gutter = useContentGutter();
     // 横屏用普通 AppBar，StatusBar 得自己渲染（页面 Screen 关了 statusBar，原本由 ImmersiveAppBar 承担）
@@ -254,8 +285,9 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                   title: t('musicCollectionDetail.emptyTitle'),
               };
 
-    // 平板横屏：头部固定为左栏（不随滚动收起），右栏列表满高滚动；顶栏改普通 AppBar（无折叠联动）
-    if (layoutClass === 'tabletLandscape') {
+    // 分栏（平板横屏 / 够宽的横向手机窗口）：头部固定为左栏（不随滚动收起），右栏列表满高滚动；
+    // 顶栏改普通 AppBar（无折叠联动）
+    if (detailLayout === 'panes') {
         return (
             <View style={styles.container}>
                 <StatusBar
@@ -272,8 +304,28 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                             : undefined
                     }
                 />
-                <View style={styles.panes}>
+                <View
+                    style={styles.panes}
+                    onLayout={
+                        layoutClass === 'phone'
+                            ? e => {
+                                  const { height } = e.nativeEvent.layout;
+                                  // 高度与播放条在场与否都没变时沿用原对象，不让整页重渲
+                                  setPanesMeasurement(prev =>
+                                      prev?.height === height &&
+                                      prev.hasMusicBar === hasMusicBar
+                                          ? prev
+                                          : { height, hasMusicBar },
+                                  );
+                              }
+                            : undefined
+                    }
+                >
                     <CollectionSidePane
+                        width={sidePane.width}
+                        coverSize={sidePane.coverSize}
+                        variant={sidePane.variant}
+                        bottomInset={paneBottomInset}
                         header={header}
                         star={star}
                         banner={editDisabledReason}
@@ -290,6 +342,8 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
                             renderItem={renderItem}
                             keyExtractor={mediaKey}
                             maintainVisibleContentPosition={false}
+                            // 手机分栏：行已在栏里，限宽按栏兜底（listMaxWidth），不按整窗套 640；平板走内容列
+                            inPane={layoutClass === 'phone'}
                             isLoading={listState === 'loading'}
                             hasNextPage={pagination?.hasMore ?? false}
                             isFetchingNextPage={
