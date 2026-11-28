@@ -615,6 +615,65 @@ describe('更新源', () => {
         },
     );
 
+    it('同版本不同字节的镜像：额外尝试不覆盖，多次更新也不来回切换', async () => {
+        const manager = await installFromMirror();
+        // 声明地址上是同版本、字节不同的一份
+        const officialCopy = JSON.stringify({
+            platform: 'pa',
+            version: '1.0.0',
+            srcUrl: OFFICIAL,
+            build: 'official',
+        });
+        routeHttp({ [OFFICIAL]: officialCopy, [MIRROR]: declaring('1.0.0') });
+        await manager.update('pa');
+        const hash = storedMeta().hash;
+
+        for (let round = 0; round < 2; round += 1) {
+            axiosGet.mockClear();
+            await expect(manager.update('pa')).resolves.toEqual({
+                ok: true,
+                platform: 'pa',
+                alreadyInstalled: true,
+            });
+            expect(requested()).toEqual([OFFICIAL, MIRROR]);
+            expect(storedMeta().hash).toBe(hash);
+            expect(storedMeta().lastFetchedUrl).toBe(OFFICIAL);
+        }
+    });
+
+    it('开了「不检查插件版本」：已是最新时不做额外尝试，不会被镜像旧版降级', async () => {
+        const manager = await setupFresh();
+        routeHttp({ [MIRROR]: declaring('2.0.0') });
+        await manager.installFromUrl(MIRROR);
+        setConfig('basic.notCheckPluginVersion', true);
+        routeHttp({
+            [OFFICIAL]: declaring('2.0.0'),
+            [MIRROR]: declaring('1.0.0'),
+        });
+        axiosGet.mockClear();
+
+        await expect(manager.update('pa')).resolves.toEqual({
+            ok: true,
+            platform: 'pa',
+            alreadyInstalled: true,
+        });
+        expect(requested()).toEqual([OFFICIAL]);
+        expect(manager.getAll()[0]?.version).toBe('2.0.0');
+    });
+
+    it('已装没有版本号：已是最新时不做额外尝试', async () => {
+        const manager = await setupFresh();
+        const noVersion = JSON.stringify({ platform: 'pa', srcUrl: OFFICIAL });
+        routeHttp({ [MIRROR]: noVersion });
+        await manager.installFromUrl(MIRROR);
+        routeHttp({ [OFFICIAL]: noVersion, [MIRROR]: declaring('2.0.0') });
+        axiosGet.mockClear();
+
+        await manager.update('pa');
+
+        expect(requested()).toEqual([OFFICIAL]);
+    });
+
     it('各候选都已是最新：报已装，且只多看一个候选', async () => {
         const manager = await setupFresh();
         const A = 'https://a/p.js';

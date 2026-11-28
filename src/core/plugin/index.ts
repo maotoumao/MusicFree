@@ -276,21 +276,30 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         srcUrl?: string,
         updateTarget?: string,
         skipIfInstalled = false,
+        onlyIfNewer = false,
     ): Promise<InstallResult> {
         return this.#enqueueCommit(() =>
-            this.#commitInstall(source, srcUrl, updateTarget, skipIfInstalled),
+            this.#commitInstall(
+                source,
+                srcUrl,
+                updateTarget,
+                skipIfInstalled,
+                onlyIfNewer,
+            ),
         );
     }
 
     /**
      * 串行执行安装提交：编译并读取元数据，计算 hash，再按 platform 校验
      * 依次写入新 <hash>.js、registry 和 atom，最后等待旧源码文件删除；提交失败时保留原插件
+     * onlyIfNewer：只在源码版本严格新于已装版本（两侧都有且可比）时提交，否则什么都不写、按已是最新返回
      */
     async #commitInstall(
         source: string,
         srcUrl?: string,
         updateTarget?: string,
         skipIfInstalled = false,
+        onlyIfNewer = false,
     ): Promise<InstallResult> {
         // 更新专用：目标在提交时已被卸载 → 跳过，连源码都不编译执行（不复活）
         if (updateTarget !== undefined && !this.#meta.getMeta(updateTarget)) {
@@ -318,6 +327,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         }
 
         const existing = this.#meta.getMeta(platform);
+        if (
+            onlyIfNewer &&
+            !this.#isNewer(definition.version, existing?.version)
+        ) {
+            return { ok: true, platform, alreadyInstalled: true };
+        }
         // 仅当不存在才装（恢复恒增量用）：platform 已被任何来源占用 → 跳过，绝不替换现有插件
         // 早于 appVersion / hash：占用即跳过，不因版本不兼容等再误判成失败
         if (skipIfInstalled && existing) {
@@ -750,7 +765,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     /**
      * 逐个插件按候选来源更新：首个候选有界并发预取，按顺序提交
-     * 任何失败都换下一个候选，全部失败报第一个的原因；已是最新时再多试一个候选
+     * 任何失败都换下一个候选，全部失败报第一个的原因；已是最新时再多试一个候选（只收严格更新的版本）
+     * 第二个及以后的候选在消费到该插件时才串行取源：预取窗口仍在为后面的插件并发取首个候选，
+     * 只是这一个插件的提交要等它；换成并发会让大多数用不上的候选白白多发请求
      * 没有任何候选的插件不出结果
      */
     async #updatePlugins(plugins: readonly Plugin[]): Promise<InstallResult[]> {
@@ -768,34 +785,57 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             pending => this.#fetchSource(pending.urls[0]!),
         )) {
             let firstFailure: InstallResult | undefined;
-            let upToDate: { result: InstallResult; index: number } | undefined;
+            let upToDate: InstallResult | undefined;
             let settled: InstallResult | undefined;
             for (let i = 0; i < job.urls.length && !settled; i += 1) {
-                // 已是最新时只再多看一个候选：照顾声明地址停更、镜像已有新版，又不为每个最新插件把候选全拉一遍
-                if (upToDate && i > upToDate.index + 1) {
-                    break;
-                }
                 const url = job.urls[i]!;
                 const fetched = i === 0 ? first : await this.#fetchSource(url);
+                // 额外尝试（见下）只接受严格更新的版本：同版本不同字节的镜像不会来回覆盖
                 const result = fetched.ok
-                    ? await this.#install(fetched.source, url, job.platform)
+                    ? await this.#install(
+                          fetched.source,
+                          url,
+                          job.platform,
+                          false,
+                          upToDate !== undefined,
+                      )
                     : fetched;
+                if (upToDate) {
+                    if (result.ok && !result.alreadyInstalled) {
+                        settled = result;
+                    }
+                    break;
+                }
                 if (!result.ok) {
                     // 失败都在提交前判定、无副作用（取不到源、不是插件、编译失败、平台不符、
                     // App 版本不满足、比已装的旧），换个候选可能就好
                     firstFailure ??= result;
                 } else if (result.alreadyInstalled) {
-                    upToDate ??= { result, index: i };
+                    upToDate = result;
+                    // 已是最新时最多再看下一个候选：照顾声明地址停更、镜像已有新版，
+                    // 又不为每个最新插件把候选全拉一遍。不检查版本时无从判断「更新」，
+                    // 已装没有版本号同理，都不做这次尝试
+                    if (!this.#canProbeNewer(job.platform)) {
+                        break;
+                    }
                 } else {
                     settled = result;
                 }
             }
-            const outcome = settled ?? upToDate?.result ?? firstFailure;
+            const outcome = settled ?? upToDate ?? firstFailure;
             if (outcome) {
                 results.push(outcome);
             }
         }
         return results;
+    }
+
+    /** 已是最新时能否再试一个候选找更新版：要检查版本，且已装有版本号 */
+    #canProbeNewer(platform: string): boolean {
+        return (
+            !(this.#config.get('basic.notCheckPluginVersion') ?? false) &&
+            Boolean(this.#meta.getMeta(platform)?.version)
+        );
     }
 
     /**
