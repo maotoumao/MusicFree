@@ -717,7 +717,8 @@ describe('parseBackup', () => {
             playlists: 2,
             music: 2,
             starredPlaylists: 2,
-            starredMusic: 2,
+            // 两首坏曲目 + bad-list 的 musicList 字段错型（按 1 计）
+            starredMusic: 3,
         });
     });
 
@@ -2119,6 +2120,72 @@ describe('restoreBackup 编排', () => {
             counts: { invalidStarredSkipped: 0, invalidMusicSkipped: 1 },
         });
         expect(classifyRestoreResult(append)).toBe('partial');
+    });
+
+    it.each([
+        ['字符串', 'oops'],
+        ['对象', { a: 1 }],
+        ['null', null],
+    ])(
+        '收藏 musicList 字段错型（%s）：overwrite 整段拒绝，append 计入损坏',
+        async (_name, musicList) => {
+            const backup = makeBackup();
+            const parsedResult = backup.parseBackup(
+                JSON.stringify({
+                    format: 'musicfree-backup',
+                    version: 2,
+                    sections: {
+                        starredPlaylists: [
+                            { platform: 'p', id: 's', musicList },
+                        ],
+                    },
+                }),
+            );
+            if (!parsedResult.ok) {
+                throw new Error('解析应成功');
+            }
+
+            const overwrite = await backup.restoreBackup(parsedResult, {
+                mode: 'overwrite',
+            });
+            expect(overwrite.starredPlaylists).toMatchObject({
+                status: 'failed',
+                errorCode: 'BACKUP_SECTION_INVALID',
+            });
+            expect(
+                deps.playlist.restoreStarredPlaylists,
+            ).not.toHaveBeenCalled();
+
+            const append = await backup.restoreBackup(parsedResult, {
+                mode: 'append',
+            });
+            expect(append.starredPlaylists).toMatchObject({
+                status: 'ok',
+                counts: { invalidMusicSkipped: 1 },
+            });
+            expect(classifyRestoreResult(append)).toBe('partial');
+        },
+    );
+
+    it('收藏 musicList 字段缺失是合法的：overwrite 照常放行', async () => {
+        const backup = makeBackup();
+        const parsedResult = backup.parseBackup(
+            JSON.stringify({
+                format: 'musicfree-backup',
+                version: 2,
+                sections: { starredPlaylists: [{ platform: 'p', id: 's' }] },
+            }),
+        );
+        if (!parsedResult.ok) {
+            throw new Error('解析应成功');
+        }
+
+        const result = await backup.restoreBackup(parsedResult, {
+            mode: 'overwrite',
+        });
+
+        expect(result.starredPlaylists.status).toBe('ok');
+        expect(classifyRestoreResult(result)).toBe('clean');
     });
 
     it('跨安装恢复遇到 null 曲目 / null 收藏歌单不再整体失败', async () => {

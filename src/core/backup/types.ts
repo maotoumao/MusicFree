@@ -149,7 +149,7 @@ export interface BackupInvalidEntries {
     music: number;
     /** starredPlaylists 段中的收藏歌单条目 */
     starredPlaylists: number;
-    /** starredPlaylists 段保留下来的收藏歌单里内嵌的曲目 */
+    /** starredPlaylists 段保留下来的收藏歌单里内嵌的曲目（musicList 字段错型按 1 计） */
     starredMusic: number;
 }
 
