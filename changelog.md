@@ -109,6 +109,7 @@
 - 超过 64 MiB 的备份在上传到 WebDAV 前就会提示，不再覆盖服务器上已有的备份。
 - 插件更新优先使用插件自己声明的更新地址，取不到时再回退到当初的安装地址（镜像），插件作者迁移地址后可正常更新。
 - 列表、播放条与正在播放页减少了切歌和播放进度带来的无谓刷新，滑动与切歌更流畅。
+- 底层框架升级到 React Native 0.88 与 Expo SDK 58，Android 以 SDK 37 编译。插件可 `require` 的第三方库（axios、cheerio、crypto-js、dayjs、big-integer、qs、he、webdav）与注入的 `URL` 版本保持不变，插件无需改动。
 
 ### 修复
 
