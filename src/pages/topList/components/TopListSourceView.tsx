@@ -13,68 +13,13 @@ import { space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
-import { mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 
 import { useTopLists } from '../hooks/useTopLists';
+import { flattenGroups, type TopListRow } from '../lib/rows';
 
 import type { Plugin } from '@/core/plugin';
-import type { PlaylistGroup, PlaylistItemBase } from '@/types';
-
-/** 展平后的一行：分组标题 或 一行两个榜单 */
-type TopListRow =
-    | { type: 'header'; key: string; title: string; first: boolean }
-    | {
-          type: 'pair';
-          key: string;
-          left: PlaylistItemBase;
-          right?: PlaylistItemBase;
-      };
-
-/**
- * PlaylistGroup[] → 单一纵向列表的行（分组标题 + 两列成对）
- * 跳过空组、缺 title 的组只出网格；key 取媒体身份（刷新 / 重排后稳定复用，不用数组下标）
- */
-function flattenGroups(groups: PlaylistGroup[] | undefined): TopListRow[] {
-    if (!groups) {
-        return [];
-    }
-    const rows: TopListRow[] = [];
-    let hasHeader = false;
-    groups.forEach(group => {
-        const items = group.data ?? [];
-        const firstItem = items[0];
-        if (!firstItem) {
-            return;
-        }
-        const title = firstNonBlank(group.title);
-        if (title) {
-            rows.push({
-                type: 'header',
-                key: `h:${mediaKey(firstItem)}`,
-                title,
-                first: !hasHeader,
-            });
-            hasHeader = true;
-        }
-        for (let i = 0; i < items.length; i += 2) {
-            const left = items[i];
-            if (!left) {
-                continue;
-            }
-            const right = items[i + 1];
-            rows.push({
-                type: 'pair',
-                key: right
-                    ? `${mediaKey(left)}|${mediaKey(right)}`
-                    : mediaKey(left),
-                left,
-                right,
-            });
-        }
-    });
-    return rows;
-}
+import type { PlaylistItemBase } from '@/types';
 
 /** 单个榜单封面格：封面 artwork→coverImg→兜底图，标题 / 描述取非空串 */
 function TopListCell({
