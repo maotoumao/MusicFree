@@ -160,6 +160,7 @@ function matchDistanceRatio(a: string, b: string): number {
 /**
  * 从别的插件的搜索候选里挑与目标最像的一首：标题（按 similarSearchTitle）是门槛，歌手只负责择优
  * 标题分开算比例，避免「同歌手不同歌」被稀释接受；目标无标题或候选标题都不像则无匹配
+ * 目标带 alias 时，候选的标题与目标原标题、歌手都完全一致也算匹配（视为最佳），不放宽模糊阈值
  */
 export function pickSimilarMusic(
     target: MusicItem,
@@ -170,13 +171,19 @@ export function pickSimilarMusic(
         return null;
     }
     const targetArtist = normalizeMatchText(target.artist);
+    const targetOriginalTitle = normalizeMatchText(target.title);
     let best: MusicItem | null = null;
     let bestScore = Infinity;
     for (const candidate of candidates) {
-        const titleRatio = matchDistanceRatio(
-            normalizeMatchText(candidate.title),
-            targetTitle,
-        );
+        const candidateTitle = normalizeMatchText(candidate.title);
+        if (
+            targetOriginalTitle &&
+            candidateTitle === targetOriginalTitle &&
+            normalizeMatchText(candidate.artist) === targetArtist
+        ) {
+            return candidate;
+        }
+        const titleRatio = matchDistanceRatio(candidateTitle, targetTitle);
         if (titleRatio > SIMILAR_MATCH_DISTANCE_RATIO) {
             continue;
         }

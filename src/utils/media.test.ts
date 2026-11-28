@@ -59,6 +59,21 @@ describe('pickSimilarMusic', () => {
         expect(pickSimilarMusic(target, [hit])).toBe(hit);
     });
 
+    it('有 alias 时，候选标题与原标题、歌手都完全一致也接受', () => {
+        const target = song('Original Name', '歌手', '中文别名');
+        const exact = song('original name', '歌手');
+
+        expect(pickSimilarMusic(target, [exact])).toBe(exact);
+    });
+
+    it('原标题一致但歌手不同：不放宽，仍按 alias 模糊比对拒绝', () => {
+        const target = song('Original Name', '歌手', '中文别名');
+
+        expect(
+            pickSimilarMusic(target, [song('Original Name', '别人')]),
+        ).toBeNull();
+    });
+
     it('标题不像就拒绝，即使歌手相同', () => {
         expect(pickSimilarMusic(song('甲乙丙'), [song('丁戊己')])).toBeNull();
     });
