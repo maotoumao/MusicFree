@@ -42,7 +42,7 @@ import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
 
-import { findLineAt, type LineBox } from '../lib/lineAt';
+import { bottomsAscending, findLineAt, type LineBox } from '../lib/lineAt';
 
 // 顶/底透明度渐隐长度（Android fadingEdgeLength；几何字面量）
 const FADE_EDGE_LENGTH = 64;
@@ -234,18 +234,31 @@ export const LyricView = memo(function LyricViewBase() {
         };
     }, []);
 
+    // 行底是否单调：每批测量后作废、首次定位时重算一次（拖动中的定位不再逐次 O(n) 校验）
+    const ascendingRef = useRef<{ count: number; value: boolean } | null>(null);
     const onLineLayout = useCallback((i: number, y: number, height: number) => {
         lineLayouts.current[i] = { y, height };
+        ascendingRef.current = null;
     }, []);
 
-    // 拖动中约每 32ms 一次：按已测行坐标二分，O(log n)
+    // 拖动中约每 32ms 一次：行底单调时按已测行坐标二分 O(log n)，重新测量中坐标新旧混合时退回线性
     const findCenterIndex = useCallback(
-        (scrollY: number): number =>
-            findLineAt(
-                lineLayouts.current,
-                lines.length,
+        (scrollY: number): number => {
+            const layouts = lineLayouts.current;
+            const count = lines.length;
+            if (ascendingRef.current?.count !== count) {
+                ascendingRef.current = {
+                    count,
+                    value: bottomsAscending(layouts, count),
+                };
+            }
+            return findLineAt(
+                layouts,
+                count,
                 scrollY + viewportH / 2,
-            ),
+                ascendingRef.current.value,
+            );
+        },
         [lines.length, viewportH],
     );
 

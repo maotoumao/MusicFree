@@ -5,16 +5,43 @@ interface LineBox {
 }
 
 /**
+ * 已测行的行底是否随行号单调不减（未测行跳过）
+ * 重新测量期间（旋转 / 改字号 / 切译文）新旧坐标混在一起，可能不单调；O(n)，调用方按测量批次缓存
+ */
+function bottomsAscending(
+    layouts: readonly (LineBox | undefined)[],
+    count: number,
+): boolean {
+    let prev = -Infinity;
+    for (let i = 0; i < count; i++) {
+        const box = layouts[i];
+        if (!box) {
+            continue;
+        }
+        const bottom = box.y + box.height;
+        if (bottom < prev) {
+            return false;
+        }
+        prev = bottom;
+    }
+    return true;
+}
+
+/**
  * 内容坐标 target 落在哪一行：首个「行底在 target 之下」的已测行；都在其上返回末行
  *
- * 行按序纵向排布、坐标随行号单调，故二分；探到尚未测量的行（布局回调还没到）就退回线性扫描，
- * 结果与线性扫描（跳过未测行）一致
+ * 行底单调（ascending 为真）时二分，否则线性扫描；二分探到尚未测量的行也退回线性扫描。
+ * 两条路径结果恒一致
  */
 function findLineAt(
     layouts: readonly (LineBox | undefined)[],
     count: number,
     target: number,
+    ascending: boolean,
 ): number {
+    if (!ascending) {
+        return scanLineAt(layouts, count, target);
+    }
     let lo = 0;
     let hi = count - 1;
     let found = count - 1;
@@ -48,5 +75,5 @@ function scanLineAt(
     return count - 1;
 }
 
-export { findLineAt };
+export { bottomsAscending, findLineAt };
 export type { LineBox };
