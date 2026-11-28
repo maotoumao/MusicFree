@@ -723,6 +723,51 @@ describe('SlotController · 流量闸拦下', () => {
         expect(engine.setAudio).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [
+            '该槽随后真正开播过',
+            (next: AudioItem) => capturedStarted()(next),
+            async (_controller: SlotController) => undefined,
+        ],
+        [
+            '同一 next 被重新下发给原生',
+            (_next: AudioItem) => undefined,
+            async (controller: SlotController) => {
+                await controller.setPauseAfterCurrent(true);
+                await controller.setPauseAfterCurrent(false);
+            },
+        ],
+    ])(
+        '拦截标记在%s后清除：之后的错误按普通恢复处理',
+        async (_name, afterPromote, beforePromote) => {
+            const { controller, hooks } = makeController(
+                RepeatMode.Queue,
+                blocked,
+                makeQueue([A, B, track('c')]),
+            );
+            await controller.setup();
+            await controller.play(A);
+            const current = lastSetAudio().item;
+            const next = lastSetAudio().next as AudioItem;
+            await capturedResolveSource()(next);
+            await flush();
+
+            await beforePromote(controller);
+            capturedAudioEnd()(current, next);
+            await flush();
+            afterPromote(next);
+            await flush();
+            engine.setAudio.mockClear();
+            capturedError()({ code: 'E_SOURCE', item: next });
+            await flush();
+
+            // 普通恢复：可重试码先按新 slotId 重载本曲，不按流量策略停播
+            expect(hooks.onError).not.toHaveBeenCalled();
+            expect(engine.setAudio).toHaveBeenCalledTimes(1);
+            expect(lastSetAudio().item.id).toBe(B.id);
+        },
+    );
+
     it('迟到的拦截结果不撤掉切歌后新的预取槽', async () => {
         const C = track('c');
         const D = track('d');

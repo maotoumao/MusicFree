@@ -813,9 +813,16 @@ export class SlotController {
         await audioEngine.setNext(this.#nextForNative());
     }
 
-    /** 该下发给原生的 next：置位「播完当前曲即停」时压成 null，让本曲播完无处可晋升 */
+    /**
+     * 该下发给原生的 next：置位「播完当前曲即停」时压成 null，让本曲播完无处可晋升
+     * 只在下发时调用：同一 next 重新下发后原生会重新拉源，此前的流量拦截结论随之作废
+     */
     #nextForNative(): AudioItem | null {
-        return this.#pauseAfterCurrent ? null : this.#next?.audioItem ?? null;
+        if (this.#pauseAfterCurrent || !this.#next) {
+            return null;
+        }
+        this.#cellularBlockedSlots.delete(this.#next.slotId);
+        return this.#next.audioItem;
     }
 
     /**
@@ -1058,6 +1065,8 @@ export class SlotController {
 
     /** 一首真正开播：取消待跳、清除失败和重试记录，再上报播放历史 */
     #fireStarted(slot: Slot): void {
+        // 已真正出声：这次 load 拿到了源，此前的流量拦截结论作废
+        this.#cellularBlockedSlots.delete(slot.slotId);
         this.#cancelAutoSkip();
         this.#failedTracks.clear();
         this.#retried.clear();
