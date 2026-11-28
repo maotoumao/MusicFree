@@ -55,6 +55,18 @@ export function isPlaybackActive(state: PlaybackState): boolean {
     );
 }
 
+/** setAudio(keepIntent) 因原生处于停止态而拒绝重建时的错误码 */
+const SET_AUDIO_STOPPED = 'E_STOPPED';
+
+/** setAudio 的失败是否「原生处于停止态、未重建」（仅 keepIntent 下发生） */
+export function isStoppedRejection(error: unknown): boolean {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { code?: unknown }).code === SET_AUDIO_STOPPED
+    );
+}
+
 /** 音源流类型（决定原生选哪条 MediaSource） */
 export enum StreamType {
     /** 渐进式单文件（http mp3/flac 等） */

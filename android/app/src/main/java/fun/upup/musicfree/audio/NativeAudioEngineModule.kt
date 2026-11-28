@@ -77,8 +77,15 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         } else {
             null
         }
-        AudioEngine.setAudio(slot, autoPlay, nextSlot, keepIntent)
-        promise.resolve(null)
+        if (!keepIntent) {
+            AudioEngine.setAudio(slot, autoPlay, nextSlot)
+            promise.resolve(null)
+            return
+        }
+        // 沿用意图的重建要等主线程判定：原生已处于停止态时拒绝，JS 据此回滚并保持停止
+        AudioEngine.setAudio(slot, autoPlay, nextSlot, true) { applied ->
+            if (applied) promise.resolve(null) else promise.reject(ERR_STOPPED, "engine is stopped; rebuild skipped")
+        }
     }
 
     override fun setNext(next: ReadableMap?, promise: Promise) {
@@ -375,5 +382,6 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         private const val ENGINE_VERSION = "1.0.0"
         private const val ERR_BAD_ITEM = "E_BAD_ITEM"
         private const val ERR_EQ_WRITE = "E_EQ_WRITE"
+        private const val ERR_STOPPED = "E_STOPPED"
     }
 }

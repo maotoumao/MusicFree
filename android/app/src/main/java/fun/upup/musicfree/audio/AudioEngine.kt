@@ -500,10 +500,19 @@ object AudioEngine {
     /**
      * 只存 meta，占位 URI 惰性解析；next 非空则同时预取次曲（两槽无缝）。
      * keepIntent=true 时忽略 autoPlay，沿用此刻的播放意图（见 [currentPlayIntent]）：读取与应用在同一次主线程操作里，
-     * 远程控制（耳机 / 通知）在 JS 决策与下发之间改了意图也不会被覆盖
+     * 远程控制（耳机 / 通知）在 JS 决策与下发之间改了意图也不会被覆盖；此刻处于停止态则拒绝重建（不清停止、不 prepare），
+     * 经 onDone(false) 告知，免得排队的重建把远程停止变成暂停
+     * onDone(true)=已受理（含无播放器的空操作）
      */
-    fun setAudio(item: SlotItem, autoPlay: Boolean, next: SlotItem?, keepIntent: Boolean = false) = runOnMain {
-        val p = player ?: return@runOnMain
+    fun setAudio(
+        item: SlotItem,
+        autoPlay: Boolean,
+        next: SlotItem?,
+        keepIntent: Boolean = false,
+        onDone: (Boolean) -> Unit = {},
+    ) = runOnMain {
+        val p = player ?: return@runOnMain onDone(true)
+        if (keepIntent && stopped) return@runOnMain onDone(false)
         val play = if (keepIntent) currentPlayIntent(p) else autoPlay
         ensureServiceBound() // 划掉任务解绑后进程尚存时的自愈：激活播放前重新确保绑定，保证前台通知托管
         stopped = false
@@ -517,7 +526,7 @@ object AudioEngine {
             p.currentMediaItemIndex == 0 && p.mediaItemCount >= 2
         ) {
             advanceToPrefetched(p, item, play, next)
-            return@runOnMain
+            return@runOnMain onDone(true)
         }
         // 整体重建两槽：先建 curr source（不碰 slots）；不支持的 streamType 直接失败，别发布无法播的槽
         val currSource = buildMediaSource(item)
@@ -529,7 +538,7 @@ object AudioEngine {
             p.clearMediaItems() // 别让旧曲继续播：状态是 error，声音也要停
             listener?.onError(item, SLOT_CURRENT, ERR_UNSUPPORTED, "unsupported streamType: ${item.streamType}")
             emitState()
-            return@runOnMain
+            return@runOnMain onDone(true)
         }
         loading = true
         val sources = mutableListOf(currSource)
@@ -550,6 +559,7 @@ object AudioEngine {
         p.setMediaSources(sources)
         p.prepare()
         p.playWhenReady = play
+        onDone(true)
     }
 
     /** 此刻的播放意图：停止后 ExoPlayer 仍保留 playWhenReady，故要扣除停止态 */

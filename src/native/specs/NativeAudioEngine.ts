@@ -244,7 +244,7 @@ export interface Spec extends TurboModule {
     /**
      * 原子设两槽（current + next）；next 必填、可为 null=清空。
      * keepIntent=true 时忽略 autoPlay，由原生在执行时沿用此刻的播放意图（重建当前槽用，远程控制改了意图也不覆盖）；
-     * 目前仅 Android 支持，iOS 按 false 处理
+     * 原生此刻处于停止态则不重建、reject `E_STOPPED`（不改停止态）。目前仅 Android 支持，iOS 按 false 处理
      */
     setAudio(
         item: AudioItem,
