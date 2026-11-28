@@ -666,6 +666,49 @@ describe('两道版本闸互相独立', () => {
 });
 
 describe('restorePlugins', () => {
+    it('前序插件取到源就提交，不等后面慢的；同时在途的取源不超过窗口', async () => {
+        const manager = await setupFresh();
+        const sources: Record<string, string> = {};
+        for (let i = 0; i < 8; i += 1) {
+            sources[`https://ex/p${i}.js`] = pluginSource(`p${i}`);
+        }
+        let releaseSlow!: () => void;
+        let inFlight = 0;
+        let peak = 0;
+        axiosGet.mockImplementation(async (fullUrl: string) => {
+            const base = fullUrl.split('?')[0] ?? '';
+            inFlight += 1;
+            peak = Math.max(peak, inFlight);
+            if (base === 'https://ex/p7.js') {
+                await new Promise<void>(resolve => {
+                    releaseSlow = resolve;
+                });
+            }
+            inFlight -= 1;
+            return { data: sources[base] };
+        });
+
+        const pending = manager.restorePlugins(
+            transfer({
+                installed: Object.keys(sources).map(srcUrl => ({
+                    srcUrl,
+                    enabled: true,
+                })),
+            }),
+        );
+        for (let i = 0; i < 50 && releaseSlow === undefined; i += 1) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        for (let i = 0; i < 20; i += 1) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+
+        expect(manager.getAll().map(plugin => plugin.platform)).toContain('p0');
+        expect(peak).toBeLessThanOrEqual(6);
+        releaseSlow();
+        await expect(pending).resolves.toMatchObject({ pluginsInstalled: 8 });
+    });
+
     it('新增排名保留已装和已卸载插件的历史排名，不压缩空位', async () => {
         const manager = await setupFresh();
         routeHttp({

@@ -116,6 +116,36 @@ async function mapConcurrent<T, R>(
     return results;
 }
 
+/**
+ * 有界预取、按输入顺序消费：最多 limit 个 fetch 在途，消费方取走一项就补发下一项
+ * 前序项就绪即可处理，不必等后面慢的；已取到未消费的结果最多 limit 份。fetch 必须自行处理异常
+ */
+async function* prefetchInOrder<T, R>(
+    items: readonly T[],
+    limit: number,
+    fetch: (item: T) => Promise<R>,
+): AsyncGenerator<[T, R]> {
+    const inFlight: Promise<R>[] = [];
+    let next = 0;
+    const launch = (): void => {
+        const item = items[next];
+        if (item !== undefined) {
+            inFlight.push(fetch(item));
+        }
+        next += 1;
+    };
+    while (next < Math.min(limit, items.length)) {
+        launch();
+    }
+    for (const item of items) {
+        const result = await inFlight.shift()!;
+        if (next < items.length) {
+            launch();
+        }
+        yield [item, result];
+    }
+}
+
 export class PluginManager implements IPluginManager, IPluginTransfer {
     readonly #config: IConfig;
     readonly #store = new PluginSourceStore();
@@ -848,16 +878,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             installedSrc.add(entry.srcUrl);
             pending.push(entry);
         }
-        // 与批量安装同一套路：有界并发取源，再按备份顺序串行提交
-        const fetched = await mapConcurrent(pending, FETCH_CONCURRENCY, entry =>
-            this.#fetchSource(entry.srcUrl),
-        );
-        for (let i = 0; i < pending.length; i += 1) {
-            const entry = pending[i];
-            const item = fetched[i];
-            if (entry === undefined || item === undefined) {
-                continue;
-            }
+        // 有界预取窗口按备份顺序串行提交：内存随窗口而非条目总数增长
+        for await (const [entry, item] of prefetchInOrder(
+            pending,
+            FETCH_CONCURRENCY,
+            pendingEntry => this.#fetchSource(pendingEntry.srcUrl),
+        )) {
             let result: InstallResult;
             try {
                 // skipIfInstalled：装出的 platform 已被占（不同 srcUrl / 同源）→ 跳过、不替换现有
