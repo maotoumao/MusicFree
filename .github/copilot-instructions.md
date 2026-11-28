@@ -3,7 +3,7 @@
 ## 项目背景
 
 - **插件化音乐播放器**：插件（JS 模块）提供音源/歌词/榜单等，原生负责播放。
-- 技术栈：React Native 0.86 **New Architecture**，纯 RN CLI（bare 工程，原生目录手动维护）；**不做 Expo 托管/CNG，但可按需把成熟的 `expo-*` 模块当第三方库用**（经 `expo-modules-core` 集成，如 `expo-file-system`）；自研 Audio SDK（Media3/ExoPlayer）替代 react-native-track-player。
+- 技术栈：React Native 0.88 **New Architecture**，纯 RN CLI（bare 工程，原生目录手动维护）；**不做 Expo 托管/CNG，但可按需把成熟的 `expo-*` 模块当第三方库用**（经 `expo-modules-core` 集成，如 `expo-file-system`）；自研 Audio SDK（Media3/ExoPlayer）替代 react-native-track-player。
 - 本仓库是旧版 `MusicFreeLegacy` 的**完全重写**，目标是抛弃历史包袱、结构清晰健壮。旧版仅作功能参照，勿照抄其实现。
 
 ## 架构规范（权威）
