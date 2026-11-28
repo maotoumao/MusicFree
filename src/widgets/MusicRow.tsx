@@ -11,6 +11,7 @@ import { player, useCurrentMusic } from '@/core/player';
 import { space } from '@/design';
 import { useT } from '@/i18n';
 import { isLocalPlatform } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import type { MusicItem } from '@/types';
 
@@ -50,17 +51,16 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
     });
     const showDownloadedMark = !isLocalPlatform(item.platform) && hasLocalFile;
 
+    // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失，避免整列表崩溃
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
     // 副标题「歌手 - 专辑」；歌手缺失回退未知歌手（副标题恒有一行），专辑缺失不留多余连接符
-    // 插件 DTO 不可信：非字符串字段一律当缺失，避免 trim 崩整列表
-    const artistText =
-        typeof item.artist === 'string' ? item.artist.trim() : '';
-    const artist = artistText || t('media.unknownArtist');
-    const album = typeof item.album === 'string' ? item.album : undefined;
+    const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
+    const album = firstNonBlank(item.album);
     const subtitle = [artist, album].filter(Boolean).join(' - ');
     // 行读屏名含未截断的平台（Tag 自身 a11y 隐藏）；分隔符对齐设计走查稿
     // 已下载标志是纯图标，其含义必须进读屏名，否则这条信息对读屏用户不存在
     const a11yLabel = [
-        item.title,
+        title,
         subtitle,
         item.platform,
         showDownloadedMark ? t('musicRow.a11y.downloaded') : '',
@@ -97,7 +97,7 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
                         numberOfLines={1}
                         style={styles.title}
                     >
-                        {item.title}
+                        {title}
                     </Text>
                     <View style={styles.tagSlot}>
                         <Tag label={item.platform} />
@@ -131,7 +131,7 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
                         icon="ellipsis-vertical"
                         edgeAlign="end"
                         accessibilityLabel={t('musicRow.a11y.more', {
-                            title: item.title,
+                            title,
                         })}
                         onPress={() => onMore(item)}
                     />

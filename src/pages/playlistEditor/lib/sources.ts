@@ -1,6 +1,7 @@
 import { playlist } from '@/core/playlist';
 import { t } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
 
 import type { IconName } from '@/components/ui/icons.generated';
@@ -114,8 +115,9 @@ function starredPlaylistSource(): PlaylistEditorSource {
         loadInitial: async () =>
             playlist.getStarredPlaylists().map(item => ({
                 key: mediaKey(item),
-                title: item.title ?? '',
-                artist: item.artist,
+                // 收藏快照来自插件、不可信：展示字段非字符串一律当缺失
+                title: firstNonBlank(item.title) ?? '',
+                artist: firstNonBlank(item.artist),
                 sourceLabel: item.platform,
             })),
         reorder: order => playlist.reorderStarredPlaylists(resolveRefs(order)),

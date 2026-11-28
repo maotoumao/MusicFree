@@ -25,7 +25,9 @@ import { pluginQueryKey, useSearchablePlugins } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
+import { isFiniteNumber } from '@/utils/guards';
 import { isSameMediaRef, mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 import { formatDuration } from '@/utils/time';
 
 import type { OverlayProps } from '@/components/overlay';
@@ -118,22 +120,28 @@ const LyricResultRow = memo(function LyricResultRowView({
     loading,
 }: LyricResultRowProps) {
     const t = useT();
+    // 插件结果不可信：展示字段非字符串 / 全空白一律当缺失
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
     const metaParts = [
-        item.artist,
-        item.album || null,
-        item.duration > 0 ? formatDuration(item.duration) : null,
+        firstNonBlank(item.artist),
+        firstNonBlank(item.album),
+        isFiniteNumber(item.duration) && item.duration > 0
+            ? formatDuration(item.duration)
+            : null,
     ].filter(Boolean) as string[];
     // 归一换行 + 去空白空行，取内容行作预览（多数插件不回填 rawLrcTxt，缺省即无预览行）
     const previewLines =
-        item.rawLrcTxt
-            ?.replace(/\r\n?/g, '\n')
-            .split('\n')
-            .map(line => line.trim())
-            .filter(Boolean) ?? [];
+        typeof item.rawLrcTxt === 'string'
+            ? item.rawLrcTxt
+                  .replace(/\r\n?/g, '\n')
+                  .split('\n')
+                  .map(line => line.trim())
+                  .filter(Boolean)
+            : [];
     const preview = previewLines.join('\n');
     // 读屏名组合所有可辨识字段（缺失字段不产生空标点）+ 首行预览
     const a11yLabel = t('lyricSearchPanel.a11y.result', {
-        fields: [item.title, ...metaParts, item.platform, previewLines[0]]
+        fields: [title, ...metaParts, item.platform, previewLines[0]]
             .filter(Boolean)
             .join('，'),
     });
@@ -146,7 +154,7 @@ const LyricResultRow = memo(function LyricResultRowView({
                         numberOfLines={1}
                         style={styles.title}
                     >
-                        {item.title}
+                        {title}
                     </Text>
                     <Tag label={item.platform} />
                 </Box>

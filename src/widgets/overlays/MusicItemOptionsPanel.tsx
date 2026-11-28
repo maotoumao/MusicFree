@@ -95,6 +95,7 @@ function MusicItemOptionsPanelView({
         plugin?.supportedMethods.has('getMusicComments') ?? false;
     const copyHint = t('musicItemOptionsPanel.a11y.copyHint');
     // 插件返回的歌手/专辑可能是空串或全空白：过滤后再展示与复制，免得复制出空内容清空剪贴板
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
     const artist = firstNonBlank(item.artist);
     const album = firstNonBlank(item.album);
     const subtitle = [artist, album].filter(Boolean).join(' · ');
@@ -175,8 +176,8 @@ function MusicItemOptionsPanelView({
     const share = () => {
         showSharePosterPanel(
             {
-                title: item.title,
-                artist: item.artist,
+                title,
+                artist,
                 artwork: item.artwork,
             },
             { behavior: 'exclusive' },
@@ -232,7 +233,7 @@ function MusicItemOptionsPanelView({
         const ok = await showConfirmDialog({
             title: t('musicItemOptionsPanel.deleteFileConfirm.title'),
             message: t('musicItemOptionsPanel.deleteFileConfirm.message', {
-                title: item.title,
+                title,
             }),
             confirmText: t('musicItemOptionsPanel.actions.deleteFile'),
             danger: true,
@@ -317,7 +318,7 @@ function MusicItemOptionsPanelView({
                         lineHeight="tight"
                         numberOfLines={2}
                     >
-                        {item.title}
+                        {title}
                     </Text>
                     {subtitle ? (
                         <Text

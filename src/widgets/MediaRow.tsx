@@ -7,6 +7,7 @@ import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
 import { layout } from '@/design';
 import { useT } from '@/i18n';
+import { isFiniteNumber } from '@/utils/guards';
 import { firstNonBlank } from '@/utils/text';
 
 import type { AlbumItemBase, ArtistItem, PlaylistItemBase } from '@/types';
@@ -32,36 +33,35 @@ export function MediaRow(props: MediaRowProps) {
     const { type, onPress } = props;
     const t = useT();
 
-    const songCount = (n?: number): string | undefined =>
-        n != null ? t('media.songCount', { count: n }) : undefined;
+    // 曲数同样来自插件：只认有限数字
+    const songCount = (n: unknown): string | undefined =>
+        isFiniteNumber(n) ? t('media.songCount', { count: n }) : undefined;
 
-    // 各类型的封面候选 / 标题 / 副标题字段映射
+    // 各类型的封面 / 标题 / 副标题字段映射
+    // 插件返回不可信：展示字段可能是非字符串或全空白，一律经 firstNonBlank 洗净后再回落
     // TODO 副标题的粉丝数 / 播放量待接真实数据 + 本地化紧凑数字后再补
-    let coverCandidates: (string | undefined)[];
+    let coverUri: string | undefined;
     let title: string;
     let subtitleParts: (string | undefined)[];
     if (props.type === 'album') {
-        coverCandidates = [props.item.artwork];
-        title = props.item.title;
-        subtitleParts = [props.item.artist, songCount(props.item.worksNum)];
+        coverUri = firstNonBlank(props.item.artwork);
+        title = firstNonBlank(props.item.title) ?? t('media.unknownAlbum');
+        subtitleParts = [
+            firstNonBlank(props.item.artist),
+            songCount(props.item.worksNum),
+        ];
     } else if (props.type === 'artist') {
-        coverCandidates = [props.item.avatar];
-        title = props.item.name;
+        coverUri = firstNonBlank(props.item.avatar);
+        title = firstNonBlank(props.item.name) ?? t('media.unknownArtist');
         subtitleParts = [songCount(props.item.worksNum)];
     } else {
-        coverCandidates = [props.item.artwork, props.item.coverImg];
-        // 插件返回不可信：标题 / 歌手可能是非字符串或全空白，洗净后再回落
+        coverUri = firstNonBlank(props.item.artwork, props.item.coverImg);
         title = firstNonBlank(props.item.title) ?? t('media.unknownTitle');
         subtitleParts = [
             firstNonBlank(props.item.artist),
             songCount(props.item.worksNum),
         ];
     }
-
-    // 取首个 trim 后非空的封面来源；空串 / 空白视作无封面
-    const coverUri = coverCandidates
-        .map(s => s?.trim())
-        .find((s): s is string => s != null && s.length > 0);
 
     const subtitle = subtitleParts.filter(Boolean).join(' · ');
     const a11yLabel = [

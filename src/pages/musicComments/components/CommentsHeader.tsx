@@ -4,6 +4,7 @@ import { MediaCover } from '@/components/ui/MediaCover';
 import { Text } from '@/components/ui/Text';
 import { borderWidth, layout, radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
+import { firstNonBlank } from '@/utils/text';
 
 import type { MusicItem } from '@/types';
 
@@ -14,7 +15,9 @@ const COVER_SIZE = 56;
 export function CommentsHeader({ item }: { item: MusicItem }) {
     const t = useT();
     const colors = useColors();
-    const artist = typeof item.artist === 'string' ? item.artist.trim() : '';
+    // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
+    const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
     return (
         <View
             style={[styles.header, { borderBottomColor: colors.border }]}
@@ -29,10 +32,10 @@ export function CommentsHeader({ item }: { item: MusicItem }) {
             />
             <View style={styles.text}>
                 <Text size="md" weight="bold" numberOfLines={1}>
-                    {item.title}
+                    {title}
                 </Text>
                 <Text size="sm" color="textSecondary" numberOfLines={1}>
-                    {artist || t('media.unknownArtist')}
+                    {artist}
                 </Text>
             </View>
         </View>

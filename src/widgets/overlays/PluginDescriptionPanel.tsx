@@ -39,7 +39,9 @@ function PluginDescriptionPanelView({
     const orientation = useOrientation();
     const { height: windowHeight } = useWindowDimensions();
     const insets = useSafeAreaInsets();
-    const description = plugin?.description ?? '';
+    // 插件定义不可信：description 非字符串一律当空，避免 trim / Markdown 崩溃
+    const description =
+        typeof plugin?.description === 'string' ? plugin.description : '';
     const isEmpty = description.trim() === '';
 
     // 插件消失或说明变空 → 关闭（入口本就只在有说明时出现，不渲染空态）

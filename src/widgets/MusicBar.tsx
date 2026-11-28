@@ -35,6 +35,7 @@ import { layout, space, useColors } from '@/design';
 import { useCompactHeight } from '@/hooks/useCompactHeight';
 import { useLayoutClass, type LayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
+import { firstNonBlank } from '@/utils/text';
 
 import { showPlayQueuePanel } from './overlays/PlayQueuePanel';
 
@@ -191,17 +192,19 @@ export function MusicBar() {
         state === PlaybackState.Loading;
     const isBuffering =
         state === PlaybackState.Buffering || state === PlaybackState.Loading;
-    const subtitle = [current.artist, current.album]
+    // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
+    const title = firstNonBlank(current.title) ?? t('media.unknownTitle');
+    const subtitle = [firstNonBlank(current.artist), firstNonBlank(current.album)]
         .filter(Boolean)
         .join(' · ');
     const playIcon = state === PlaybackState.Playing ? 'pause' : 'play';
     const mainLabel = isBuffering
-        ? t('musicBar.a11y.buffering', { title: current.title })
+        ? t('musicBar.a11y.buffering', { title })
         : state === PlaybackState.Playing
-        ? t('musicBar.a11y.playing', { title: current.title })
+        ? t('musicBar.a11y.playing', { title })
         : state === PlaybackState.Paused
-        ? t('musicBar.a11y.paused', { title: current.title })
-        : t('musicBar.a11y.current', { title: current.title });
+        ? t('musicBar.a11y.paused', { title })
+        : t('musicBar.a11y.current', { title });
 
     return (
         <View
@@ -258,7 +261,7 @@ export function MusicBar() {
                         />
                         <View style={styles.textCol}>
                             <Text size="md" numberOfLines={1}>
-                                {current.title}
+                                {title}
                             </Text>
                             {subtitle ? (
                                 <Text

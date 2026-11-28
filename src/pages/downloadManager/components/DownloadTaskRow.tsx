@@ -14,6 +14,7 @@ import {
 import { space } from '@/design';
 import { useT } from '@/i18n';
 import { formatFileSize } from '@/utils/number';
+import { firstNonBlank } from '@/utils/text';
 
 import type { ActiveDownloadRecord } from '@/core/download';
 
@@ -39,10 +40,10 @@ export function DownloadTaskRow({ record }: DownloadTaskRowProps) {
     // 命令只认媒体身份，不需要整个 DTO，因而也不必把只读快照强转回可变
     const ref = { platform: item.platform, id: item.id };
 
-    const artistText =
-        typeof item.artist === 'string' ? item.artist.trim() : '';
-    const artist = artistText || t('media.unknownArtist');
-    const album = typeof item.album === 'string' ? item.album : undefined;
+    // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
+    const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
+    const album = firstNonBlank(item.album);
     const subtitle = [artist, album].filter(Boolean).join(' - ');
 
     const status = statusTextOf();
@@ -117,7 +118,7 @@ export function DownloadTaskRow({ record }: DownloadTaskRowProps) {
             }
             title={
                 <Text size="md" numberOfLines={1}>
-                    {item.title}
+                    {title}
                 </Text>
             }
             subtitle={
@@ -139,7 +140,7 @@ export function DownloadTaskRow({ record }: DownloadTaskRowProps) {
                             accessibilityLabel={t(
                                 'downloadManager.a11y.progress',
                                 {
-                                    title: item.title,
+                                    title,
                                     status,
                                 },
                             )}
@@ -159,7 +160,7 @@ export function DownloadTaskRow({ record }: DownloadTaskRowProps) {
                             record.state === 'failed'
                                 ? 'downloadManager.a11y.remove'
                                 : 'downloadManager.a11y.cancel',
-                            { title: item.title },
+                            { title },
                         )}
                     />
                 </Box>
@@ -176,7 +177,7 @@ function PrimaryAction({ record }: { record: ActiveDownloadRecord }) {
     const t = useT();
     const { item } = record;
     const ref = { platform: item.platform, id: item.id };
-    const title = item.title;
+    const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
     switch (record.state) {
         case 'downloading':
             return (

@@ -33,6 +33,7 @@ import { borderWidth, layout, space, useColors } from '@/design';
 import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
 import { isSameMediaRef, mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { IconName } from '@/components/ui/icons.generated';
@@ -76,9 +77,12 @@ const QueueRow = memo(
         onRemove,
     }: QueueRowProps) {
         const t = useT();
+        // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
+        const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
+        const artist = firstNonBlank(item.artist);
         // 行读屏名含标题·歌手·平台（Tag / 律动条自身 a11y 隐藏，由行名统一念）
         // 当前曲身份由 ListItem 的 selected 语义播报，不在行名里重复前置
-        const a11yLabel = [item.title, item.artist, item.platform]
+        const a11yLabel = [title, artist, item.platform]
             .filter(Boolean)
             .join('，');
         return (
@@ -98,16 +102,16 @@ const QueueRow = memo(
                             numberOfLines={1}
                             style={styles.title}
                         >
-                            {item.title}
+                            {title}
                         </Text>
-                        {item.artist ? (
+                        {artist ? (
                             <Text
                                 size="xs"
                                 color="textSecondary"
                                 numberOfLines={1}
                                 style={styles.artist}
                             >
-                                {` - ${item.artist}`}
+                                {` - ${artist}`}
                             </Text>
                         ) : null}
                     </Box>
@@ -121,9 +125,7 @@ const QueueRow = memo(
                             edgeAlign="end"
                             accessibilityLabel={t(
                                 'playQueuePanel.a11y.remove',
-                                {
-                                    title: item.title,
-                                },
+                                { title },
                             )}
                             onPress={() => onRemove(item)}
                         />

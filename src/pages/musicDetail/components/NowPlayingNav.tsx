@@ -21,6 +21,7 @@ import { Text } from '@/components/ui/Text';
 import { player } from '@/core/player';
 import { layout, radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
+import { firstNonBlank } from '@/utils/text';
 import { showSharePosterPanel } from '@/widgets/overlays/SharePosterPanel';
 
 import { PLAYER_COMPACT_NAV_HEIGHT, PLAYER_NAV_HEIGHT } from '../lib/layout';
@@ -185,8 +186,10 @@ export const NowPlayingNav = memo(function NowPlayingNavBase({
                         const current = player.getCurrentMusic();
                         if (current) {
                             showSharePosterPanel({
-                                title: current.title,
-                                artist: current.artist,
+                                title:
+                                    firstNonBlank(current.title) ??
+                                    t('media.unknownTitle'),
+                                artist: firstNonBlank(current.artist),
                                 artwork: current.artwork,
                             });
                         }

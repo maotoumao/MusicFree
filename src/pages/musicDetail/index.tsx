@@ -14,6 +14,7 @@ import { layout, space } from '@/design';
 import { useLayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import { Backdrop } from './components/Backdrop';
 import { CoverStage } from './components/CoverStage';
@@ -173,7 +174,7 @@ function NowPlayingPager({
     }, [mode]);
 
     const artwork = current?.artwork;
-    const title = current?.title ?? t('media.unknownTitle');
+    const title = firstNonBlank(current?.title) ?? t('media.unknownTitle');
     // 平板竖屏：翻页页面与底部控件用对称内距把 560 内容列居中（手机 undefined，静态样式原样）
     const column =
         contentInset === undefined ? undefined : playerColumnFor(contentInset);
@@ -228,7 +229,7 @@ function NowPlayingPager({
                         <CoverStage
                             artwork={artwork}
                             title={title}
-                            artist={current?.artist}
+                            artist={firstNonBlank(current?.artist)}
                             platform={current?.platform}
                         />
                         {/* 矮窗口：工具行让位（工具进顶栏的溢出菜单），省下的高度给封面 */}

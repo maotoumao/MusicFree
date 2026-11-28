@@ -13,6 +13,7 @@ import {
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import type { PaginatedArtistWorks } from '../hooks/useArtistDetailSource';
 import type { AlbumItemBase } from '@/types';
@@ -61,15 +62,17 @@ export function ArtistAlbumGrid({
         ({ item }: { item: AlbumItemBase; index: number }) => (
             <View style={styles.cell}>
                 <MediaCard
-                    source={item.artwork}
+                    source={firstNonBlank(item.artwork)}
                     fallbackIcon="disc-3"
-                    title={item.title}
+                    title={
+                        firstNonBlank(item.title) ?? t('media.unknownAlbum')
+                    }
                     fill
                     onPress={() => openAlbum(item)}
                 />
             </View>
         ),
-        [openAlbum],
+        [openAlbum, t],
     );
 
     return (

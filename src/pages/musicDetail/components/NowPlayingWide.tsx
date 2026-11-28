@@ -7,6 +7,7 @@ import { useCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import {
     PLAYER_WIDE_NAV_ROW,
@@ -43,7 +44,7 @@ export function NowPlayingWide() {
     const leadWidth = playerLeadWidthFor(width);
     const coverMaxSize = playerCoverMaxSizeFor(leadWidth);
     const artwork = current?.artwork;
-    const title = current?.title ?? t('media.unknownTitle');
+    const title = firstNonBlank(current?.title) ?? t('media.unknownTitle');
     const key = current ? mediaKey(current) : 'none';
 
     return (
@@ -69,7 +70,7 @@ export function NowPlayingWide() {
                         <CoverStage
                             artwork={artwork}
                             title={title}
-                            artist={current?.artist}
+                            artist={firstNonBlank(current?.artist)}
                             platform={current?.platform}
                             maxSize={coverMaxSize}
                         />

@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { pluginQueryKey, usePlugin } from '@/core/plugin';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import type { AlbumInfoResult, AlbumItemBase, MusicItem } from '@/types';
 import type {
@@ -100,20 +101,15 @@ export function usePluginAlbumSource(
         return merged;
     }, [data, item]);
 
-    // 插件数据不可信：title 类型虽标必填、运行时仍可能缺失或非串 → typeof 兜底避免 trim 崩溃
-    const rawTitle: unknown = meta?.title;
-    const title =
-        typeof rawTitle === 'string' && rawTitle.trim()
-            ? rawTitle.trim()
-            : t('media.unknownTitle');
-
+    // 插件数据不可信：展示字段类型虽有声明、运行时仍可能缺失或非串 → 一律经 firstNonBlank 洗净
+    const creatorName = firstNonBlank(meta?.artist);
     const header = meta
         ? {
-              artwork: meta.artwork?.trim() || undefined,
+              artwork: firstNonBlank(meta.artwork),
               fallbackIcon: 'disc-3' as const,
-              title,
-              description: meta.description,
-              creator: meta.artist ? { name: meta.artist } : undefined,
+              title: firstNonBlank(meta.title) ?? t('media.unknownTitle'),
+              description: firstNonBlank(meta.description),
+              creator: creatorName ? { name: creatorName } : undefined,
               // 曲数只由 PlayAllBar 表达，头部不重复（远程分页时它还会随滚动增长）
               details: [],
           }

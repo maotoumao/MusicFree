@@ -16,6 +16,7 @@ import {
 import { space } from '@/design';
 import { useT } from '@/i18n';
 import { shareText } from '@/infra/share';
+import { firstNonBlank } from '@/utils/text';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
 import {
     promptImportMedia,
@@ -116,7 +117,7 @@ export function PluginDetails({
         .map(it => it.platform);
     const hasVariables = (plugin.userVariables?.length ?? 0) > 0;
     const hasSource = Boolean(plugin.srcUrl);
-    const hasDescription = Boolean(plugin.description?.trim());
+    const hasDescription = firstNonBlank(plugin.description) != null;
 
     const subtitle = [plugin.version, plugin.author]
         .filter(Boolean)

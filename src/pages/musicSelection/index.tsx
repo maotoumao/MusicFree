@@ -15,6 +15,7 @@ import { useEditableList } from '@/hooks/useEditableList';
 import { useSelectionMode } from '@/hooks/useSelectionMode';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import { SelectionActionBar } from './components/SelectionActionBar';
 import { useBatchActions } from './hooks/useBatchActions';
@@ -72,13 +73,11 @@ export default function MusicSelectionScreen() {
     // 投影：曲名 + 「歌手 - 专辑」（缺歌手回退未知歌手）+ 音源平台标签
     const getItemContent = useCallback(
         (item: MusicItem): MediaRowContent => {
-            const artistText =
-                typeof item.artist === 'string' ? item.artist.trim() : '';
-            const artist = artistText || t('media.unknownArtist');
-            const album =
-                typeof item.album === 'string' ? item.album : undefined;
+            // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
+            const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
+            const album = firstNonBlank(item.album);
             return {
-                title: item.title,
+                title: firstNonBlank(item.title) ?? t('media.unknownTitle'),
                 subtitle: [artist, album].filter(Boolean).join(' - '),
                 sourceLabel: item.platform,
             };

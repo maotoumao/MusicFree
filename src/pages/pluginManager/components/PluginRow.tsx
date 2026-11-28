@@ -27,6 +27,7 @@ import {
     useColors,
 } from '@/design';
 import { useT } from '@/i18n';
+import { firstNonBlank } from '@/utils/text';
 import { showPluginDescriptionPanel } from '@/widgets/overlays/PluginDescriptionPanel';
 import { showPluginDetailsPanel } from '@/widgets/overlays/PluginDetailsPanel';
 
@@ -255,7 +256,7 @@ function NormalRow({
     const contentStyle = useAnimatedStyle(() => ({
         opacity: 1 - press.value * (1 - opacity.pressed),
     }));
-    const hasDescription = Boolean(plugin.description?.trim());
+    const hasDescription = firstNonBlank(plugin.description) != null;
 
     return (
         <View

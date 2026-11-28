@@ -61,6 +61,7 @@ import { useCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
+import { firstNonBlank } from '@/utils/text';
 
 import {
     PANES_COVER_PROGRESS_GAP,
@@ -98,7 +99,7 @@ export function NowPlayingPanes() {
         );
 
     const artwork = current?.artwork;
-    const title = current?.title ?? t('media.unknownTitle');
+    const title = firstNonBlank(current?.title) ?? t('media.unknownTitle');
     const key = current ? mediaKey(current) : 'none';
     const strip = sideForm === 'strip';
 
@@ -251,6 +252,7 @@ function IdentityRow({
     title: string;
     current: MusicItem | null;
 }) {
+    const artist = firstNonBlank(current?.artist);
     return (
         <View style={styles.identityRow}>
             <Text
@@ -263,7 +265,7 @@ function IdentityRow({
             >
                 {title}
             </Text>
-            {current?.artist ? (
+            {artist ? (
                 <Text
                     size="md"
                     color="coverTextSecondary"
@@ -271,7 +273,7 @@ function IdentityRow({
                     numberOfLines={1}
                     style={styles.artist}
                 >
-                    {current.artist}
+                    {artist}
                 </Text>
             ) : null}
             {current?.platform ? (
@@ -299,6 +301,7 @@ function IdentityStacked({
     title: string;
     current: MusicItem | null;
 }) {
+    const artist = firstNonBlank(current?.artist);
     return (
         <View>
             <Text
@@ -310,14 +313,14 @@ function IdentityStacked({
             >
                 {title}
             </Text>
-            {current?.artist ? (
+            {artist ? (
                 <Text
                     size="xs"
                     color="coverTextSecondary"
                     lineHeight="tight"
                     numberOfLines={1}
                 >
-                    {current.artist}
+                    {artist}
                 </Text>
             ) : null}
         </View>
