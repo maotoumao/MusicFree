@@ -6,6 +6,7 @@ import { MalformedTextError, readUtf8File } from '@/infra/fileSystem';
 import { createTextFileWriter } from '@/infra/fileWriter';
 import { getInstallationId } from '@/infra/installationId';
 import { saveToDownloads } from '@/infra/sharedStorage';
+import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 import { delay, TimeoutError } from '@/infra/timer';
 import {
     createWebdavStore,
@@ -13,6 +14,7 @@ import {
     type WebdavCredentials,
     type WebdavStore,
 } from '@/infra/webdav';
+import { isRecord } from '@/utils/guards';
 import { LOCAL_MEDIA_PLATFORM, uriToLocalPath } from '@/utils/media';
 import { utf8ByteLength } from '@/utils/text';
 import { looksLikeHttpUrl } from '@/utils/url';
@@ -72,8 +74,96 @@ class BackupTooLargeError extends Error {
     }
 }
 
-/** 回退直接 PUT 前等待临时文件删除的上限（ms）；删不掉也照样 PUT，只是不再干等 */
+/** 等待临时文件删除的上限（ms）；删不掉也照样继续，只是不再干等 */
 const TEMP_CLEANUP_WAIT_MS = 5_000;
+
+/** 本机记录「WebDAV 上待清理的临时文件」的 store / key（新 key，仅本机使用） */
+const BACKUP_STORE_ID = 'App.backup';
+const PENDING_TEMPS_KEY = 'webdavPendingTemps';
+/** 待清理记录的上限：换过服务器的旧记录不该无限留着 */
+const MAX_PENDING_TEMPS = 20;
+
+/** 一条待清理的临时文件：只在同一服务器地址下清理 */
+interface PendingTemp {
+    url: string;
+    path: string;
+}
+
+function readPendingTemps(): PendingTemp[] {
+    const stored = getObject<unknown>(
+        getOrCreateMMKV(BACKUP_STORE_ID),
+        PENDING_TEMPS_KEY,
+    );
+    return Array.isArray(stored)
+        ? stored.filter(
+              (entry): entry is PendingTemp =>
+                  isRecord(entry) &&
+                  typeof entry.url === 'string' &&
+                  typeof entry.path === 'string',
+          )
+        : [];
+}
+
+/** 改写待清理记录；本机写失败只会让残留多留一轮，不影响导出 */
+function updatePendingTemps(
+    update: (entries: PendingTemp[]) => PendingTemp[],
+): void {
+    try {
+        setObject(
+            getOrCreateMMKV(BACKUP_STORE_ID),
+            PENDING_TEMPS_KEY,
+            update(readPendingTemps()).slice(-MAX_PENDING_TEMPS),
+        );
+    } catch {
+        // 见上
+    }
+}
+
+function backupCancelled(): Error {
+    return Object.assign(new Error('Backup export cancelled'), {
+        name: 'AbortError',
+    });
+}
+
+/**
+ * 有界等待：task 结算或到点即返回（task 的失败吞掉）；外部取消立即以 AbortError 结束
+ */
+async function waitBounded(
+    task: Promise<unknown>,
+    signal: AbortSignal | undefined,
+): Promise<void> {
+    if (signal?.aborted) {
+        throw backupCancelled();
+    }
+    const timer = new AbortController();
+    const onAbort = () => timer.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+        await Promise.race([
+            task.then(
+                () => undefined,
+                () => undefined,
+            ),
+            delay(TEMP_CLEANUP_WAIT_MS, {
+                runInBackground: true,
+                signal: timer.signal,
+            }).catch(() => undefined),
+        ]);
+    } finally {
+        timer.abort();
+        signal?.removeEventListener('abort', onAbort);
+    }
+    if (signal?.aborted) {
+        throw backupCancelled();
+    }
+}
+
+/** 删除结局：删掉了或本就不在（404）都算清理完成 */
+function isGone(error: unknown): boolean {
+    return (
+        error instanceof Error && (error as { status?: unknown }).status === 404
+    );
+}
 
 /**
  * MOVE 失败后能否退回直接 PUT 正式名：服务端给了答复（带 HTTP 状态）就退，最坏退回原来直接覆盖的行为
@@ -404,7 +494,14 @@ export class Backup implements IBackup {
         }
 
         await store.ensureDir(WEBDAV_DIR);
-        await this.#publishToWebdav(store, credentials, text, sizeBytes);
+        await this.#cleanupPendingTemps(store, credentials, options?.signal);
+        await this.#publishToWebdav(
+            store,
+            credentials,
+            text,
+            sizeBytes,
+            options?.signal,
+        );
 
         return {
             location: WEBDAV_BACKUP_PATH,
@@ -415,10 +512,50 @@ export class Backup implements IBackup {
     }
 
     /**
+     * 上传前清掉此前导出中断留在同一服务器上的临时文件（有界等待、响应取消）
+     * 删掉或已不在的从记录里移除；没删成的留到下次
+     */
+    async #cleanupPendingTemps(
+        store: WebdavStore,
+        credentials: WebdavCredentials,
+        signal: AbortSignal | undefined,
+    ): Promise<void> {
+        const leftovers = readPendingTemps().filter(
+            entry => entry.url === credentials.url,
+        );
+        if (leftovers.length === 0) {
+            return;
+        }
+        const settle = (path: string) =>
+            updatePendingTemps(entries =>
+                entries.filter(
+                    entry =>
+                        entry.url !== credentials.url || entry.path !== path,
+                ),
+            );
+        await waitBounded(
+            Promise.all(
+                leftovers.map(({ path }) =>
+                    store.remove(path).then(
+                        () => settle(path),
+                        error => {
+                            if (isGone(error)) {
+                                settle(path);
+                            }
+                        },
+                    ),
+                ),
+            ),
+            signal,
+        );
+    }
+
+    /**
      * 先传到同目录临时名，再 MOVE 覆盖正式名：上传中断、超时或取消时远端上一份备份保持完好
      * MOVE 被服务端拒绝（见 canFallBackToPut）时退回直接 PUT 正式名；退回前有界地等一次临时文件删除，
-     * 免得配额被它占着导致 PUT 507
-     * 临时文件名按安装固定：中断留下的残留会被下次导出覆盖，不会越积越多
+     * 免得配额被它占着导致 PUT 507；这段等待响应取消，取消即不再 PUT
+     * 临时名每次唯一（不会被上一次的延迟删除误删），上传前记入本机待清理记录，
+     * 删掉或 MOVE 成功后移除；中断留下的残留由下次导出开头清理
      * 其余失败路径的清理用不带取消信号的连接、且不 await：已取消的信号会把 DELETE 挡回来，
      * 等它又会让失败结算再拖一份预算
      */
@@ -427,12 +564,29 @@ export class Backup implements IBackup {
         credentials: WebdavCredentials,
         text: string,
         sizeBytes: number,
+        signal: AbortSignal | undefined,
     ): Promise<void> {
-        const tempPath = `${WEBDAV_BACKUP_PATH}.${getInstallationId()}.part`;
+        const tempPath = `${WEBDAV_BACKUP_PATH}.${uuidv4()}.part`;
+        const settleTemp = () =>
+            updatePendingTemps(entries =>
+                entries.filter(
+                    entry =>
+                        entry.url !== credentials.url ||
+                        entry.path !== tempPath,
+                ),
+            );
         const discardTemp = (): Promise<void> =>
             Promise.resolve()
                 .then(() => createWebdavStore(credentials).remove(tempPath))
-                .catch(() => undefined);
+                .then(settleTemp, error => {
+                    if (isGone(error)) {
+                        settleTemp();
+                    }
+                });
+        updatePendingTemps(entries => [
+            ...entries,
+            { url: credentials.url, path: tempPath },
+        ]);
         try {
             await store.writeFile(tempPath, text, sizeBytes);
         } catch (error) {
@@ -441,20 +595,13 @@ export class Backup implements IBackup {
         }
         try {
             await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
+            settleTemp();
         } catch (error) {
             if (!canFallBackToPut(error)) {
                 discardTemp();
                 throw error;
             }
-            const waitLimit = new AbortController();
-            await Promise.race([
-                discardTemp(),
-                delay(TEMP_CLEANUP_WAIT_MS, {
-                    runInBackground: true,
-                    signal: waitLimit.signal,
-                }).catch(() => undefined),
-            ]);
-            waitLimit.abort();
+            await waitBounded(discardTemp(), signal);
             await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
         }
     }

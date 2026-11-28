@@ -64,6 +64,19 @@ jest.mock('@/infra/timer', () => ({
         }
     },
 }));
+/** 本机 MMKV 替身：待清理临时文件记录写在这里 */
+const mockKv = new Map<string, string>();
+jest.mock('@/infra/storage', () => ({
+    getOrCreateMMKV: () => ({}),
+    getObject: (_store: unknown, key: string) => {
+        const raw = mockKv.get(key);
+        return raw === undefined ? undefined : JSON.parse(raw);
+    },
+    setObject: (_store: unknown, key: string, value: unknown) => {
+        mockKv.set(key, JSON.stringify(value));
+        return true;
+    },
+}));
 jest.mock('@/infra/fileSystem', () => ({
     readUtf8File: jest.fn(),
     MalformedTextError: class extends Error {
@@ -124,6 +137,11 @@ const webdavStore = {
     moveFile: jest.fn(),
     remove: jest.fn(),
 };
+
+/** 本机记录的待清理临时文件 */
+function pendingTemps(): unknown {
+    return JSON.parse(mockKv.get('webdavPendingTemps') ?? '[]');
+}
 
 /** 让「不 await 的清理请求」跑完：它挂在几层 then 之后 */
 async function flushMicrotasks(): Promise<void> {
@@ -204,6 +222,7 @@ const emptyPlugins = { installed: [], subscriptions: [], alternatives: [] };
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockKv.clear();
     mockUnlink.mockResolvedValue(undefined);
     mockStat.mockResolvedValue({ size: 1024 } as Awaited<
         ReturnType<typeof stat>
@@ -2756,8 +2775,11 @@ describe('WebDAV 备份', () => {
 
         expect(webdavStore.ensureDir).toHaveBeenCalledWith('/MusicFree');
         const [path, text] = webdavStore.writeFile.mock.calls[0]!;
-        // 临时名按安装固定：中断残留会被下次导出覆盖，不会越积越多
-        expect(path).toBe('/MusicFree/MusicFreeBackup.json.install-xyz.part');
+        // 临时名每次唯一，上传成功后不留待清理记录
+        expect(path).toMatch(
+            /^\/MusicFree\/MusicFreeBackup\.json\.uuid-\d+\.part$/,
+        );
+        expect(pendingTemps()).toEqual([]);
         expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
         expect(webdavStore.moveFile).toHaveBeenCalledWith(
             path,
@@ -2813,6 +2835,95 @@ describe('WebDAV 备份', () => {
             );
         },
     );
+
+    it('中断残留记在本机，下次导出开头先清理再上传，清掉后移出记录', async () => {
+        configureWebdav();
+        webdavStore.writeFile.mockRejectedValueOnce(new Error('连接中断'));
+        webdavStore.remove.mockRejectedValueOnce(new Error('还是断着'));
+        const backup = makeBackup();
+
+        await expect(backup.exportBackupToWebdav()).rejects.toThrow('连接中断');
+        await flushMicrotasks();
+        const [leftover] = webdavStore.writeFile.mock.calls[0]!;
+        expect(pendingTemps()).toEqual([
+            { url: 'https://ex/dav', path: leftover },
+        ]);
+
+        webdavStore.remove.mockClear();
+        webdavStore.writeFile.mockClear();
+        await backup.exportBackupToWebdav();
+
+        expect(webdavStore.remove).toHaveBeenCalledWith(leftover);
+        expect(webdavStore.remove.mock.invocationCallOrder[0]).toBeLessThan(
+            webdavStore.writeFile.mock.invocationCallOrder[0]!,
+        );
+        const [fresh] = webdavStore.writeFile.mock.calls[0]!;
+        expect(fresh).not.toBe(leftover);
+        expect(pendingTemps()).toEqual([]);
+    });
+
+    it('别的服务器地址留下的残留不在当前服务器上删', async () => {
+        configureWebdav();
+        mockKv.set(
+            'webdavPendingTemps',
+            JSON.stringify([{ url: 'https://old/dav', path: '/x.part' }]),
+        );
+
+        await makeBackup().exportBackupToWebdav();
+
+        expect(webdavStore.remove).not.toHaveBeenCalled();
+        expect(pendingTemps()).toEqual([
+            { url: 'https://old/dav', path: '/x.part' },
+        ]);
+    });
+
+    it('清理残留期间按取消：立即以取消结束，不上传', async () => {
+        configureWebdav();
+        mockKv.set(
+            'webdavPendingTemps',
+            JSON.stringify([{ url: 'https://ex/dav', path: '/x.part' }]),
+        );
+        webdavStore.remove.mockReturnValue(new Promise(() => undefined));
+        const controller = new AbortController();
+
+        const pending = makeBackup().exportBackupToWebdav(undefined, {
+            signal: controller.signal,
+        });
+        await flushMicrotasks();
+        await new Promise(resolve => setImmediate(resolve));
+        controller.abort();
+
+        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+        expect(webdavStore.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('回退 PUT 前等待删除时按取消：立即以取消结束，不再 PUT', async () => {
+        configureWebdav();
+        webdavStore.moveFile.mockRejectedValue(
+            Object.assign(new Error('WebDAV MOVE: HTTP 405'), { status: 405 }),
+        );
+        webdavStore.remove.mockReturnValue(new Promise(() => undefined));
+        const controller = new AbortController();
+
+        const pending = makeBackup().exportBackupToWebdav(undefined, {
+            signal: controller.signal,
+        });
+        for (
+            let i = 0;
+            i < 5 && webdavStore.moveFile.mock.calls.length === 0;
+            i += 1
+        ) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        await flushMicrotasks();
+        controller.abort();
+
+        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+        expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
+        expect(classifyBackupFailure(await pending.catch(e => e))).toBe(
+            'cancelled',
+        );
+    });
 
     it('临时文件迟迟删不掉时最多等 5 秒，随后照常 PUT', async () => {
         jest.useFakeTimers();
@@ -2910,7 +3021,7 @@ describe('WebDAV 备份', () => {
         expect(result.sizeBytes).toBeGreaterThan((text as string).length);
     });
 
-    it('两次导出复用同一个按安装固定的临时名，最终都覆盖同一路径', async () => {
+    it('两次导出各用唯一临时名，最终都覆盖同一路径', async () => {
         configureWebdav();
         const backup = makeBackup();
         snapshotStarredPlaylists
@@ -2922,7 +3033,7 @@ describe('WebDAV 备份', () => {
 
         const [firstPath, firstText] = webdavStore.writeFile.mock.calls[0]!;
         const [secondPath, secondText] = webdavStore.writeFile.mock.calls[1]!;
-        expect(secondPath).toBe(firstPath);
+        expect(secondPath).not.toBe(firstPath);
         expect(webdavStore.moveFile.mock.calls).toEqual([
             [firstPath, '/MusicFree/MusicFreeBackup.json'],
             [secondPath, '/MusicFree/MusicFreeBackup.json'],
