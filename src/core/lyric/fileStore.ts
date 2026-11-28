@@ -77,7 +77,8 @@ let tempSeq = 0;
 
 /**
  * 读某首歌的自定义歌词；没有或文件损坏返回 null
- * 正文缺失或损坏（替换中途失败 / 进程退出 / 复制式移动被截断）而备份有效时读备份，并排队把它写回正文名
+ * 正文确认缺失或损坏（替换中途失败 / 进程退出 / 复制式移动被截断）而备份有效时读备份，并排队把它写回正文名；
+ * 正文只是此刻读不到（unreadable）时不回退、不写回——它可能完好，拿备份顶替会丢掉新稿
  */
 export async function readCustomLyric(
     ref: MediaRef,
@@ -87,15 +88,15 @@ export async function readCustomLyric(
     if (result.status === 'ok') {
         return result.text;
     }
+    if (result.status === 'unreadable') {
+        return null;
+    }
     const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
     if (backup.status !== 'ok') {
         return null;
     }
-    const text = backup.text;
-    enqueueCustomWrite(dest, () => restoreBackup(dest, text)).catch(
-        () => undefined,
-    );
-    return text;
+    enqueueCustomWrite(dest, () => restoreBackup(dest)).catch(() => undefined);
+    return backup.text;
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
@@ -124,12 +125,20 @@ function enqueueCustomWrite(
     return run;
 }
 
-/** 正文仍无效时用备份内容走一遍正常保存；排队执行，期间若已有新稿落地就不动 */
-async function restoreBackup(dest: string, text: LyricText): Promise<void> {
-    if ((await readText(dest)).status === 'ok') {
+/**
+ * 用备份恢复正文：排队执行，轮到时重新确认——正文仍是 missing / corrupt、备份仍有效才用备份内容走一遍正常保存
+ * 期间已有新稿落地、歌词被删除（备份随之删掉）或此刻读不到，都不动
+ */
+async function restoreBackup(dest: string): Promise<void> {
+    const current = await readText(dest);
+    if (current.status !== 'missing' && current.status !== 'corrupt') {
         return;
     }
-    await replaceCustomLyric(dest, text);
+    const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
+    if (backup.status !== 'ok') {
+        return;
+    }
+    await replaceCustomLyric(dest, backup.text);
 }
 
 /**
@@ -149,6 +158,10 @@ async function replaceCustomLyric(
     try {
         await writeFile(temp, JSON.stringify(text), 'utf8');
         const current = await readText(dest);
+        if (current.status === 'unreadable') {
+            // 读不到正文就不知道它是否完好：中止交换，原件不动
+            throw new Error('custom lyric unreadable');
+        }
         if (current.status === 'ok') {
             // 正文有效：已有的备份只会更旧，换成这份
             await removeQuietly(backup);
@@ -302,12 +315,13 @@ export async function pruneLyricCache(): Promise<void> {
 type ReadResult =
     | { status: 'ok'; text: LyricText }
     | { status: 'missing' }
-    | { status: 'corrupt' };
+    | { status: 'corrupt' }
+    | { status: 'unreadable' };
 
 /**
  * 读一份歌词文本
- * 持久化数据是系统边界：内容不可用只当损坏，不能把异常抛给取词链
- * I/O 错误当前也归入 missing——调用方尚无区分它的处置，等真有需要再细分
+ * 持久化数据是系统边界：异常不抛给取词链，而是分成三种结论——
+ * missing=确认不存在；corrupt=存在但内容不可用；unreadable=存在性或内容读取出错（文件可能完好，只是此刻读不到）
  */
 async function readText(path: string): Promise<ReadResult> {
     let raw: string;
@@ -317,7 +331,7 @@ async function readText(path: string): Promise<ReadResult> {
         }
         raw = await readFile(path, 'utf8');
     } catch {
-        return { status: 'missing' };
+        return { status: 'unreadable' };
     }
     try {
         const parsed: unknown = JSON.parse(raw);

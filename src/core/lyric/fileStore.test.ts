@@ -171,15 +171,30 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
     let failMoveAt: Set<number>;
     /** 在这些序号上模拟「复制式移动中途失败」：目标被写成半截，源保留，然后抛错 */
     let truncateMoveAt: Set<number>;
+    /** 读这些路径时 I/O 出错（文件在，只是此刻读不到） */
+    let unreadable: Set<string>;
+    /** 读这些路径时挂起，直到用例手动放行 */
+    let heldReads: Map<string, () => void>;
 
     beforeEach(() => {
         files = new Map([[DEST, lrc('old')]]);
         moveCalls = 0;
         failMoveAt = new Set();
         truncateMoveAt = new Set();
+        unreadable = new Set();
+        heldReads = new Map();
         mockExists.mockImplementation(async path => files.has(path));
         mockReadFile.mockImplementation(async path => {
+            if (unreadable.has(path)) {
+                throw new Error('EIO');
+            }
+            // 先取内容再挂起：模拟「已经读到内容、结果还没交回」
             const content = files.get(path);
+            if (heldReads.has(path)) {
+                await new Promise<void>(release =>
+                    heldReads.set(path, release),
+                );
+            }
             if (content === undefined) {
                 throw new Error('ENOENT');
             }
@@ -338,6 +353,47 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'newer' });
         expect(files.has(BAK)).toBe(false);
+    });
+
+    it('正文此刻读不到：不回退备份、不写回，两份原样保留', async () => {
+        files.set(BAK, lrc('older'));
+        unreadable.add(DEST);
+
+        expect(await readCustomLyric(REF)).toBeNull();
+        await flushPromises();
+
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(files.get(BAK)).toBe(lrc('older'));
+        expect(mockMoveFile).not.toHaveBeenCalled();
+    });
+
+    it('保存时正文读不到：中止交换，正文与备份都不动，临时文件清掉', async () => {
+        files.set(BAK, lrc('older'));
+        unreadable.add(DEST);
+
+        await expect(
+            writeCustomLyric(REF, { rawLrc: 'new' }),
+        ).rejects.toThrow();
+
+        expect(names()).toEqual([`${REF_NAME}`, `${REF_NAME}.bak`]);
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(mockMoveFile).not.toHaveBeenCalled();
+    });
+
+    it('读到备份后、写回前歌词被删除：迟到的写回不把旧稿找回来', async () => {
+        files.delete(DEST);
+        files.set(BAK, lrc('old'));
+        heldReads.set(BAK, () => undefined);
+
+        const reading = readCustomLyric(REF);
+        await flushPromises();
+        await deleteCustomLyric(REF); // 读备份期间用户删除了这首的自定义歌词
+        heldReads.get(BAK)?.();
+        heldReads.delete(BAK);
+        await reading;
+        await flushPromises();
+
+        expect(names()).toEqual([]);
     });
 
     it('删除时连同残留备份一起删，读取不会把它找回来', async () => {
