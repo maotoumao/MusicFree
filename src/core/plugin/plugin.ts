@@ -21,6 +21,8 @@ export interface PluginRuntimeDeps {
     readSource(file: string): Promise<string>;
     /** 该插件的用户变量（注入沙箱 env） */
     getUserVariables(): Record<string, string>;
+    /** 当前界面语言（注入沙箱 env.lang） */
+    getLocale(): string;
 }
 
 export class PluginImpl implements Plugin {
@@ -89,7 +91,10 @@ export class PluginImpl implements Plugin {
         return this.#definition;
     }
 
-    /** 幂等记忆化编译：缓存 in-flight promise，并发只编译一次 */
+    /**
+     * 幂等记忆化编译：缓存 in-flight promise，并发只编译一次
+     * 读源失败（IO，可能是暂时的）不记忆，下次调用重试；编译失败对同一份源码是确定的，记住不再重跑
+     */
     load(): Promise<void> {
         // 预置 versionMismatch：不编译，保持 error（其 methods 走兜底、插件不可用）
         if (
@@ -98,16 +103,39 @@ export class PluginImpl implements Plugin {
         ) {
             return Promise.resolve();
         }
-        return (this.#loadPromise ??= this.#doLoad());
+        if (!this.#loadPromise) {
+            const pending = this.#doLoad();
+            this.#loadPromise = pending;
+            pending.catch(() => {
+                if (
+                    this.#loadPromise === pending &&
+                    this.#errorReason === 'sourceUnavailable'
+                ) {
+                    this.#loadPromise = undefined;
+                }
+            });
+        }
+        return this.#loadPromise;
     }
 
     async #doLoad(): Promise<void> {
+        let source: string;
         try {
-            const source = await this.#deps.readSource(this.#file);
-            const env = createSandboxEnv(() => this.#deps.getUserVariables());
+            source = await this.#deps.readSource(this.#file);
+        } catch (e) {
+            this.#state = 'error';
+            this.#errorReason = 'sourceUnavailable';
+            throw e;
+        }
+        try {
+            const env = createSandboxEnv(
+                () => this.#deps.getUserVariables(),
+                () => this.#deps.getLocale(),
+            );
             const { definition } = compile(source, env);
             this.#definition = definition;
             this.#state = 'ready';
+            this.#errorReason = undefined;
         } catch (e) {
             this.#state = 'error';
             this.#errorReason = 'parseError';

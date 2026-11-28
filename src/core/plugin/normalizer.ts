@@ -2,7 +2,7 @@
  * 插件方法输入/输出规范化表（数据驱动，methods.ts 的归口按此表整形）
  * 只做「规范化」：platform 盖章 / 默认值 / sheet 出站归一 / 结果整形；缓存·重试·mediaMeta·本地歌词一律包在归口外（core/player·lyric·mediaMeta）
  */
-import { isFiniteNumber } from '@/utils/guards';
+import { isFiniteNumber, isNonEmptyString, isRecord } from '@/utils/guards';
 
 import type { PluginMethods } from './types';
 import type {
@@ -51,12 +51,42 @@ export function normalizeMediaItem<T extends object>(
     return { ...rest, platform } as T & { platform: string };
 }
 
-/** 批量归一；入参为 undefined 时原样返 undefined（保留可选字段语义，必填处调用方 `?? []`） */
-export function normalizeMediaItems<T extends object>(
-    items: T[] | undefined,
+/** 列表条目须是带有效 id（非空字符串或有限数字）的对象；缺 id 的条目会在列表 key 与身份上撞车 */
+function hasValidId(item: unknown): item is Record<string, unknown> {
+    return (
+        isRecord(item) && (isNonEmptyString(item.id) || isFiniteNumber(item.id))
+    );
+}
+
+/**
+ * 批量归一；入参为 undefined 时原样返 undefined（保留可选字段语义，必填处调用方 `?? []`）
+ * 插件返回不可信：非数组当空数组，丢弃非对象或缺有效 id 的条目
+ */
+function normalizeMediaItems<T extends object>(
+    items: unknown,
     platform: string,
 ): (T & { platform: string })[] | undefined {
-    return items?.map(i => normalizeMediaItem(i, platform));
+    if (items === undefined) {
+        return undefined;
+    }
+    if (!Array.isArray(items)) {
+        return [];
+    }
+    const out: (T & { platform: string })[] = [];
+    for (const item of items) {
+        if (hasValidId(item)) {
+            out.push(normalizeMediaItem(item as T, platform));
+        }
+    }
+    return out;
+}
+
+/** 详情头等单个可选媒体项：非对象视为缺省，避免把字符串等展开成字符下标对象 */
+function normalizeOptionalMediaItem<T extends object>(
+    item: unknown,
+    platform: string,
+): (T & { platform: string }) | undefined {
+    return isRecord(item) ? normalizeMediaItem(item as T, platform) : undefined;
 }
 
 /** isEnd 归一：仅显式 false 视为「还有下一页」，缺省 / 脏值一律 true（到底），杜绝未声明时无限翻页 */
@@ -299,7 +329,7 @@ export const methodNormalizers: {
     getMusicInfo: {
         // 补丁只保留显示信息：剥 platform/id/url（身份 + 音源锚点由合并方 core/player 保留，插件不得改）
         normalizeResult: result => {
-            if (!result) {
+            if (!isRecord(result)) {
                 return null;
             }
             const patch = { ...(result as Partial<MusicItem>) };
@@ -321,9 +351,7 @@ export const methodNormalizers: {
             }
             return {
                 isEnd: normalizeIsEnd(r.isEnd),
-                albumItem: r.albumItem
-                    ? normalizeMediaItem(r.albumItem, platform)
-                    : undefined,
+                albumItem: normalizeOptionalMediaItem(r.albumItem, platform),
                 musicList: normalizeMediaItems(r.musicList, platform),
             } satisfies AlbumInfoResult;
         },
@@ -349,9 +377,7 @@ export const methodNormalizers: {
             const rawItem = r.playlistItem ?? r.sheetItem;
             return {
                 isEnd: normalizeIsEnd(r.isEnd),
-                playlistItem: rawItem
-                    ? normalizeMediaItem(rawItem, platform)
-                    : undefined,
+                playlistItem: normalizeOptionalMediaItem(rawItem, platform),
                 musicList: normalizeMediaItems(r.musicList, platform),
             } satisfies PlaylistInfoResult;
         },
@@ -359,13 +385,13 @@ export const methodNormalizers: {
     },
     getTopLists: {
         normalizeResult: (result, platform) => {
-            const groups = result as PlaylistGroup[] | undefined;
-            return (
-                groups?.map(g => ({
-                    ...g,
-                    data: normalizeMediaItems(g.data, platform) ?? [],
-                })) ?? []
-            );
+            if (!Array.isArray(result)) {
+                return [];
+            }
+            return result.filter(isRecord).map(group => ({
+                ...(group as unknown as PlaylistGroup),
+                data: normalizeMediaItems(group.data, platform) ?? [],
+            }));
         },
         defaultResult: () => [] satisfies PlaylistGroup[],
     },
@@ -374,9 +400,10 @@ export const methodNormalizers: {
             const r = result as TopListInfoResult | undefined;
             return {
                 isEnd: normalizeIsEnd(r?.isEnd),
-                topListItem: r?.topListItem
-                    ? normalizeMediaItem(r.topListItem, platform)
-                    : undefined,
+                topListItem: normalizeOptionalMediaItem(
+                    r?.topListItem,
+                    platform,
+                ),
                 musicList: normalizeMediaItems(r?.musicList, platform) ?? [],
             } satisfies TopListInfoResult;
         },
@@ -423,13 +450,15 @@ export const methodNormalizers: {
     },
     importMusicItem: {
         normalizeResult: (result, platform) =>
-            result ? normalizeMediaItem(result as MusicItem, platform) : null,
+            hasValidId(result)
+                ? normalizeMediaItem(result as MusicItem, platform)
+                : null,
         defaultResult: () => null,
     },
     importPlaylist: {
         normalizeResult: (result, platform) =>
             result
-                ? normalizeMediaItems(result as MusicItem[], platform) ?? null
+                ? normalizeMediaItems<MusicItem>(result, platform) ?? null
                 : null,
         defaultResult: () => null,
     },

@@ -5,7 +5,6 @@
 import {
     exists,
     mkdir,
-    moveFile,
     readDir,
     readFile,
     unlink,
@@ -17,8 +16,17 @@ import { basePath } from '@/infra/paths';
 /** 插件源码目录 */
 const PLUGINS_DIR = `${basePath}/plugins`;
 
+/**
+ * 插件源码文件名：新装为 <sha256>.js，legacy 为 <nanoid>.js；都只含 [A-Za-z0-9_-]
+ * 文件名来自持久化注册表，读 / 删前校验，挡住被篡改成带路径分隔符的值
+ */
+const SOURCE_FILE_PATTERN = /^[A-Za-z0-9_-]+\.js$/;
+
 export class PluginSourceStore {
     #pathOf(file: string): string {
+        if (!SOURCE_FILE_PATTERN.test(file)) {
+            throw new Error(`非法插件源码文件名: ${file}`);
+        }
         return `${PLUGINS_DIR}/${file}`;
     }
 
@@ -34,21 +42,20 @@ export class PluginSourceStore {
         await writeFile(this.#pathOf(file), source, 'utf8');
     }
 
-    read(file: string): Promise<string> {
+    async read(file: string): Promise<string> {
         return readFile(this.#pathOf(file), 'utf8');
     }
 
     async list(): Promise<string[]> {
         await this.#ensureDir();
         const entries = await readDir(PLUGINS_DIR);
-        return entries.filter(it => it.isFile()).map(it => it.name);
+        // 命名不合规的文件读删都会被拒，不列出，免得对账反复把它当陌生文件处理
+        return entries
+            .filter(it => it.isFile() && SOURCE_FILE_PATTERN.test(it.name))
+            .map(it => it.name);
     }
 
-    rename(from: string, to: string): Promise<void> {
-        return moveFile(this.#pathOf(from), this.#pathOf(to));
-    }
-
-    remove(file: string): Promise<void> {
+    async remove(file: string): Promise<void> {
         return unlink(this.#pathOf(file));
     }
 }

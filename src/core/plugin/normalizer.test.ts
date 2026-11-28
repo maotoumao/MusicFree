@@ -123,3 +123,67 @@ describe('normalizeMediaItem 归一化', () => {
         ).not.toHaveProperty('createdAt');
     });
 });
+
+describe('列表结果的不可信形状', () => {
+    it('search：非数组 data 当空数组，丢弃 null / 非对象 / 缺有效 id 的条目', () => {
+        const search = methodNormalizers.search.normalizeResult!;
+        expect(search({ isEnd: false, data: { a: 1 } }, 'p')).toEqual({
+            isEnd: false,
+            data: [],
+        });
+        expect(
+            search(
+                {
+                    data: [
+                        null,
+                        'str',
+                        { title: '缺 id' },
+                        { id: '' },
+                        { id: Number.NaN },
+                        { id: 7, title: '数字 id' },
+                        { id: 'a' },
+                    ],
+                },
+                'p',
+            ),
+        ).toEqual({
+            isEnd: true,
+            data: [
+                { id: '7', title: '数字 id', platform: 'p' },
+                { id: 'a', platform: 'p' },
+            ],
+        });
+    });
+
+    it('getTopLists：非数组结果与 null 分组不抛错', () => {
+        const topLists = methodNormalizers.getTopLists.normalizeResult!;
+        expect(topLists({ title: 'x' }, 'p')).toEqual([]);
+        expect(
+            topLists(
+                [null, { title: 'g', data: 'x' }, { data: [{ id: 1 }] }],
+                'p',
+            ),
+        ).toEqual([
+            { title: 'g', data: [] },
+            { data: [{ id: '1', platform: 'p' }] },
+        ]);
+    });
+
+    it('详情头不是对象时视为缺省，musicList 非数组当空数组', () => {
+        const album = methodNormalizers.getAlbumInfo.normalizeResult!;
+        expect(album({ albumItem: 'x', musicList: 3 }, 'p')).toEqual({
+            isEnd: true,
+            albumItem: undefined,
+            musicList: [],
+        });
+    });
+
+    it('importMusicItem：缺有效 id 返回 null', () => {
+        const importItem = methodNormalizers.importMusicItem.normalizeResult!;
+        expect(importItem({ title: 'x' }, 'p')).toBeNull();
+        expect(importItem({ id: 'a' }, 'p')).toEqual({
+            id: 'a',
+            platform: 'p',
+        });
+    });
+});

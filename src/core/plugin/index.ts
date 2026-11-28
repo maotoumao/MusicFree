@@ -117,6 +117,7 @@ async function mapConcurrent<T, R>(
 
 export class PluginManager implements IPluginManager, IPluginTransfer {
     readonly #config: IConfig;
+    readonly #getLocale: PluginManagerDeps['getLocale'];
     readonly #store = new PluginSourceStore();
     readonly #meta = new PluginMeta();
     /** setup 完成注册表与源码文件同步后解除 ready 屏障；写操作会先等待该屏障，避免启动期间的更新被全量发布覆盖 */
@@ -129,6 +130,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
+        this.#getLocale = deps.getLocale;
         this.#ready = new Promise<void>(resolve => {
             this.#markReady = resolve;
         });
@@ -222,7 +224,10 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         try {
             ({ definition, supportedMethods } = compile(
                 source,
-                createSandboxEnv(() => ({})),
+                createSandboxEnv(
+                    () => ({}),
+                    () => this.#getLocale(),
+                ),
             ));
         } catch {
             return { ok: false, reason: 'parseError' };
@@ -583,7 +588,10 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 const hash = CryptoJS.SHA256(source).toString();
                 const { definition, supportedMethods } = compile(
                     source,
-                    createSandboxEnv(() => ({})),
+                    createSandboxEnv(
+                    () => ({}),
+                    () => this.#getLocale(),
+                ),
                 );
                 platform = definition.platform;
                 if (isLocalPlatform(platform)) {
@@ -804,6 +812,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 .map(plugin => plugin.srcUrl)
                 .filter((url): url is string => url !== undefined),
         );
+        const pending: PluginsTransfer['installed'][number][] = [];
         for (const entry of input.installed) {
             // 快速路径：同 srcUrl 已装 → 跳过、免联网
             if (installedSrc.has(entry.srcUrl)) {
@@ -811,14 +820,29 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 continue;
             }
             installedSrc.add(entry.srcUrl);
+            pending.push(entry);
+        }
+        // 与批量安装同一套路：有界并发取源，再按备份顺序串行提交
+        const fetched = await mapConcurrent(pending, FETCH_CONCURRENCY, entry =>
+            this.#fetchSource(entry.srcUrl),
+        );
+        for (let i = 0; i < pending.length; i += 1) {
+            const entry = pending[i];
+            const item = fetched[i];
+            if (entry === undefined || item === undefined) {
+                continue;
+            }
             let result: InstallResult;
             try {
                 // skipIfInstalled：装出的 platform 已被占（不同 srcUrl / 同源）→ 跳过、不替换现有
-                result = await this.#installOneFromUrl(
-                    entry.srcUrl,
-                    undefined,
-                    true,
-                );
+                result = item.ok
+                    ? await this.#install(
+                          item.source,
+                          entry.srcUrl,
+                          undefined,
+                          true,
+                      )
+                    : item;
             } catch {
                 // 网络错已在 #fetchSource 转成 InstallResult；逃到此处的是存储 / 内部异常
                 pluginInstallFailures.push({
@@ -1025,13 +1049,16 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
      * 不是 JSON、或 JSON 里没有 plugins 数组，都返 null（= 这不是一份清单）；空数组是合法的空清单
      */
     #parsePluginUrls(jsonText: string): string[] | null {
-        const data = safeParse<{ plugins?: { url?: string }[] }>(jsonText);
+        const data = safeParse<{ plugins?: unknown[] }>(jsonText);
         if (data === undefined || !Array.isArray(data?.plugins)) {
             return null;
         }
-        return data.plugins
-            .map(entry => entry?.url)
-            .filter((url): url is string => !!url);
+        // 清单来自网络：只收非空字符串地址，数字 / 对象等脏条目直接略过
+        return data.plugins.flatMap(entry => {
+            const url = (entry as { url?: unknown } | null)?.url;
+            const trimmed = typeof url === 'string' ? url.trim() : '';
+            return trimmed ? [trimmed] : [];
+        });
     }
 
     /** 插件要求的 App 版本 vs 当前 App；不满足=true（范围非法则宽容返 false） */
@@ -1069,6 +1096,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             {
                 readSource: file => this.#store.read(file),
                 getUserVariables: () => this.#meta.getUserVariables(platform),
+                getLocale: () => this.#getLocale(),
             },
             versionMismatch
                 ? { state: 'error', errorReason: 'versionMismatch' }

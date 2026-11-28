@@ -51,7 +51,10 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(() => ({})),
+            createSandboxEnv(
+                () => ({}),
+                () => 'zh-CN',
+            ),
         );
 
         await definition.getTopLists!();
@@ -80,7 +83,10 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(() => ({})),
+            createSandboxEnv(
+                () => ({}),
+                () => 'zh-CN',
+            ),
         );
 
         await definition.getTopLists!();
@@ -105,7 +111,10 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(() => ({})),
+            createSandboxEnv(
+                () => ({}),
+                () => 'zh-CN',
+            ),
         );
 
         await definition.getTopLists!();
@@ -131,7 +140,10 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(() => ({})),
+            createSandboxEnv(
+                () => ({}),
+                () => 'zh-CN',
+            ),
         );
 
         const cookies = await definition.getTopLists!();
@@ -158,7 +170,10 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(() => ({})),
+            createSandboxEnv(
+                () => ({}),
+                () => 'zh-CN',
+            ),
         );
 
         await definition.getTopLists!();
@@ -167,5 +182,64 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
             'fetch',
             expect.objectContaining({ url: 'https://example.com/fetch' }),
         );
+    });
+
+    it('每次编译拿到独立的 axios：插件改 defaults / 拦截器不串到其他插件', async () => {
+        const env = createSandboxEnv(
+            () => ({}),
+            () => 'zh-CN',
+        );
+        const first = compile(
+            `
+            const axios = require('axios');
+            axios.defaults.headers.common.Authorization = 'Bearer secret';
+            axios.interceptors.request.use(cfg => {
+                cfg.headers['X-From-First'] = '1';
+                return cfg;
+            });
+            module.exports = { platform: 'first' };
+            `,
+            env,
+        );
+        const second = compile(
+            `
+            const axios = require('axios');
+            module.exports = {
+                platform: 'second',
+                async getTopLists() {
+                    await axios.get('https://example.com/second');
+                    return [];
+                },
+            };
+            `,
+            env,
+        );
+
+        expect(first.definition.platform).toBe('first');
+        await second.definition.getTopLists!();
+
+        expect(captured).toHaveLength(1);
+        expect(captured[0]?.headers.get('Authorization')).toBeUndefined();
+        expect(captured[0]?.headers.get('X-From-First')).toBeUndefined();
+    });
+});
+
+describe('plugin sandbox env', () => {
+    it('env.lang 每次读取都取当前界面语言', () => {
+        let locale = 'zh-CN';
+        const env = createSandboxEnv(
+            () => ({}),
+            () => locale,
+        );
+        const { definition } = compile(
+            `module.exports = { platform: 'lang', readLang: () => env.lang };`,
+            env,
+        );
+        const readLang = (definition as unknown as { readLang(): string })
+            .readLang;
+
+        expect(readLang()).toBe('zh-CN');
+        locale = 'en-US';
+        expect(readLang()).toBe('en-US');
     });
 });

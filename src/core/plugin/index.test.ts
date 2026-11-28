@@ -193,7 +193,7 @@ function seedPlugins(plugins: Plugin[]): void {
 }
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config });
+    const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
     await manager.setup();
     return manager;
 }
@@ -293,7 +293,7 @@ describe('snapshotPlugins', () => {
 
     it('对账失败 → 拒绝快照（不产出残缺备份）', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
         await manager.setup().catch(() => undefined);
 
         await expect(manager.snapshotPlugins()).rejects.toThrow();
@@ -311,6 +311,26 @@ function transfer(over: Partial<PluginsTransfer> = {}): PluginsTransfer {
 }
 
 describe('网络地址安装：先看内容再决定怎么装', () => {
+    it('订阅清单只收非空字符串地址并去掉首尾空白，脏条目略过', async () => {
+        const manager = await setupFresh();
+        routeHttp({
+            'https://ex/s.json': JSON.stringify({
+                plugins: [
+                    { url: 1 },
+                    { url: { href: 'x' } },
+                    null,
+                    { url: '   ' },
+                    { url: '  https://ex/a.js  ' },
+                ],
+            }),
+            'https://ex/a.js': pluginSource('pa'),
+        });
+
+        const results = await manager.installFromUrl('https://ex/s.json');
+
+        expect(results).toEqual([{ ok: true, platform: 'pa' }]);
+    });
+
     it('地址不以 .json 结尾、内容却是订阅清单 → 按清单批量装，而不是当 JS 编译报解析失败', async () => {
         const manager = await setupFresh();
         routeHttp({
@@ -775,7 +795,7 @@ describe('restorePlugins', () => {
 
     it('对账失败：整段拒绝，不发起安装', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
         await manager.setup().catch(() => undefined);
         routeHttp({ 'https://ex/n.js': pluginSource('newp') });
 
@@ -899,7 +919,7 @@ describe('autoUpdate', () => {
     it('开关关：不等启动对账即返回', async () => {
         setConfig('basic.autoUpdatePlugin', false);
         // 从不 setup：#ready 永不解除，若开关判定排在其后本用例会超时
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
 
         await expect(manager.autoUpdate()).resolves.toBeUndefined();
     });
@@ -916,7 +936,7 @@ describe('autoUpdate', () => {
 
     it('启动对账失败：不更新也不记账', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
         await manager.setup().catch(() => undefined);
         seedPlugins([fakePlugin('a', { srcUrl: 'https://ex/a.js' })]);
         routeHttp({ 'https://ex/a.js': pluginSource('a', '2.0.0') });

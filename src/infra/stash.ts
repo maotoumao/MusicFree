@@ -29,8 +29,3 @@ export function claim<T>(ticket: string): T | undefined {
     entries.delete(ticket);
     return value;
 }
-
-/** 手动丢弃（极端清理用） */
-export function drop(ticket: string): void {
-    entries.delete(ticket);
-}

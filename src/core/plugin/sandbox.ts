@@ -1,6 +1,6 @@
 /**
  * 插件沙箱：Function eval 编译插件源码，注入生态硬契约库集
- * compile() 无自持业务状态（会执行插件顶层代码）；注入的 axios 是隔离实例（不污染全局），对插件开发者 API 与 legacy 完全一致
+ * compile() 无自持业务状态（会执行插件顶层代码）；注入的 axios 每次编译新建（不污染全局、插件间不共享），对插件开发者 API 与 legacy 完全一致
  */
 import axios, {
     AxiosHeaders,
@@ -123,7 +123,8 @@ function createPluginAxios(): typeof axios {
     return instance;
 }
 
-const pluginAxios = createPluginAxios();
+/** 插件可见的 require */
+type PluginRequire = (name: string) => unknown;
 
 /** 编译沙箱环境：由 createSandboxEnv 按插件用户变量 + appVersion 装配 */
 export interface SandboxEnv {
@@ -137,9 +138,11 @@ export interface SandboxEnv {
 /**
  * 装配沙箱环境：install 编译取元数据 与 PluginImpl.load 共用（env 形状单一源）
  * getUserVariables 由调用方注入（install 时 platform 未知，传 () => ({})）
+ * lang 是用户所选界面语言（非设备系统语言），每次读取都取当前值
  */
 export function createSandboxEnv(
     getUserVariables: () => Record<string, string>,
+    getLang: () => string,
 ): SandboxEnv {
     return {
         getUserVariables,
@@ -148,8 +151,9 @@ export function createSandboxEnv(
         },
         appVersion,
         os,
-        // TODO lang 暂固定 zh-CN；未来读 i18n localeAtom（用户所选界面语言，非设备系统语言）
-        lang: 'zh-CN',
+        get lang() {
+            return getLang();
+        },
     };
 }
 
@@ -166,11 +170,10 @@ const cookieShim = {
     flush: () => undefined,
 };
 
-/** 生态硬契约：插件 `require` 的库集（全 MIT → AGPL 兼容） */
-const injectedModules: Record<string, unknown> = {
+/** 生态硬契约：插件 `require` 的库集（全 MIT → AGPL 兼容）；axios 按插件另建，见 createPluginRequire */
+const sharedModules: Record<string, unknown> = {
     cheerio,
     'crypto-js': CryptoJS,
-    axios: pluginAxios,
     dayjs,
     'big-integer': bigInt,
     qs,
@@ -197,10 +200,21 @@ const METHOD_NAMES: (keyof PluginMethods)[] = [
     'importPlaylist',
 ];
 
-/** 插件源码只应 require 注入库集；未知模块直接抛错 */
-function pluginRequire(name: string): unknown {
-    if (Object.prototype.hasOwnProperty.call(injectedModules, name)) {
-        const pkg = injectedModules[name];
+/**
+ * 每次编译一份 require：axios 实例各插件独立，插件改 defaults / 拦截器不会串到别的插件
+ * 插件源码只应 require 注入库集；未知模块直接抛错
+ */
+function createPluginRequire(): PluginRequire {
+    const modules: Record<string, unknown> = {
+        ...sharedModules,
+        axios: createPluginAxios(),
+    };
+    return name => requireFrom(modules, name);
+}
+
+function requireFrom(modules: Record<string, unknown>, name: string): unknown {
+    if (Object.prototype.hasOwnProperty.call(modules, name)) {
+        const pkg = modules[name];
         // legacy 兼容：插件常 require('x').default 取库，给包回填 .default 指自身
         // 对象与函数型库都覆盖（dayjs/big-integer 是函数）；只写可扩展目标，避免冻结 namespace 抛错
         if (
@@ -226,8 +240,8 @@ const consoleShim = {
 };
 
 type PluginFactory = (
-    require: typeof pluginRequire,
-    __musicfree_require: typeof pluginRequire,
+    require: PluginRequire,
+    __musicfree_require: PluginRequire,
     module: { exports: unknown },
     exports: unknown,
     console: typeof consoleShim,
@@ -256,6 +270,7 @@ export function compile(source: string, env: SandboxEnv): CompileResult {
             '\n}',
     )() as PluginFactory;
 
+    const pluginRequire = createPluginRequire();
     factory(
         pluginRequire,
         pluginRequire,
