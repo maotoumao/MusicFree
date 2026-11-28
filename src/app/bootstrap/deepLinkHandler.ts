@@ -1,6 +1,6 @@
 import { Linking } from 'react-native';
 
-import { showToast } from '@/components/overlay';
+import { closeBlockingOverlays, showToast } from '@/components/overlay';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { t } from '@/i18n';
@@ -61,6 +61,9 @@ async function openAudio(url: string): Promise<void> {
         showOpenFailed();
         return;
     }
+    // 外部入口换歌要自己清场：栈顶已是正在播放页时 navigate 复用原 key，焦点不变、导航不会清场，
+    // 旧曲目上开着的面板（如歌词搜索）会继续对上一首生效
+    closeBlockingOverlays();
     await player.play(resolved.item, {
         preferredLocalPath: resolved.path,
     });

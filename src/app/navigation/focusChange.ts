@@ -39,6 +39,7 @@ function focusSignature(state: AnyNavigationState): string {
 /**
  * 导航状态变化过滤器：只有焦点签名变了才回调（切屏 / 抽屉开合）
  * 先用 sync 记下就绪时的初始状态；未同步过时首次变化一律视为焦点变化
+ * 同 key 换 params（如栈顶已是正在播放页时再 navigate 过去）不算焦点变化：外部入口换歌须自行清场
  */
 function createFocusChangeFilter(onFocusChange: () => void): {
     sync: (state: AnyNavigationState) => void;
@@ -59,4 +60,4 @@ function createFocusChangeFilter(onFocusChange: () => void): {
     };
 }
 
-export { createFocusChangeFilter, focusSignature };
+export { createFocusChangeFilter };

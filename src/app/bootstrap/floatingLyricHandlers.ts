@@ -5,7 +5,7 @@
  */
 import { AppState, ToastAndroid } from 'react-native';
 
-import { showToast } from '@/components/overlay';
+import { closeBlockingOverlays, showToast } from '@/components/overlay';
 import { floatingLyric } from '@/core/floatingLyric';
 import { localeAtom, t } from '@/i18n';
 import { os } from '@/infra/device';
@@ -82,6 +82,8 @@ export function subscribeFloatingLyricRequests(): void {
     floatingLyric.subscribeOpenAppRequest(() => {
         // 导航树未就绪（冷启动途中）就跳过，用户落在启动后的默认页
         if (navigationRef.isReady()) {
+            // 栈顶已是正在播放页时 navigate 复用原 key、导航不会清场，外部入口自己清
+            closeBlockingOverlays();
             navigationRef.navigate('MusicDetail');
         }
     });
