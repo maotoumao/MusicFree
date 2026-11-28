@@ -1,4 +1,7 @@
-import { createDrawerNavigator } from '@react-navigation/drawer';
+import {
+    createDrawerNavigator,
+    type DrawerContentComponentProps,
+} from '@react-navigation/drawer';
 import { useAtomValue } from 'jotai';
 import { useWindowDimensions } from 'react-native';
 
@@ -25,6 +28,14 @@ const DRAWER_MAX_WIDTH = 320;
 const DRAWER_WIDTH_RATIO = 0.82;
 
 const Drawer = createDrawerNavigator<HomeDrawerParamList>();
+
+/**
+ * 抽屉面板按元素渲染：drawerContent 是渲染函数，直接传组件会被当普通函数调用，
+ * 其 hooks 记在抽屉导航器名下而非自己的组件实例上
+ */
+function renderDrawerContent(props: DrawerContentComponentProps) {
+    return <DrawerContent {...props} />;
+}
 
 /** Home 路由 = 左侧抽屉（front 覆盖 + scrim）包裹首页内容；仅 Home 有抽屉，其余屏无 */
 export function HomeDrawer() {
@@ -59,7 +70,7 @@ export function HomeDrawer() {
                 // 库默认固定 rgba(0,0,0,.5)；改用语义 token，深色下更重、浅色下更轻
                 overlayColor: colors.mask,
             }}
-            drawerContent={DrawerContent}
+            drawerContent={renderDrawerContent}
         >
             <Drawer.Screen name="HomeContent" component={HomeScreen} />
         </Drawer.Navigator>
