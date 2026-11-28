@@ -62,7 +62,7 @@ export function runMigrations(
 }
 
 /**
- * playlist 迁移注册表工厂：deps 由 P4 装配（openStore/migrateArtwork/importedAt）
+ * playlist 迁移注册表工厂：deps 由 Playlist 装配（openStore / importedAt）
  * v1 = legacy LocalSheet.* 一次性导入干净 Playlist.*
  */
 export function playlistMigrations(

@@ -78,7 +78,7 @@ export function sortWireToMode(
     }
 }
 
-/** legacy 导入的注入依赖；P4 用 getOrCreateMMKV 装配 */
+/** legacy 导入的注入依赖；由 Playlist 用 getOrCreateMMKV 装配 */
 export interface LegacyImportDeps {
     /** 按 store id 取 MMKV 读写面 */
     openStore(id: string): MmkvReader & MmkvWriter;
@@ -104,8 +104,9 @@ type LegacyRead =
  * v0→v1：把 legacy LocalSheet.* 导入干净 Playlist.*（legacy 只读、只写 clean）
  * 损坏不静默当空：索引损坏 / legacy 存在却索引丢失 / 重复歌单 id → 中止；单歌单曲目损坏 → 跳过并计入 report；starred 损坏 → 不发空数组
  * MMKV 读写异常一律上抛（版本停 0、下次重放）；仅数据损坏才跳过
- * 自定义封面不在此迁移（文件 I/O 异步、属 M7）：一律先按自动导入，M7 惰性回读 legacy 迁移
- * favorite 的存在/归首不在此处理，留 P4 setup 聚合
+ * 自定义封面不在此迁移（迁移步骤必须同步，复制文件是异步 I/O）：一律先按自动导入，
+ * 由 Playlist setup 之后经 readLegacyArtworkSources 异步补迁
+ * favorite 的存在/归首不在此处理，由 Playlist setup 水合时保证
  */
 export function importLegacyIntoV1(deps: LegacyImportDeps): LegacyImportReport {
     const index = readLegacyData(deps.openStore(LEGACY_INDEX_STORE_ID));
@@ -321,9 +322,9 @@ function stripWireFields(source: Record<string, unknown>): MusicItem {
 export interface DecodedLegacySummary {
     readonly summary: StoredPlaylistSummary;
     /**
-     * legacy 自定义封面源（file:// 值）；仅候选、非最终
-     * M5c/M7 据此定位持久副本（页面编辑器把 cache uri 存进 coverImg，但持久副本恒在 ${dataPath}sheet<id>.<扩展名>）
-     * 复制进托管目录并回读校验成功后才升级 summary 的 hasCustomArtwork/artwork；失败留自动
+     * legacy 自定义封面源（file:// 值，可能带 #时间戳）；仅候选、非最终
+     * legacy 编辑歌单时把所选图片复制到 ${basePath}/data/sheet<id>.<扩展名>，coverImg 存的就是该副本路径
+     * 复制进托管目录成功后才升级 summary 的 hasCustomArtwork/artwork；失败留自动
      */
     readonly customArtworkSource?: string;
 }
@@ -331,7 +332,8 @@ export interface DecodedLegacySummary {
 /**
  * 解码 legacy 歌单摘要（LocalSheet.music-sheets/data 单条）为干净 StoredPlaylistSummary
  * 只要求 id（本地歌单身份，platform 恒本地、隐含不落）；无有效 id 返回 undefined 丢弃
- * 封面默认自动（hasCustomArtwork=false、不落 artwork、运行时取自动封面）；file:// 封面另出 customArtworkSource 交 M5c 迁移文件后再定夺，避免把可能失效的 cache uri 当最终 artwork
+ * 封面默认自动（hasCustomArtwork=false、不落 artwork、运行时取自动封面）；file:// 封面另出 customArtworkSource，
+ * 复制文件成功后再定夺，避免把可能已失效的路径当最终 artwork
  * createdAt 优先 legacy createAt，缺失（favorite / 早期歌单）回落 importedAt
  * @param musicCount 曲目解码后的数量（legacy worksNum 忽略）
  * @param importedAt 缺 createAt 时的回退时间戳
@@ -366,6 +368,30 @@ export function decodeLegacySummary(
     return isFileUri(cover)
         ? { summary, customArtworkSource: cover }
         : { summary };
+}
+
+/**
+ * 读 legacy 索引中设过自定义封面的歌单：歌单 id → 封面源（file://）
+ * 导入保留了 legacy 歌单 id，故可按 id 对回当前歌单；索引缺失或损坏时返回空表
+ */
+export function readLegacyArtworkSources(
+    openStore: (id: string) => MmkvReader,
+): ReadonlyMap<string, string> {
+    const sources = new Map<string, string>();
+    const index = readLegacyData(openStore(LEGACY_INDEX_STORE_ID));
+    if (index.kind !== 'array') {
+        return sources;
+    }
+    for (const entry of index.value) {
+        const decoded = decodeLegacySummary(entry, 0, 0);
+        if (
+            decoded?.customArtworkSource !== undefined &&
+            !sources.has(decoded.summary.id)
+        ) {
+            sources.set(decoded.summary.id, decoded.customArtworkSource);
+        }
+    }
+    return sources;
 }
 
 /**

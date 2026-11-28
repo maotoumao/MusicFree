@@ -13,6 +13,7 @@ import { isLocalPlatform, LOCAL_MEDIA_PLATFORM, mediaKey } from '@/utils/media';
 import { clampToMaxLength } from '@/utils/text';
 
 import { persistArtwork, removeArtwork } from './artworkStore';
+import { readLegacyArtworkSources } from './legacyImport';
 import { playlistMigrations, runMigrations } from './migrations';
 import { MusicCollection } from './musicCollection';
 import {
@@ -95,6 +96,9 @@ const noop = (): void => {};
 function detach(task: Promise<unknown>): void {
     task.catch(noop);
 }
+
+/** Playlist.index 内的标记：legacy 自定义封面已补迁过，不再重跑 */
+const LEGACY_ARTWORK_IMPORTED_KEY = '$legacyArtworkImported';
 
 /** 新歌单 id 的进程内计数器，配合时钟保证唯一 */
 let idCounter = 0;
@@ -184,7 +188,65 @@ export class Playlist
             }
         }
         this.#flushLocalDataIssues();
+        if (this.#status === 'ready') {
+            detach(this.#importLegacyArtwork());
+        }
         return Promise.resolve();
+    }
+
+    /**
+     * legacy 自定义歌单封面的一次性补迁，不阻塞启动
+     * 迁移步骤只导摘要（必须同步，做不了文件 I/O），封面文件在此复制进托管目录后回写摘要
+     * 只补当前仍为自动封面的同 id 歌单；复制或写索引失败静默保留自动封面
+     * 跑完打标不再重跑；打标前中断则下次重跑，已有自定义封面的歌单会被跳过，故可重放
+     */
+    async #importLegacyArtwork(): Promise<void> {
+        if (this.#index.getNumber(LEGACY_ARTWORK_IMPORTED_KEY) === 1) {
+            return;
+        }
+        const sources = readLegacyArtworkSources(getOrCreateMMKV);
+        for (const [id, source] of sources) {
+            if (!this.#needsArtwork(id)) {
+                continue;
+            }
+            let managed: string;
+            try {
+                managed = await persistArtwork(id, source);
+            } catch {
+                continue;
+            }
+            await this.#enqueue(() => {
+                // 复制期间用户可能已删歌单或自己设了封面：以当时的摘要为准
+                const index = this.#summaries.findIndex(s => s.id === id);
+                const summary = this.#summaries[index];
+                if (
+                    this.#status !== 'ready' ||
+                    !summary ||
+                    summary.hasCustomArtwork
+                ) {
+                    detach(removeArtwork(managed));
+                    return;
+                }
+                this.#commitSummaries(
+                    this.#replaceAt(index, {
+                        ...summary,
+                        hasCustomArtwork: true,
+                        artwork: managed,
+                    }),
+                );
+                this.#refreshDetail(id);
+            }).catch(() => {
+                // 写索引失败：清掉刚复制的托管文件，保留自动封面
+                detach(removeArtwork(managed));
+            });
+        }
+        this.#index.set(LEGACY_ARTWORK_IMPORTED_KEY, 1);
+    }
+
+    /** 该歌单是否存在且仍为自动封面 */
+    #needsArtwork(id: string): boolean {
+        const summary = this.#summaries.find(s => s.id === id);
+        return summary !== undefined && !summary.hasCustomArtwork;
     }
 
     /**

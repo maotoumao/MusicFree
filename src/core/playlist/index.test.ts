@@ -545,6 +545,124 @@ describe('setLocalPlaylistArtwork', () => {
     });
 });
 
+describe('legacy 自定义封面补迁', () => {
+    const LEGACY_COVER =
+        'file:///storage/emulated/0/Android/data/x/files/data/sheet1.jpg#1700';
+
+    /** 让 setup 后不 await 的补迁任务跑完 */
+    async function settle(): Promise<void> {
+        for (let i = 0; i < 10; i += 1) {
+            await Promise.resolve();
+        }
+    }
+
+    function seedLegacyWithCover(): void {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([
+                { id: '1', title: 'Legacy A', coverImg: LEGACY_COVER },
+                { id: '2', title: 'Legacy B', coverImg: 'https://remote/x.jpg' },
+            ]),
+        );
+    }
+
+    it('迁移后把 legacy 封面复制进托管目录并回写摘要，只做一次', async () => {
+        seedLegacyWithCover();
+        mockPersist.mockResolvedValue('file:///managed/1.jpg');
+
+        const playlist = await setupFresh();
+        await settle();
+
+        expect(mockPersist).toHaveBeenCalledTimes(1);
+        expect(mockPersist).toHaveBeenCalledWith('1', LEGACY_COVER);
+        const summary = readPersistedIndex().find(p => p.id === '1')!;
+        expect(summary).toMatchObject({
+            hasCustomArtwork: true,
+            artwork: 'file:///managed/1.jpg',
+        });
+        expect(
+            playlist.getLocalPlaylists().find(p => p.id === '1')!
+                .hasCustomArtwork,
+        ).toBe(true);
+
+        mockPersist.mockClear();
+        await setupFresh();
+        await settle();
+        expect(mockPersist).not.toHaveBeenCalled();
+    });
+
+    it('setup 不等补迁完成', async () => {
+        seedLegacyWithCover();
+        mockPersist.mockReturnValue(new Promise<string>(() => undefined));
+
+        const playlist = await setupFresh();
+
+        expect(playlist.getStatus()).toBe('ready');
+        expect(
+            playlist.getLocalPlaylists().find(p => p.id === '1')!
+                .hasCustomArtwork,
+        ).toBe(false);
+    });
+
+    it('legacy 副本不可读时静默保留自动封面，且不再重试', async () => {
+        seedLegacyWithCover();
+        mockPersist.mockRejectedValue(new Error('封面源不可读或为空'));
+
+        await setupFresh();
+        await settle();
+
+        expect(
+            readPersistedIndex().find(p => p.id === '1')!.hasCustomArtwork,
+        ).toBe(false);
+        expect(errorLog.capture).not.toHaveBeenCalled();
+        mockPersist.mockClear();
+        await setupFresh();
+        await settle();
+        expect(mockPersist).not.toHaveBeenCalled();
+    });
+
+    it('复制期间用户已自设封面：不覆盖，并清掉刚复制的文件', async () => {
+        seedLegacyWithCover();
+        let finishCopy!: (uri: string) => void;
+        mockPersist.mockReturnValueOnce(
+            new Promise<string>(resolve => {
+                finishCopy = resolve;
+            }),
+        );
+        const playlist = await setupFresh();
+        mockPersist.mockResolvedValueOnce('file:///managed/user.jpg');
+        await playlist.setLocalPlaylistArtwork('1', 'file:///picked.jpg');
+
+        finishCopy('file:///managed/legacy.jpg');
+        await settle();
+
+        expect(readPersistedIndex().find(p => p.id === '1')!.artwork).toBe(
+            'file:///managed/user.jpg',
+        );
+        expect(mockRemove).toHaveBeenCalledWith('file:///managed/legacy.jpg');
+    });
+
+    it('已有自定义封面的歌单不补迁', async () => {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([{ id: 'a', coverImg: LEGACY_COVER }]),
+        );
+        seedIndex([
+            favoriteSummary(),
+            {
+                ...userSummary('a'),
+                hasCustomArtwork: true,
+                artwork: 'file:///managed/mine.jpg',
+            },
+        ]);
+
+        await setupFresh();
+        await settle();
+
+        expect(mockPersist).not.toHaveBeenCalled();
+    });
+});
+
 describe('迁移接线', () => {
     it('setup 跑 v0→v1：把 legacy 歌单导入干净 index', async () => {
         getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
@@ -1108,7 +1226,7 @@ describe('删歌单驱逐缓存', () => {
     });
 });
 
-describe('P4b 回归', () => {
+describe('持久化回归', () => {
     it('reorder 后重启仍保持手动序（持久化 manual）', async () => {
         seedIndex([favoriteSummary(), userSummary('a')]);
         seedMusic('a', [
