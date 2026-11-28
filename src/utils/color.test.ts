@@ -22,6 +22,14 @@ function lcg(seed: number): () => number {
     };
 }
 
+/** 按 IEEE 754 位模式把正数 x 挪动若干个最小精度单位（ulp） */
+function nudgeUlps(x: number, steps: number): number {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, x);
+    view.setBigUint64(0, view.getBigUint64(0) + BigInt(steps));
+    return view.getFloat64(0);
+}
+
 describe('hsvaToHex', () => {
     // 扫整数网格，而不是随机采样：两种实现的差异只发生在浮点 .5 舍入平局上，
     // 那是零测度事件——随机取 double 抽不中（我最初就是这么写的，报 0 失配，是假测试）。
@@ -85,20 +93,30 @@ describe('hsvaToHex', () => {
         },
     );
 
-    // s/v 以 0–1 传入，colord 却先收百分数再 /100：两条换算差一个 ulp，就会在 .5 舍入边界上差一阶
-    it('0–1 输入的换算与 colord 一致（.5 舍入边界回归）', () => {
+    // colord 的 s/v 先乘成百分数、夹到 0–100 再除回 0–1；在通道取整的翻阶点附近，
+    // 这条换算与直接用 0–1 输入会落到相邻色阶，故须照它的顺序换算
+    it('0–1 输入的换算与 colord 一致（翻阶点回归）', () => {
         expect(hsvaToHex(0, 0, 0.21764705882156862, 1)).toBe('#373737');
         expect(viaColord(0, 0, 0.21764705882156862, 1)).toBe('#373737');
+
         const mismatches: string[] = [];
-        // 灰阶上每一阶的 .5 边界附近都扫一遍（v 取 (k+0.5)/255 及其前后各一个 ulp 级扰动）
+        const check = (h: number, s: number, v: number) => {
+            const mine = hsvaToHex(h, s, v, 1);
+            const theirs = viaColord(h, s, v, 1);
+            if (mine !== theirs && mismatches.length < 5) {
+                mismatches.push(`hsv(${h},${s},${v}) ${mine} ≠ ${theirs}`);
+            }
+        };
         for (let k = 0; k < 255; k++) {
-            for (const eps of [-1e-12, 0, 1e-12]) {
-                const v = (k + 0.5) / 255 + eps;
-                const mine = hsvaToHex(0, 0, v, 1);
-                const theirs = viaColord(0, 0, v, 1);
-                if (mine !== theirs && mismatches.length < 5) {
-                    mismatches.push(`v=${v} ${mine} ≠ ${theirs}`);
-                }
+            // 通道值 c 使 round(255e9 * c) 恰在 (k + 0.5)e9 上下翻转的位置：翻阶点
+            const flip = ((k + 0.5) * 1e9 - 0.5) / 255e9;
+            for (let step = -4; step <= 4; step++) {
+                const x = nudgeUlps(flip, step);
+                // v 通道：灰阶与固定饱和度两种
+                check(0, 0, x);
+                check(210, 0.5, x);
+                // s 通道：v = 1 时最低通道 = 1 − s，取 s = 1 − x 让它落在翻阶点上
+                check(0, 1 - x, 1);
             }
         }
         expect(mismatches).toEqual([]);
