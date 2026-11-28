@@ -196,6 +196,8 @@ export interface BackupExportResult {
     readonly sizeBytes: number;
     /** 超出协议约定的跨端互通保证区间；不阻断导出，由 UX 提示 */
     readonly exceedsInteropGuarantee: boolean;
+    /** 体积超出本端可读上限：本机当前版本也无法恢复这份备份 */
+    readonly exceedsReadLimit: boolean;
 }
 
 /** 供 UX 使用的备份编排能力（写 = 组装信封；读 = 解析归一） */

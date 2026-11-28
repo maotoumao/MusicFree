@@ -352,6 +352,7 @@ export class Backup implements IBackup {
                 location: uri,
                 sizeBytes: file.sizeBytes,
                 exceedsInteropGuarantee: file.exceedsInteropGuarantee,
+                exceedsReadLimit: file.sizeBytes > MAX_INTEROP_FILE_BYTES,
             };
         } finally {
             // 临时文件的所有权到此为止，交付成败都清掉
@@ -394,6 +395,8 @@ export class Backup implements IBackup {
             sizeBytes,
             exceedsInteropGuarantee:
                 countMusicItems(envelope.sections) > MAX_INTEROP_MUSIC_ITEMS,
+            // 超限的已在上传前拒绝
+            exceedsReadLimit: false,
         };
     }
 

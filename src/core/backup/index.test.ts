@@ -605,6 +605,20 @@ describe('exportBackupToDownloads', () => {
         jest.useRealTimers();
     });
 
+    it.each([
+        ['恰好 64 MiB 仍可读回', 64 * 1024 * 1024, false],
+        ['超过 64 MiB 本机也读不回', 64 * 1024 * 1024 + 1, true],
+    ])('%s', async (_name, bytes, expected) => {
+        const fake = fakeWriter();
+        fake.setBytes(bytes);
+        mockCreateTextFileWriter.mockReturnValue(fake.writer);
+
+        const result = await makeBackup().exportBackupToDownloads();
+
+        expect(result.exceedsReadLimit).toBe(expected);
+        expect(result.exceedsInteropGuarantee).toBe(expected);
+    });
+
     it('交付失败也清掉临时文件并抛出', async () => {
         mockSaveToDownloads.mockRejectedValue(new Error('存储空间不足'));
 
@@ -2768,6 +2782,7 @@ describe('WebDAV 备份', () => {
             webdavStore.writeFile.mock.invocationCallOrder[0]!,
         );
         expect(webdavStore.moveFile).not.toHaveBeenCalled();
+        expect(result.exceedsReadLimit).toBe(false);
         expect(webdavStore.remove).not.toHaveBeenCalled();
         // 上传的就是完整信封，且没绕道本地临时文件
         expect(JSON.parse(text as string)).toMatchObject({

@@ -103,11 +103,26 @@ export function useExportBackup(): (decision: BackupExportDecision) => void {
                     );
                     return;
                 }
-                // 导出成功但对端可能读不了：这条得让用户真正看到，不塞进一闪而过的 toast
-                await showAlertDialog({
-                    title: t('backupRestore.export.interopWarning.title'),
-                    message: t('backupRestore.export.interopWarning.message'),
-                });
+                // 导出成功但读不回：这条得让用户真正看到，不塞进一闪而过的 toast
+                await showAlertDialog(
+                    result.exceedsReadLimit
+                        ? {
+                              title: t(
+                                  'backupRestore.export.overReadLimit.title',
+                              ),
+                              message: t(
+                                  'backupRestore.export.overReadLimit.message',
+                              ),
+                          }
+                        : {
+                              title: t(
+                                  'backupRestore.export.interopWarning.title',
+                              ),
+                              message: t(
+                                  'backupRestore.export.interopWarning.message',
+                              ),
+                          },
+                );
             })
                 .catch((error: unknown) => {
                     const failure = classifyBackupFailure(error);

@@ -1351,6 +1351,10 @@
             "interopWarning": {
                 "title": "Backup finished",
                 "message": "This backup is large or holds a lot of songs, so other devices or versions may not be able to read it."
+            },
+            "overReadLimit": {
+                "title": "Backup finished",
+                "message": "Your backup was saved to the default download folder. It exceeds 64 MiB, so this version of MusicFree can’t restore it, even on this device. Select fewer items in “What to back up,” then choose “Save to Downloads” again."
             }
         },
         "webdav": {
