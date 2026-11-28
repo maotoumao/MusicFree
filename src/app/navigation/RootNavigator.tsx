@@ -58,7 +58,8 @@ export function RootNavigator() {
                 animation: 'slide_from_right',
                 // 被压在栈下的页不再响应状态变化重渲（每页都有播放条，进度一拍就是一整栈重渲）；
                 // 转场开始即解冻，回到该页时一次补齐。没有页面依赖失焦期间的渲染
-                // 约束：解冻会重跑 layout effect，其中有副作用的（如复位滚动）须自行判断依赖是否真变
+                // 约束：解冻会重跑 layout effect，其中有副作用的（如复位滚动）须自行判断依赖是否真变；
+                // 失焦期间仍要提交状态的页（编辑页保存后自行离栈）在各自路由上单独关掉
                 freezeOnBlur: true,
             }}
         >
@@ -88,11 +89,17 @@ export function RootNavigator() {
                 name="PlaylistEditor"
                 component={PlaylistEditorScreen}
             />
+            {/* 编辑页不冻结：保存成功后要提交「已写入」状态再把自己移出栈，被压到更深时冻结会让离页推迟到它重回栈顶下一页 */}
             <Stack.Screen
                 name="EditPlaylistInfo"
                 component={EditPlaylistInfoScreen}
+                options={{ freezeOnBlur: false }}
             />
-            <Stack.Screen name="EditLyric" component={EditLyricScreen} />
+            <Stack.Screen
+                name="EditLyric"
+                component={EditLyricScreen}
+                options={{ freezeOnBlur: false }}
+            />
             <Stack.Screen
                 name="MusicSelection"
                 component={MusicSelectionScreen}
