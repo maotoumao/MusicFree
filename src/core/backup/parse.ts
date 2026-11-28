@@ -31,7 +31,7 @@ interface NormalizedMusicSheets {
 }
 
 function noInvalidEntries(): BackupInvalidEntries {
-    return { playlists: 0, music: 0, starredPlaylists: 0 };
+    return { playlists: 0, music: 0, starredPlaylists: 0, starredMusic: 0 };
 }
 
 /** 是否为有 platform + id 的合法媒体引用 */
@@ -88,8 +88,9 @@ function normalizeMusicList(raw: readonly unknown[]): {
  * 数字 id → 字符串；废弃 coverImg → artwork（仅 artwork 缺失时补）随后移除别名；title/artist/artwork/description 非字符串则删
  * 旧拼写 createAt → canonical createdAt（保留旧键，与 core/plugin 入口归一一致，实时数据与恢复数据同形）
  * 内嵌 musicList 逐项按 MusicItem 归一并丢弃无效曲目；不是数组则移除
+ * 返回丢弃的内嵌曲目数
  */
-function normalizeStarredHead(rec: Record<string, unknown>): void {
+function normalizeStarredHead(rec: Record<string, unknown>): number {
     if (isFiniteNumber(rec.id)) {
         rec.id = String(rec.id);
     }
@@ -111,11 +112,13 @@ function normalizeStarredHead(rec: Record<string, unknown>): void {
             delete rec[field];
         }
     }
-    if (Array.isArray(rec.musicList)) {
-        rec.musicList = normalizeMusicList(rec.musicList).musicList;
-    } else {
+    if (!Array.isArray(rec.musicList)) {
         delete rec.musicList;
+        return 0;
     }
+    const { musicList, invalid } = normalizeMusicList(rec.musicList);
+    rec.musicList = musicList;
+    return invalid;
 }
 
 /**
@@ -242,27 +245,34 @@ function normalizeMusicSheets(
 
 /**
  * 归一 starredPlaylists：数组内逐项规范收藏歌单头（含内嵌 musicList）的 App 字段
- * 缺 platform + id 或属本地平台的条目丢弃并计数（收藏只收远程歌单）；去重仍交端口
+ * 缺 platform + id 或属本地平台的条目丢弃并计数（收藏只收远程歌单）；保留条目的内嵌无效曲目另计；去重仍交端口
  */
-function normalizeStarredPlaylists(
-    raw: unknown,
-): { playlists: readonly StarredPlaylist[]; invalid: number } | undefined {
+function normalizeStarredPlaylists(raw: unknown):
+    | {
+          playlists: readonly StarredPlaylist[];
+          invalid: number;
+          invalidMusic: number;
+      }
+    | undefined {
     if (!Array.isArray(raw)) {
         return undefined;
     }
     const playlists: Record<string, unknown>[] = [];
+    let invalidMusic = 0;
     for (const item of raw) {
         if (!isRecord(item)) {
             continue;
         }
-        normalizeStarredHead(item);
+        const droppedMusic = normalizeStarredHead(item);
         if (hasMediaIdentity(item) && !isLocalPlatform(item.platform as string)) {
             playlists.push(item);
+            invalidMusic += droppedMusic;
         }
     }
     return {
         playlists: playlists as unknown as readonly StarredPlaylist[],
         invalid: raw.length - playlists.length,
+        invalidMusic,
     };
 }
 
@@ -409,6 +419,7 @@ function parseV2(
     if (starred) {
         sections.starredPlaylists = starred.playlists;
         invalidEntries.starredPlaylists = starred.invalid;
+        invalidEntries.starredMusic = starred.invalidMusic;
     }
     const plugins = normalizePlugins(rawSections.plugins);
     if (plugins) {

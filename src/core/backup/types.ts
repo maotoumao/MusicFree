@@ -92,10 +92,22 @@ export interface MusicSheetsRestoreResult extends LocalPlaylistRestoreResult {
     invalidPlaylistsSkipped: number;
 }
 
+/**
+ * 收藏歌单段恢复计数：端口计数之外，加上解析时丢弃的无效条目
+ * 端口的 starredSkipped 只表示已收藏 / 批内重复等预期内的跳过，不含这两项
+ */
+export interface StarredPlaylistsRestoreResult
+    extends StarredPlaylistRestoreResult {
+    /** 结构无效而丢弃的收藏歌单条目数 */
+    invalidStarredSkipped: number;
+    /** 保留的收藏歌单里结构无效而丢弃的内嵌曲目数 */
+    invalidMusicSkipped: number;
+}
+
 /** 逐段恢复结局汇总；段间互不回滚，某段失败不影响其余段 */
 export interface RestoreBackupResult {
     musicSheets: RestoreSectionOutcome<MusicSheetsRestoreResult>;
-    starredPlaylists: RestoreSectionOutcome<StarredPlaylistRestoreResult>;
+    starredPlaylists: RestoreSectionOutcome<StarredPlaylistsRestoreResult>;
     plugins: RestoreSectionOutcome<PluginsRestoreResult>;
     mediaMeta: RestoreSectionOutcome<MediaMetaRestoreResult>;
     settings: RestoreSectionOutcome<SettingsRestoreResult>;
@@ -137,6 +149,8 @@ export interface BackupInvalidEntries {
     music: number;
     /** starredPlaylists 段中的收藏歌单条目 */
     starredPlaylists: number;
+    /** starredPlaylists 段保留下来的收藏歌单里内嵌的曲目 */
+    starredMusic: number;
 }
 
 /**

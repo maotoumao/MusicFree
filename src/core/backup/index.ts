@@ -711,6 +711,7 @@ export class Backup implements IBackup {
             playlists: 0,
             music: 0,
             starredPlaylists: 0,
+            starredMusic: 0,
         };
 
         // 段间串行：结果顺序确定、错误归属清晰（协议允许插件段并行，但不强制）
@@ -728,7 +729,7 @@ export class Backup implements IBackup {
                       this.#playlist,
                       sections.starredPlaylists,
                       options.mode,
-                      invalid.starredPlaylists,
+                      invalid,
                   )
                 : notSelectedOutcome(),
             plugins: want.has('plugins')

@@ -11,6 +11,7 @@ import type {
     BackupSettings,
     MusicSheetsRestoreResult,
     RestoreBackupResult,
+    StarredPlaylistsRestoreResult,
     RestoreSectionOutcome,
     SettingsRestoreResult,
 } from './types';
@@ -25,7 +26,6 @@ import type {
     IStarredTransfer,
     LocalPlaylistTransferItem,
     StarredPlaylist,
-    StarredPlaylistRestoreResult,
 } from '@/core/playlist';
 import type {
     IPluginTransfer,
@@ -88,7 +88,10 @@ export function classifyRestoreResult(
             result.plugins.counts.pluginInstallFailures.length > 0) ||
         (result.musicSheets.status === 'ok' &&
             (result.musicSheets.counts.invalidMusicSkipped > 0 ||
-                result.musicSheets.counts.invalidPlaylistsSkipped > 0));
+                result.musicSheets.counts.invalidPlaylistsSkipped > 0)) ||
+        (result.starredPlaylists.status === 'ok' &&
+            (result.starredPlaylists.counts.invalidStarredSkipped > 0 ||
+                result.starredPlaylists.counts.invalidMusicSkipped > 0));
     return lostContent ? 'partial' : 'clean';
 }
 
@@ -203,18 +206,21 @@ export async function restoreMusicSheetsSection(
 
 /**
  * 恢复 starredPlaylists 段：缺段恒 no-op；空数组在 overwrite 下即清空全部收藏
- * 解析时丢过条目：overwrite 整段拒绝；append 照常合入并把丢弃数计入 starredSkipped
+ * 解析时丢过收藏条目或其内嵌曲目：overwrite 整段拒绝；append 照常合入并单独计数
  */
 export async function restoreStarredPlaylistsSection(
     port: IStarredTransfer,
     starred: readonly StarredPlaylist[] | undefined,
     mode: BackupRestoreMode,
-    invalidCount: number,
-): Promise<RestoreSectionOutcome<StarredPlaylistRestoreResult>> {
+    invalid: Pick<BackupInvalidEntries, 'starredPlaylists' | 'starredMusic'>,
+): Promise<RestoreSectionOutcome<StarredPlaylistsRestoreResult>> {
     if (starred === undefined) {
         return { status: 'skipped', reason: 'absent' };
     }
-    if (mode === 'overwrite' && invalidCount > 0) {
+    if (
+        mode === 'overwrite' &&
+        (invalid.starredPlaylists > 0 || invalid.starredMusic > 0)
+    ) {
         return invalidSectionOutcome();
     }
     try {
@@ -223,7 +229,8 @@ export async function restoreStarredPlaylistsSection(
             status: 'ok',
             counts: {
                 ...counts,
-                starredSkipped: counts.starredSkipped + invalidCount,
+                invalidStarredSkipped: invalid.starredPlaylists,
+                invalidMusicSkipped: invalid.starredMusic,
             },
         };
     } catch (error) {

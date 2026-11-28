@@ -717,6 +717,7 @@ describe('parseBackup', () => {
             playlists: 2,
             music: 2,
             starredPlaylists: 2,
+            starredMusic: 2,
         });
     });
 
@@ -1761,6 +1762,7 @@ describe('本地曲门控', () => {
 });
 
 const NO_INVALID = { playlists: 0, music: 0 };
+const NO_STARRED_INVALID = { starredPlaylists: 0, starredMusic: 0 };
 
 describe('恢复模式敏感段', () => {
     const localPort = { restoreLocalPlaylists: jest.fn() };
@@ -1790,7 +1792,7 @@ describe('恢复模式敏感段', () => {
                 starred,
                 undefined,
                 'overwrite',
-                0,
+                NO_STARRED_INVALID,
             ),
         ).toEqual({ status: 'skipped', reason: 'absent' });
         expect(localPort.restoreLocalPlaylists).not.toHaveBeenCalled();
@@ -1807,12 +1809,17 @@ describe('恢复模式敏感段', () => {
             starred,
             [],
             'overwrite',
-            0,
+            NO_STARRED_INVALID,
         );
 
         expect(outcome).toEqual({
             status: 'ok',
-            counts: { starredAdded: 0, starredSkipped: 0 },
+            counts: {
+                starredAdded: 0,
+                starredSkipped: 0,
+                invalidStarredSkipped: 0,
+                invalidMusicSkipped: 0,
+            },
         });
         expect(starredPort.restoreStarredPlaylists).toHaveBeenCalledWith(
             [],
@@ -1902,24 +1909,45 @@ describe('恢复模式敏感段', () => {
         });
     });
 
-    it('overwrite 下 starredPlaylists 解析时丢过条目 → 整段拒绝；append 计入跳过数', async () => {
-        expect(
-            await restoreStarredPlaylistsSection(starred, [], 'overwrite', 1),
-        ).toMatchObject({
-            status: 'failed',
-            errorCode: 'BACKUP_SECTION_INVALID',
-        });
-        expect(starredPort.restoreStarredPlaylists).not.toHaveBeenCalled();
+    it.each([
+        ['收藏条目', { starredPlaylists: 1, starredMusic: 0 }],
+        ['收藏内嵌曲目', { starredPlaylists: 0, starredMusic: 1 }],
+    ])(
+        'overwrite 下 starredPlaylists 解析时丢过%s → 整段拒绝，不调端口',
+        async (_name, invalid) => {
+            expect(
+                await restoreStarredPlaylistsSection(
+                    starred,
+                    [],
+                    'overwrite',
+                    invalid,
+                ),
+            ).toMatchObject({
+                status: 'failed',
+                errorCode: 'BACKUP_SECTION_INVALID',
+            });
+            expect(starredPort.restoreStarredPlaylists).not.toHaveBeenCalled();
+        },
+    );
 
+    it('append 下收藏的无效条目与内嵌曲目单独计数，不混进重复跳过数', async () => {
         starredPort.restoreStarredPlaylists.mockResolvedValue({
             starredAdded: 1,
             starredSkipped: 1,
         });
         expect(
-            await restoreStarredPlaylistsSection(starred, [], 'append', 2),
+            await restoreStarredPlaylistsSection(starred, [], 'append', {
+                starredPlaylists: 2,
+                starredMusic: 3,
+            }),
         ).toEqual({
             status: 'ok',
-            counts: { starredAdded: 1, starredSkipped: 3 },
+            counts: {
+                starredAdded: 1,
+                starredSkipped: 1,
+                invalidStarredSkipped: 2,
+                invalidMusicSkipped: 3,
+            },
         });
     });
 
@@ -1929,7 +1957,12 @@ describe('恢复模式敏感段', () => {
         );
 
         expect(
-            await restoreStarredPlaylistsSection(starred, [], 'append', 0),
+            await restoreStarredPlaylistsSection(
+                starred,
+                [],
+                'append',
+                NO_STARRED_INVALID,
+            ),
         ).toEqual({
             status: 'failed',
             message: '磁盘写失败',
@@ -2045,6 +2078,42 @@ describe('restoreBackup 编排', () => {
             },
         });
         expect(classifyRestoreResult(result)).toBe('partial');
+    });
+
+    it('收藏内嵌曲目损坏：overwrite 整段拒绝不调端口，append 照常合入并判 partial', async () => {
+        const backup = makeBackup();
+        const parsedResult = backup.parseBackup(
+            JSON.stringify({
+                format: 'musicfree-backup',
+                version: 2,
+                sections: {
+                    starredPlaylists: [
+                        { platform: 'p', id: 's', musicList: [null] },
+                    ],
+                },
+            }),
+        );
+        if (!parsedResult.ok) {
+            throw new Error('解析应成功');
+        }
+
+        const overwrite = await backup.restoreBackup(parsedResult, {
+            mode: 'overwrite',
+        });
+        expect(overwrite.starredPlaylists).toMatchObject({
+            status: 'failed',
+            errorCode: 'BACKUP_SECTION_INVALID',
+        });
+        expect(deps.playlist.restoreStarredPlaylists).not.toHaveBeenCalled();
+
+        const append = await backup.restoreBackup(parsedResult, {
+            mode: 'append',
+        });
+        expect(append.starredPlaylists).toMatchObject({
+            status: 'ok',
+            counts: { invalidStarredSkipped: 0, invalidMusicSkipped: 1 },
+        });
+        expect(classifyRestoreResult(append)).toBe('partial');
     });
 
     it('跨安装恢复遇到 null 曲目 / null 收藏歌单不再整体失败', async () => {
