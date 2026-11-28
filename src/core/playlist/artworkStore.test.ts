@@ -286,6 +286,19 @@ describe('locateLegacyArtwork', () => {
         ).resolves.toBe('/base/data/sheet7.png');
     });
 
+    it.each([
+        ['原样大写扩展名', '/base/data/sheet7.JPG'],
+        ['小写扩展名', '/base/data/sheet7.jpg'],
+    ])('重建时保留扩展名大小写，也试小写（命中%s）', async (_name, hit) => {
+        mockExists.mockImplementation(async path => path === hit);
+        await expect(
+            locateLegacyArtwork(
+                '7',
+                'file:///var/Containers/OLD/Documents/data/sheet7.JPG#1',
+            ),
+        ).resolves.toBe(hit);
+    });
+
     it('两处都没有或为空时返回 null', async () => {
         mockStat.mockResolvedValue(resolvedStat(0));
         await expect(

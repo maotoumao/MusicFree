@@ -45,8 +45,9 @@ export async function persistArtwork(
 }
 
 /**
- * 定位 legacy 自定义封面的持久副本：先按记录的路径找，找不到再按 legacy 命名规则
- * `${basePath}/data/sheet<id><扩展名>` 在当前根目录下重建（iOS 容器路径随安装变化）
+ * 定位 legacy 自定义封面的持久副本：先按记录的路径找，找不到再在当前根目录的 data/ 下重建
+ * （iOS 容器路径随安装变化）。重建依次试：记录里的原样文件名、`sheet<id>` + 原样扩展名、
+ * `sheet<id>` + 小写扩展名——legacy 原样保留了所选图片的扩展名，大小写敏感的文件系统上不能只试小写
  * 都不存在（或为空）返回 null；查询本身出错时抛出，由调用方当作可重试
  */
 export async function locateLegacyArtwork(
@@ -54,15 +55,27 @@ export async function locateLegacyArtwork(
     sourceUri: string,
 ): Promise<string | null> {
     const recorded = toFsPath(sourceUri);
-    const rebuilt = `${basePath}/data/sheet${playlistId}${extensionOf(
-        baseName(recorded),
-    )}`;
-    for (const candidate of [recorded, rebuilt]) {
+    const recordedName = baseName(recorded);
+    const ext = rawExtensionOf(recordedName);
+    const dataDir = `${basePath}/data`;
+    const candidates = [
+        recorded,
+        `${dataDir}/${recordedName}`,
+        `${dataDir}/sheet${playlistId}${ext}`,
+        `${dataDir}/sheet${playlistId}${ext.toLowerCase()}`,
+    ];
+    for (const candidate of new Set(candidates)) {
         if ((await exists(candidate)) && (await stat(candidate)).size > 0) {
             return candidate;
         }
     }
     return null;
+}
+
+/** 文件名的扩展名（含前导点），保留原样大小写；没有返回空串 */
+function rawExtensionOf(name: string): string {
+    const dot = name.lastIndexOf('.');
+    return dot <= 0 || dot === name.length - 1 ? '' : name.slice(dot);
 }
 
 /**

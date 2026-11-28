@@ -716,6 +716,120 @@ describe('legacy 自定义封面补迁', () => {
         );
     });
 
+    it.each([
+        ['标题不同', { title: '别的歌单' }, undefined],
+        ['创建时间不同', { createdAt: 2 }, 1],
+    ] as const)(
+        '同 id 但%s（跨设备覆盖恢复等）不列为候选',
+        async (_name, over, legacyCreateAt) => {
+            getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+                'data',
+                JSON.stringify([
+                    {
+                        id: 'a',
+                        title: 'a',
+                        coverImg: LEGACY_COVER,
+                        ...(legacyCreateAt !== undefined
+                            ? { createAt: legacyCreateAt }
+                            : {}),
+                    },
+                ]),
+            );
+            seedIndex([favoriteSummary(), { ...userSummary('a'), ...over }]);
+
+            await setupFresh();
+            await settle();
+
+            expect(mockLocateLegacy).not.toHaveBeenCalled();
+            expect(mockPersistLegacy).not.toHaveBeenCalled();
+        },
+    );
+
+    it('标题与创建时间都一致时列为候选', async () => {
+        getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
+            'data',
+            JSON.stringify([
+                { id: 'a', title: 'a', createAt: 1, coverImg: LEGACY_COVER },
+            ]),
+        );
+        seedIndex([favoriteSummary(), userSummary('a')]);
+        mockPersistLegacy.mockResolvedValue('file:///managed/a-legacy.jpg');
+
+        await setupFresh();
+        await settle();
+
+        expect(mockPersistLegacy).toHaveBeenCalledWith('a', LEGACY_COVER);
+    });
+
+    it('待办已清空时不再解析 legacy 索引', async () => {
+        seedLegacyWithCover();
+        mockPersistLegacy.mockResolvedValue('file:///managed/1-legacy.jpg');
+        await setupFresh();
+        await settle();
+        const legacyIndex = getOrCreateMMKV(LEGACY_INDEX_STORE_ID);
+        const read = jest.spyOn(legacyIndex, 'getString');
+
+        await setupFresh();
+        await settle();
+
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it('degraded 下覆盖恢复后重启不再补迁', async () => {
+        seedLegacyWithCover();
+        seedRawIndex('broken');
+        const playlist = await setupFresh();
+        expect(playlist.getStatus()).toBe('degraded');
+
+        await playlist.restoreLocalPlaylists(
+            [localTransfer('favorite')],
+            'overwrite',
+        );
+        await setupFresh();
+        await settle();
+
+        expect(mockLocateLegacy).not.toHaveBeenCalled();
+        expect(mockPersistLegacy).not.toHaveBeenCalled();
+    });
+
+    it('选图复制失败时不了结待办，legacy 封面照常补上', async () => {
+        seedLegacyWithCover();
+        const finishCopy = holdCopy();
+        const playlist = await setupFresh();
+        mockPersist.mockRejectedValueOnce(new Error('源不可读'));
+        await expect(
+            playlist.setLocalPlaylistArtwork('1', 'file:///bad.jpg'),
+        ).rejects.toMatchObject({ code: 'ARTWORK_SOURCE_UNAVAILABLE' });
+
+        finishCopy('file:///managed/1-legacy.jpg');
+        await settle();
+
+        expect(readPersistedIndex().find(p => p.id === '1')).toMatchObject({
+            hasCustomArtwork: true,
+            artwork: 'file:///managed/1-legacy.jpg',
+        });
+    });
+
+    it('恢复自动封面时待办落不了盘：整个操作失败，摘要不变', async () => {
+        seedLegacyWithCover();
+        holdCopy();
+        const playlist = await setupFresh();
+        const index = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
+        const originalSet = index.set.bind(index);
+        jest.spyOn(index, 'set').mockImplementation((key, value) => {
+            if (key === '$legacyArtworkPending') {
+                throw new Error('disk full');
+            }
+            originalSet(key, value);
+        });
+        const before = readPersistedIndex();
+
+        await expect(
+            playlist.setLocalPlaylistArtwork('1', null),
+        ).rejects.toMatchObject({ code: 'PERSISTENCE_FAILED' });
+        expect(readPersistedIndex()).toEqual(before);
+    });
+
     it('已有自定义封面的歌单不补迁', async () => {
         getOrCreateMMKV(LEGACY_INDEX_STORE_ID).set(
             'data',

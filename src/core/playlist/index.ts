@@ -56,6 +56,7 @@ import {
     PlaylistMusicSortMode,
 } from './types';
 
+import type { LegacyArtworkCandidate } from './legacyImport';
 import type { StoreVersionCell } from './migrations';
 import type {
     StoredFavoriteSummary,
@@ -210,14 +211,21 @@ export class Playlist
     /**
      * legacy 自定义歌单封面的补迁，不阻塞启动
      * 迁移步骤只导摘要（必须同步，做不了文件 I/O），封面文件在此复制进托管目录后回写摘要
+     * 首次运行盘点候选并落成待办：同 id、仍为自动封面、且标题（legacy 记了创建时间时连同创建时间）
+     * 与 legacy 摘要一致——后者排除跨设备覆盖恢复后 id 碰巧相同的歌单
+     * 已知取舍：1.0 期间用户主动「恢复自动封面」的歌单无从回溯识别，仍会补回 legacy 封面；
+     * 1.0 期间改过标题的歌单则不会补
      * 每个候选的结局：成功、或确定无法补（歌单已不在 / 已有封面 / 副本找不到）即了结；
      * 复制或写索引这类可能是暂时的失败不了结，下次启动重试
      */
     async #importLegacyArtwork(): Promise<void> {
-        const sources = readLegacyArtworkSources(getOrCreateMMKV);
         const stored = safeParse<unknown>(
             this.#index.getString(LEGACY_ARTWORK_PENDING_KEY),
         );
+        if (Array.isArray(stored) && stored.length === 0) {
+            return;
+        }
+        const candidates = readLegacyArtworkSources(getOrCreateMMKV);
         if (Array.isArray(stored)) {
             for (const id of stored) {
                 if (typeof id === 'string') {
@@ -225,15 +233,15 @@ export class Playlist
                 }
             }
         } else {
-            for (const id of sources.keys()) {
-                if (this.#needsArtwork(id)) {
+            for (const [id, candidate] of candidates) {
+                if (this.#matchesLegacyCandidate(id, candidate)) {
                     this.#legacyArtworkPending.add(id);
                 }
             }
             this.#persistLegacyArtworkPending();
         }
         for (const id of [...this.#legacyArtworkPending]) {
-            const source = sources.get(id);
+            const source = candidates.get(id)?.source;
             if (!source || !this.#needsArtwork(id)) {
                 this.#settleLegacyArtwork(id);
                 continue;
@@ -281,14 +289,50 @@ export class Playlist
         }
     }
 
-    /** 了结一个 legacy 封面候选：不再补迁它 */
-    #settleLegacyArtwork(id: string): void {
-        if (this.#legacyArtworkPending.delete(id)) {
-            this.#persistLegacyArtworkPending();
-        }
+    /** 当前摘要是否就是 legacy 那个歌单且仍为自动封面 */
+    #matchesLegacyCandidate(
+        id: string,
+        candidate: LegacyArtworkCandidate,
+    ): boolean {
+        const summary = this.#summaries.find(s => s.id === id);
+        return (
+            summary !== undefined &&
+            !summary.hasCustomArtwork &&
+            summary.title === candidate.title &&
+            (candidate.createdAt === undefined ||
+                summary.createdAt === candidate.createdAt)
+        );
     }
 
-    /** 待办落盘；写不进只影响下次启动会多盘点一遍（已有封面的会被跳过） */
+    /**
+     * 了结一个 legacy 封面候选：不再补迁它
+     * strict：落盘失败即抛 PersistenceFailed、内存不动（用于必须与封面变更一起生效的场合）；
+     * 否则落盘失败只记在内存，下次启动会因「已有封面 / 歌单不在」再次了结
+     */
+    #settleLegacyArtwork(id: string, strict = false): void {
+        if (!this.#legacyArtworkPending.has(id)) {
+            return;
+        }
+        if (strict) {
+            const next = [...this.#legacyArtworkPending].filter(
+                pending => pending !== id,
+            );
+            try {
+                this.#index.set(
+                    LEGACY_ARTWORK_PENDING_KEY,
+                    JSON.stringify(next),
+                );
+            } catch {
+                throw operationError(PlaylistErrorCode.PersistenceFailed);
+            }
+            this.#legacyArtworkPending.delete(id);
+            return;
+        }
+        this.#legacyArtworkPending.delete(id);
+        this.#persistLegacyArtworkPending();
+    }
+
+    /** 待办落盘；写不进的后果见 #settleLegacyArtwork */
     #persistLegacyArtworkPending(): void {
         try {
             this.#index.set(
@@ -473,13 +517,14 @@ export class Playlist
         return this.#enqueue(async () => {
             this.#assertWritable();
             const { index, summary } = this.#locate(id);
-            // 用户显式设置或恢复自动封面：legacy 补迁不得再覆盖它
-            this.#settleLegacyArtwork(id);
             // 摘要（artwork + hasCustomArtwork）是自定义封面的单一权威值，单次 index 写即原子提交
             const oldPath = summary.hasCustomArtwork
                 ? summary.artwork
                 : undefined;
             if (sourceUri === null) {
+                // 恢复自动封面后重启时摘要仍是自动封面，单靠摘要分不出「用户要自动」：
+                // 了结 legacy 补迁必须先落盘，落不了就整个操作失败，免得重启后旧图复活
+                this.#settleLegacyArtwork(id, true);
                 this.#commitSummaries(
                     this.#replaceAt(index, {
                         ...summary,
@@ -514,6 +559,8 @@ export class Playlist
                 detach(removeArtwork(managed));
                 throw persistErr;
             }
+            // 已是自定义封面：legacy 补迁不得再覆盖；这一步落盘失败也无妨，重启时摘要已不是自动封面
+            this.#settleLegacyArtwork(id);
             this.#refreshDetail(id);
             if (oldPath && oldPath !== managed) {
                 detach(removeArtwork(oldPath));
@@ -1078,11 +1125,10 @@ export class Playlist
         // 6. 提交成功：overwrite 清掉被替换掉的旧普通歌单 store/详情，及旧 favorite 自定义封面文件
         const removedIds: string[] = [];
         if (mode === 'overwrite') {
-            // 整体替换后旧歌单的 legacy 封面不再适用：在途补迁一并作废
-            if (this.#legacyArtworkPending.size > 0) {
-                this.#legacyArtworkPending.clear();
-                this.#persistLegacyArtworkPending();
-            }
+            // 整体替换后旧歌单的 legacy 封面不再适用：在途补迁一并作废，
+            // 且无论此前盘点过没有都落成「已了结」，重启后不再盘点
+            this.#legacyArtworkPending.clear();
+            this.#persistLegacyArtworkPending();
             const kept = new Set(nextSummaries.map(summary => summary.id));
             for (const old of this.#summaries) {
                 if (old.kind === 'user' && !kept.has(old.id)) {

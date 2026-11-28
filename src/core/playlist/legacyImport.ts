@@ -370,28 +370,44 @@ export function decodeLegacySummary(
         : { summary };
 }
 
+/** legacy 设过自定义封面的歌单：封面源与用于核对身份的摘要字段 */
+export interface LegacyArtworkCandidate {
+    /** 封面源（file://，可能带 #时间戳） */
+    readonly source: string;
+    /** 解码规则与导入一致（缺失为空串） */
+    readonly title: string;
+    /** legacy 记录了 createAt 才有 */
+    readonly createdAt?: number;
+}
+
 /**
- * 读 legacy 索引中设过自定义封面的歌单：歌单 id → 封面源（file://）
+ * 读 legacy 索引中设过自定义封面的歌单：歌单 id → 候选
  * 导入保留了 legacy 歌单 id，故可按 id 对回当前歌单；索引缺失或损坏时返回空表
  */
 export function readLegacyArtworkSources(
     openStore: (id: string) => MmkvReader,
-): ReadonlyMap<string, string> {
-    const sources = new Map<string, string>();
+): ReadonlyMap<string, LegacyArtworkCandidate> {
+    const candidates = new Map<string, LegacyArtworkCandidate>();
     const index = readLegacyData(openStore(LEGACY_INDEX_STORE_ID));
     if (index.kind !== 'array') {
-        return sources;
+        return candidates;
     }
     for (const entry of index.value) {
         const decoded = decodeLegacySummary(entry, 0, 0);
         if (
-            decoded?.customArtworkSource !== undefined &&
-            !sources.has(decoded.summary.id)
+            decoded?.customArtworkSource === undefined ||
+            candidates.has(decoded.summary.id)
         ) {
-            sources.set(decoded.summary.id, decoded.customArtworkSource);
+            continue;
         }
+        const createAt = isRecord(entry) ? entry.createAt : undefined;
+        candidates.set(decoded.summary.id, {
+            source: decoded.customArtworkSource,
+            title: decoded.summary.title,
+            ...(isFiniteNumber(createAt) ? { createdAt: createAt } : {}),
+        });
     }
-    return sources;
+    return candidates;
 }
 
 /**
