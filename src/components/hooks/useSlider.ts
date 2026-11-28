@@ -92,6 +92,8 @@ export function useSlider({
     /** 0..1 拖动进度：驱动拇指放大 / 'active' 淡入 */
     const dragProg = useSharedValue(0);
     const stepFrac = useSharedValue(stepFraction);
+    /** 上次已派发给 JS 的比例：step 吸附后同值不重复跨线程派发 */
+    const lastReported = useSharedValue(-1);
     useEffect(() => {
         stepFrac.value = stepFraction;
     }, [stepFraction, stepFrac]);
@@ -176,6 +178,7 @@ export function useSlider({
                         f = Math.round(f / stepFrac.value) * stepFrac.value;
                     }
                     posFrac.value = Math.max(0, Math.min(1, f));
+                    lastReported.value = posFrac.value;
                     dragProg.value = withTiming(1, { duration: 120 });
                     scheduleOnRN(beginInteraction);
                     scheduleOnRN(reportChange, posFrac.value);
@@ -186,8 +189,13 @@ export function useSlider({
                     if (stepFrac.value > 0) {
                         f = Math.round(f / stepFrac.value) * stepFrac.value;
                     }
-                    posFrac.value = Math.max(0, Math.min(1, f));
-                    scheduleOnRN(reportChange, posFrac.value);
+                    f = Math.max(0, Math.min(1, f));
+                    posFrac.value = f;
+                    // step 吸附 / 夹到端点后同值不重复派发到 JS 线程
+                    if (f !== lastReported.value) {
+                        lastReported.value = f;
+                        scheduleOnRN(reportChange, f);
+                    }
                 },
                 onDeactivate: e => {
                     'worklet';
@@ -208,6 +216,7 @@ export function useSlider({
                 posFrac,
                 dragProg,
                 stepFrac,
+                lastReported,
                 trackWidth,
                 beginInteraction,
                 reportChange,
