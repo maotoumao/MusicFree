@@ -2,209 +2,136 @@
 
 [中文](./readme.md) | **English**
 
-![GitHub Repo stars](https://img.shields.io/github/stars/maotoumao/MusicFree) 
+![GitHub Repo stars](https://img.shields.io/github/stars/maotoumao/MusicFree)
 ![GitHub forks](https://img.shields.io/github/forks/maotoumao/MusicFree)
 ![star](https://gitcode.com/maotoumao/MusicFree/star/badge.svg)
 
 ![GitHub License](https://img.shields.io/github/license/maotoumao/MusicFree)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/maotoumao/MusicFree/total)
-![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/maotoumao/MusicFree)
+![GitHub Issues](https://img.shields.io/github/issues/maotoumao/MusicFree)
 ![GitHub package.json version](https://img.shields.io/github/package-json/v/maotoumao/MusicFree)
 
 <a href="https://trendshift.io/repositories/1028" target="_blank"><img src="https://trendshift.io/api/badge/repositories/1028" alt="maotoumao%2FMusicFree | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
----
-
 ## Introduction
 
-A plugin-based, customizable, ad-free music player that currently supports Android and Harmony OS only.
+A plugin-based, customizable, ad-free music player. It supports Android and HarmonyOS, with dedicated layouts for phones, tablets, foldables and in-car landscape screens.
 
-> **Desktop version is here: <https://github.com/maotoumao/MusicFreeDesktop>**
+> **The desktop version is here: <https://github.com/maotoumao/MusicFreeDesktop>**
 
-If you need to stay updated on future developments, you can follow the WeChat official account below; if you have questions, you can leave feedback directly in the issue section or the official account.
+Downloads, plugin usage and plugin development docs live at <https://musicfree.catcat.work>. For news, follow the WeChat official account 「一只猫头猫」.
 
-![WeChat Official Account](./src/assets/imgs/wechat_channel.jpg)
-
-For software download methods, plugin usage instructions, and plugin development documentation, please visit <https://musicfree.catcat.work>.
+<img src="./src/assets/images/official-account-qr.png" width="200px" alt="WeChat official account QR code">
 
 > [!NOTE]
-> - If you see paid/ad-free/cracked versions on other platforms, they are all fake. This is an open source project to begin with. **Please report paid versions directly when encountered**;
-> - The software is primarily for personal use, shared to hopefully help those in need; it's a hobby project that will be maintained as much as possible, but daily development time is limited (about half an hour), and it's expected to remain in unstable testing versions for a long time with irregular update frequency. Please use with caution;
-> - Third-party plugins and the data they generate are not related to this software. Please use legally and compliantly, and delete any copyright data that may be generated in a timely manner.
-> - **Please do not promote with VIP/cracked version as a gimmick**. The example repository is based on public internet API wrappers and **filters out all VIP, preview, and paid songs**. The example repository will **not provide plugins with cracking functionality** in the future;
-> - Information about this software **will only be actively published in Git repositories and the WeChat official account "一只猫头猫"**. If you wish to write articles introducing this software, feel free to do so, but please **describe truthfully, and please blur the plugin sources when involving the example repository**. Don't add unreal features to the software (although I wish it had them); in case of conflicting descriptions, this repository shall prevail.
+> - Any paid, "ad-free" or "cracked" version you find elsewhere is fake — this is an open-source project. **Please report paid versions.**
+> - This is a hobby project, primarily for personal use and shared in the hope that it helps others. It is maintained as time allows and updates are irregular, so please use it with that in mind.
+> - Third-party plugins and the data they produce have nothing to do with this app. Use them legally and delete any copyrighted data in time.
+> - **Do not promote this app as a "VIP" or "cracked" player.** The example plugins wrap public web APIs, **filter out all VIP, preview and paid songs**, and will **never provide cracking features**.
+> - Official information about this app is **only published in the Git repositories and the WeChat official account 「一只猫头猫」**. You are welcome to write about the app, but please **describe it truthfully and blur example plugin sources**. If descriptions conflict, this repository prevails.
 
-## Project Usage Agreement:
-This project is open sourced under the AGPL 3.0 license. Please comply with the open source license when using this project.
-In addition, please ensure you understand the following additional notes when using the code:
+## Usage terms
 
-1. For packaging and redistribution, **please retain the code source**: https://github.com/maotoumao/MusicFree
-2. Please do not use for commercial purposes; use the code legally and compliantly;
-3. If the open source license changes, it will be updated in this GitHub repository without separate notice.
+This project is licensed under AGPL 3.0. In addition:
+
+1. When packaging or redistributing, **keep a link to the source**: <https://github.com/maotoumao/MusicFree>
+2. Do not use it for commercial purposes; use the code legally.
+3. License changes will be announced in this GitHub repository without separate notice.
 
 > [!CAUTION]
 > ### 👎 Hall of Shame
-> 👎 MusicFree apps on <ins>Xiaomi/Huawei/Vivo app stores</ins> are not related to this software. **They are adware that misappropriates this software's name and logo**. Please be cautious to avoid being deceived.
+> 👎 "MusicFree" apps on <ins>Xiaomi / Huawei / vivo app stores</ins> are not this app — **they are adware reusing its name and logo**.
 >
-> 👎 速悦音乐 is based on secondary development of this software, with changes only including built-in plugins, UI modifications, and traffic diversion. **It has not complied with this project's open source license and refuses to communicate**.
+> 👎 速悦音乐 is a fork that only bundles plugins, tweaks the UI and adds traffic funnels. **It does not comply with this project's license and refuses to communicate.**
 
 ## Features
 
-- **Plugin-based**: This software is just a player and **does not integrate** any music sources from any platform. All search, playback, playlist import and other functions are entirely based on **plugins**. This means that **as long as music sources can be searched on the internet, as long as there are corresponding plugins, you can use this software for search, playback and other functions**. For detailed plugin information, please see the Plugin section.
-
-- **Plugin-supported features**: Search (music, albums, artists), playback, view albums, view artist details, import singles, import playlists, get lyrics, etc.
-
-- **Customizable and ad-free**: This software provides light and dark modes; supports custom backgrounds; this software is open sourced under the AGPL license and ~~one star for a deal~~ will remain free.
-- **Privacy**: All data is stored locally, this software will not collect any of your personal information.
-- **Lyrics association**: You can associate the lyrics of two songs, for example, associate song A's lyrics to song B. After association, both songs A and B will display song B's lyrics. You can also associate multiple songs' lyrics, like A->B->C, so that songs A, B, and C will all display C's lyrics.
+- **Plugin-based**: the app is only a player and **ships no music sources**. Search, playback, playlist import and everything else come from **plugins** — if a source can be found on the internet and a plugin exists for it, MusicFree can search and play it.
+- **What plugins can provide**: search (songs, albums, artists, playlists), playback, album and artist pages, charts, recommended playlists, comments, importing songs and playlists, lyrics, and more.
+- **Local music**: scan audio on the device and SD cards (including m4b audiobooks), browse by folder / album / artist, or open files from the system file manager with MusicFree.
+- **Lyrics**: cached lyrics, translations, time offset, manual search and linking, custom editing; on Android, a floating lyric card or a status-bar lyric line.
+- **Playback**: an in-house playback engine with an equalizer, sleep timer, playback speed, a mobile-data switch, automatic source fallback, and playing alongside other apps.
+- **Themes**: light / dark / follow system, plus multiple custom themes, each with its own colors and background image; the accent color can follow the wallpaper.
+- **Adaptive layouts**: phones in portrait and landscape, tablets, foldables and wide in-car screens each get tailored layouts (split collection pages, side-by-side cover and lyrics, and more).
+- **Backup & restore**: export to the device or WebDAV and choose what to include; preview a backup and choose to merge or replace before restoring.
+- **Privacy**: all data stays on your device; the app collects no personal information.
 
 ## Plugins
 
-### Plugin Introduction
+A plugin is a CommonJS module that implements the plugin protocol: search, playback sources, album and artist details, playlist import, lyrics and so on. Plugin authors only handle inputs and outputs; MusicFree takes care of paging, caching and the rest. See the [plugin development docs](https://musicfree.catcat.work/plugin/introduction.html).
 
-A plugin is essentially a CommonJS module that satisfies the plugin protocol. The plugin defines basic functions such as search (music, albums, artists), playback, view albums, artist details, import playlists, get lyrics, etc. Plugin developers only need to focus on input and output logic, while pagination, caching, etc. are all handled by MusicFree. This software completes all player functions through plugins. This decoupled design also allows this software to focus on being a feature-complete player. I must say, small and beautiful.
+- If you use third-party plugins, judge their safety yourself (*do not install things from unknown sources*). Losses caused by malicious plugins are not this app's responsibility.
+- Plugins may produce copyrighted data unrelated to this app. Use them at your own discretion and delete such data in time. This app does not endorse or provide any cracking; you can host your own offline music library instead.
 
-Plugin development documentation can be found [here](https://musicfree.catcat.work/plugin/introduction.html)
-
-Please note:
-
-- If you are using third-party downloaded plugins, please identify the security of the plugins yourself (basically check that there are no strange network requests; self-written ones are the safest, *don't install things from unknown sources*) to prevent malicious code damage. This software is not responsible for possible losses caused by third-party malicious plugins.
-
-- Plugins may generate certain copyright data unrelated to this software during use. Plugins and any data generated by plugins are not related to this software. Please consider carefully and delete data in a timely manner. This software does not advocate nor will it provide any cracking behavior. You can build your own offline music repository for use.
-
-### Plugin Usage
-
-After downloading the app, you just need to install plugins in the sidebar Settings - Plugin Settings. Supports installing local plugins and installing plugins from the network (supports parsing .js files and .json description files; several example plugins have been written: [link to this repository](https://github.com/maotoumao/MusicFreePlugins), though functionality may not be very complete);
-
-You can directly click "Install plugin from network", then enter <https://gitee.com/maotoumao/MusicFreePlugins/raw/master/plugins.json> and click confirm to install.
-
-For detailed usage instructions with images, please refer to the WeChat official account: [MusicFree Plugin Usage Guide](https://mp.weixin.qq.com/s?__biz=MzkxOTM5MDI4MA==&mid=2247483875&idx=1&sn=aedf8bb909540634d927de7fd2b4b8b1&chksm=c1a390c4f6d419d233908bb781d418c6b9fd2ca82e9e93291e7c93b8ead3c50ca5ae39668212#rd), or the website: https://musicfree.catcat.work/usage/mobile/install-plugin.html
+Install plugins from **Plugin manager** in the side drawer, from a local file or a URL (`.js` files and `.json` manifests are supported). Example plugins: [MusicFreePlugins](https://github.com/maotoumao/MusicFreePlugins), installable from <https://raw.gitcode.com/maotoumao/MusicFreePlugins/raw/master/plugins.json>.
 
 ## Download
 
-Please go to the release page: [Link](https://github.com/maotoumao/MusicFree/releases) (if you can't open it, you can replace github with gitee). You can also reply "Musicfree" on the WeChat official account.
+See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replace github with gitcode if it does not load).
 
-## Q&A
+## FAQ and feedback
 
-For common issues encountered during use, see here: [MusicFree Usage Q&A](https://musicfree.catcat.work/qa/common.html)
+- FAQ: [MusicFree Q&A](https://musicfree.catcat.work/qa/common.html)
+- **This repository accepts issues only — pull requests are closed automatically.** To report a bug or suggest a feature, [open an issue](https://github.com/maotoumao/MusicFree/issues/new/choose) using a template; see [CONTRIBUTING.md](./CONTRIBUTING.md). Problems with a specific plugin belong to its author.
+- Questions and ideas: [Discussions](https://github.com/maotoumao/MusicFree/discussions)
 
-For technical exchange/building interesting things together/technical chats, welcome to join the QQ group: [683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3)~ (Not a Q&A group)
+## Screenshots
 
-For casual chat, you can go to [QQ Channel](https://pd.qq.com/s/cyxnf0jj1)~
+**The screenshots below show UI samples using a demo plugin with fictional data. The app itself ships no music sources.**
 
-## WIP
+<table>
+<tr>
+<td><img src="./.imgs/v1/01-home.jpg" width="240" alt="Home"></td>
+<td><img src="./.imgs/v1/02-drawer.jpg" width="240" alt="Drawer"></td>
+<td><img src="./.imgs/v1/03-toplist.jpg" width="240" alt="Charts"></td>
+</tr>
+<tr>
+<td align="center">Home</td><td align="center">Drawer</td><td align="center">Charts</td>
+</tr>
+<tr>
+<td><img src="./.imgs/v1/04-collection.jpg" width="240" alt="Chart detail"></td>
+<td><img src="./.imgs/v1/05-player.jpg" width="240" alt="Now playing"></td>
+<td><img src="./.imgs/v1/06-lyrics.jpg" width="240" alt="Lyrics"></td>
+</tr>
+<tr>
+<td align="center">Chart detail</td><td align="center">Now playing</td><td align="center">Lyrics</td>
+</tr>
+<tr>
+<td><img src="./.imgs/v1/07-search.jpg" width="240" alt="Search"></td>
+<td><img src="./.imgs/v1/10-local.jpg" width="240" alt="Local music"></td>
+<td><img src="./.imgs/v1/09-theme.jpg" width="240" alt="Appearance and themes"></td>
+</tr>
+<tr>
+<td align="center">Search</td><td align="center">Local music</td><td align="center">Appearance and themes</td>
+</tr>
+</table>
 
-If you have new requirements that need discussion, you can leave a message on the WeChat official account backend/submit an issue/or start a topic in discussions.
+In phone landscape, playlist / album / chart details switch to a two-pane layout:
 
-## Support This Project
+<img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="Chart detail in phone landscape">
 
-If you like this project, or hope I can continue maintaining it, you can support me through any of the following ways ;)
+## Building from source
 
-1. Star this project and share it with people around you;
-2. Follow the WeChat official account 👇 or Bilibili [不想睡觉猫头猫](https://space.bilibili.com/12866223) for the latest information;
-3. Follow maotoumao's [XiaoHongShu](https://www.xiaohongshu.com/user/profile/5ce6085200000000050213a6?xhsshare=CopyLink&appuid=5ce6085200000000050213a6&apptime=1714394544) or [X](https://twitter.com/upupfun). Although I might not update software-related information there, it's still support~
+Requires Node.js ≥ 22, JDK 17 and the Android SDK (with NDK).
 
-![WeChat Official Account](./src/assets/imgs/wechat_channel.jpg)
+```bash
+git submodule update --init --recursive
+npm ci
+npm run android
+```
 
-Thanks to the following friends for their recommendations, very surprising and delightful ~~~
+Checks: `npx tsc --noEmit`, `npm run lint`, `npm run depcruise`, `npx jest`.
 
-Recommendation from **果核剥壳**~ <https://mp.weixin.qq.com/s/F6hMbLv_a-Ty0fPA_0P0Rg>
+## Support the project
 
-Recommendation from **小棉袄**~ <https://mp.weixin.qq.com/s/Fqe3o7vcTw0KDKoB-gsQfg>
+1. Star the project and share it with friends;
+2. Follow the WeChat official account 「一只猫头猫」 or the author on Bilibili: [不想睡觉猫头猫](https://space.bilibili.com/12866223);
+3. Follow the author on [Xiaohongshu](https://www.xiaohongshu.com/user/profile/5ce6085200000000050213a6).
 
-## ChangeLog
+## Changelog
 
-[Click here](./changelog.md)
+[See here](./changelog.md)
 
 ---
-This project is for learning and reference only, open sourced under the AGPL3.0 license; please use this project reasonably in compliance with laws and regulations, prohibited for commercial use.
 
-## App Screenshots
-
-**The following screenshots are UI examples only. The software does not provide any music sources internally and does not represent actual performance as shown below.**
-
-#### Main Interface
-
-<img src="./.imgs/main-v0.6.jpg" width="320px" alt="Main Interface">
-
-#### Sidebar
-
-- Sidebar
-
-<img src="./.imgs/sidebar-v0.6.jpg" width="320px" alt="Sidebar">
-
-- Basic Settings
-
-<img src="./.imgs/basic-setting-v0.6.jpg" width="320px" alt="Basic Settings">
-
-- Theme Settings
-
-<img src="./.imgs/theme-setting-v0.6.jpg" width="320px" alt="Theme Settings">
-
-#### Music Related
-
-- Playlist Page
-
-<img src="./.imgs/song-sheet-v0.6.jpg" width="320px" alt="Playlist Page">
-
-- Search in Playlist
-
-<img src="./.imgs/search-in-sheet-v0.6.jpg" width="320px" alt="Search in Playlist">
-
-- Player Page
-
-<img src="./.imgs/song-cover-v0.6.jpg" width="320px" alt="Player Page">
-
-- Lyrics Page
-
-<img src="./.imgs/song-lrc-v0.6.jpg" width="320px" alt="Lyrics Page">
-
-#### Search Related
-
-- Artist Information
-
-<img src="./.imgs/artist-detail-v0.6.jpg" width="320px" alt="Artist Information">
-
-<details>
-
-<summary>The following are UI from early versions of the software</summary>
-
-#### Main Interface
-
-<img src="./.imgs/main.jpg" width="320px" alt="Main Interface">
-
-#### Sidebar
-
-- Basic Settings
-
-<img src="./.imgs/basic-setting.jpg" width="320px" alt="Basic Settings">
-
-- Theme Settings
-
-<img src="./.imgs/theme-setting.jpg" width="320px" alt="Theme Settings">
-
-#### Music Related
-
-- Playlist Page
-
-<img src="./.imgs/song-sheet.jpg" width="320px" alt="Playlist Page">
-
-- Search in Playlist
-
-<img src="./.imgs/search-in-sheet.jpg" width="320px" alt="Search in Playlist">
-
-- Player Page
-
-<img src="./.imgs/song-cover.jpg" width="320px" alt="Player Page">
-
-- Lyrics Page
-
-<img src="./.imgs/song-lrc.jpg" width="320px" alt="Lyrics Page">
-
-#### Search Related
-
-- Artist Information
-
-<img src="./.imgs/artist-detail.jpg" width="320px" alt="Artist Information">
-
-</details>
+This project is for learning and reference only and is licensed under AGPL 3.0. Use it in compliance with applicable laws; commercial use is prohibited.
