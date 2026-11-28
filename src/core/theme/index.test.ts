@@ -866,6 +866,28 @@ describe('主题背景启动对账', () => {
                 selection: DEFAULT_SELECTION,
             },
         ],
+        [
+            '某条 background 是数组',
+            {
+                packs: [storedPack({ background: ['background-here.jpg'] })],
+                selection: DEFAULT_SELECTION,
+            },
+        ],
+        [
+            '某条 pack 不是对象',
+            { packs: ['oops'], selection: DEFAULT_SELECTION },
+        ],
+        [
+            '背景文件名字段错型',
+            {
+                packs: [
+                    storedPack({
+                        background: storedBackground({ fileName: 42 }),
+                    }),
+                ],
+                selection: DEFAULT_SELECTION,
+            },
+        ],
     ])('偏好%s时跳过孤儿清理并留痕，不删用户原图', async (_name, stored) => {
         mockStoreVersion = 2;
         mockStored = stored;

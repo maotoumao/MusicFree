@@ -690,8 +690,9 @@ function collectBackgroundFileNames(
 }
 
 /**
- * 偏好原文里出现的全部背景文件名（不经规范化）；原文存在却不成形（解析失败 / 非对象 / packs 非数组）返回 null
- * 未写过偏好返回空集合
+ * 偏好原文里出现的全部背景文件名（不经规范化）；未写过偏好返回空集合
+ * 原文存在却不成形时返回 null：解析失败 / 非对象 / packs 非数组，或任一 pack 不是对象、
+ * background 既非对象也非空、背景文件名字段不是字符串——这些位置原本可能记着文件，读不出就不能当它没有
  */
 function readMentionedBackgroundFileNames(): Set<string> | null {
     const names = new Set<string>();
@@ -703,14 +704,21 @@ function readMentionedBackgroundFileNames(): Set<string> | null {
         return null;
     }
     for (const pack of stored.packs) {
-        const background = isRecord(pack) ? pack.background : undefined;
-        if (!isRecord(background)) {
+        if (!isRecord(pack)) {
+            return null;
+        }
+        const { background } = pack;
+        if (background === undefined || background === null) {
             continue;
         }
+        if (!isRecord(background)) {
+            return null;
+        }
         for (const name of [background.fileName, background.sourceFileName]) {
-            if (typeof name === 'string') {
-                names.add(name);
+            if (typeof name !== 'string') {
+                return null;
             }
+            names.add(name);
         }
     }
     return names;
