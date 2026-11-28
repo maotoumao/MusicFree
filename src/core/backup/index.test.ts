@@ -1,6 +1,6 @@
 import { CachesDirectoryPath, stat, unlink } from '@dr.pogodin/react-native-fs';
 
-import { readUtf8File } from '@/infra/fileSystem';
+import { MalformedTextError, readUtf8File } from '@/infra/fileSystem';
 import { createTextFileWriter } from '@/infra/fileWriter';
 import { saveToDownloads } from '@/infra/sharedStorage';
 import { TimeoutError } from '@/infra/timer';
@@ -18,11 +18,11 @@ import { Backup, classifyBackupFailure, describeBackupFailure } from '.';
 import type { BackupDeps } from '.';
 import type {
     BackupSections,
+    MusicSheetsRestoreResult,
     ParsedBackup,
     RestoreBackupResult,
 } from './types';
 import type { ConfigKey, ConfigSchema } from '@/core/config';
-import type { LocalPlaylistRestoreResult } from '@/core/playlist';
 import type { PluginsRestoreResult } from '@/core/plugin';
 import type { TextFileWriter } from '@/infra/fileWriter';
 
@@ -64,7 +64,15 @@ jest.mock('@/infra/timer', () => ({
         }
     },
 }));
-jest.mock('@/infra/fileSystem', () => ({ readUtf8File: jest.fn() }));
+jest.mock('@/infra/fileSystem', () => ({
+    readUtf8File: jest.fn(),
+    MalformedTextError: class extends Error {
+        constructor() {
+            super('Malformed UTF-8 data');
+            this.name = 'MalformedTextError';
+        }
+    },
+}));
 jest.mock('@/infra/fileWriter', () => ({
     createTextFileWriter: jest.fn(),
 }));
@@ -570,6 +578,14 @@ describe('parseBackupFile', () => {
         ).resolves.toEqual({ ok: false, reason: 'notBackup' });
     });
 
+    it('非 UTF-8 内容（损坏 / GBK）判为 corrupt，而不是通用读取失败', async () => {
+        mockReadFile.mockRejectedValue(new MalformedTextError());
+
+        await expect(
+            makeBackup().parseBackupFile('/caches/a.json'),
+        ).resolves.toEqual({ ok: false, reason: 'corrupt' });
+    });
+
     it('读文件失败向上抛，不伪装成解析失败', async () => {
         mockReadFile.mockRejectedValue(new Error('文件已被删除'));
 
@@ -654,6 +670,81 @@ describe('exportBackupToDownloads', () => {
 describe('parseBackup', () => {
     const parse = (value: unknown) =>
         makeBackup().parseBackup(JSON.stringify(value));
+
+    it('丢弃结构无效的歌单、曲目与收藏歌单并分别计数', () => {
+        const result = parse({
+            format: 'musicfree-backup',
+            version: 2,
+            sections: {
+                musicSheets: [
+                    {
+                        id: 'favorite',
+                        title: 'F',
+                        musicList: [
+                            { platform: 'p', id: 1 },
+                            null,
+                            { platform: 'p' },
+                        ],
+                    },
+                    { id: 'broken', title: '缺曲目数组' },
+                    null,
+                ],
+                starredPlaylists: [
+                    { platform: 'p', id: 's', musicList: [null, 'x'] },
+                    null,
+                    { platform: '本地', id: 'local' },
+                    { platform: 'p', id: 'bad-list', musicList: 'oops' },
+                ],
+            },
+        });
+
+        expect(result.ok).toBe(true);
+        if (!result.ok) {
+            return;
+        }
+        expect(result.sections.musicSheets).toEqual([
+            {
+                id: 'favorite',
+                title: 'F',
+                musicList: [{ platform: 'p', id: '1' }],
+            },
+        ]);
+        expect(result.sections.starredPlaylists).toEqual([
+            { platform: 'p', id: 's', musicList: [] },
+            { platform: 'p', id: 'bad-list' },
+        ]);
+        expect(result.invalidEntries).toEqual({
+            playlists: 2,
+            music: 2,
+            starredPlaylists: 2,
+        });
+    });
+
+    it('类型错误的关联歌词被摘掉，跨安装门控不再因它抛错', () => {
+        const result = parse({
+            format: 'musicfree-backup',
+            version: 2,
+            sections: {
+                mediaMeta: [
+                    {
+                        platform: 'p',
+                        id: 'm',
+                        lyricOffset: 1,
+                        associatedLyric: 'oops',
+                    },
+                ],
+            },
+        });
+
+        expect(result.ok).toBe(true);
+        if (!result.ok) {
+            return;
+        }
+        expect(result.sections.mediaMeta).toEqual([
+            { platform: 'p', id: 'm', lyricOffset: 1 },
+        ]);
+        expect(() => gateLocalMedia(result.sections, false)).not.toThrow();
+    });
 
     it('v2：识别 + 归一各段 + origin', () => {
         const result = parse({
@@ -1669,6 +1760,8 @@ describe('本地曲门控', () => {
     });
 });
 
+const NO_INVALID = { playlists: 0, music: 0 };
+
 describe('恢复模式敏感段', () => {
     const localPort = { restoreLocalPlaylists: jest.fn() };
     const starredPort = { restoreStarredPlaylists: jest.fn() };
@@ -1685,13 +1778,19 @@ describe('恢复模式敏感段', () => {
 
     it('缺段 → skipped/absent，且完全不调端口', async () => {
         expect(
-            await restoreMusicSheetsSection(local, undefined, 'overwrite'),
+            await restoreMusicSheetsSection(
+                local,
+                undefined,
+                'overwrite',
+                NO_INVALID,
+            ),
         ).toEqual({ status: 'skipped', reason: 'absent' });
         expect(
             await restoreStarredPlaylistsSection(
                 starred,
                 undefined,
                 'overwrite',
+                0,
             ),
         ).toEqual({ status: 'skipped', reason: 'absent' });
         expect(localPort.restoreLocalPlaylists).not.toHaveBeenCalled();
@@ -1708,6 +1807,7 @@ describe('恢复模式敏感段', () => {
             starred,
             [],
             'overwrite',
+            0,
         );
 
         expect(outcome).toEqual({
@@ -1729,9 +1829,17 @@ describe('恢复模式敏感段', () => {
         };
         localPort.restoreLocalPlaylists.mockResolvedValue(counts);
 
-        const outcome = await restoreMusicSheetsSection(local, [], 'append');
+        const outcome = await restoreMusicSheetsSection(
+            local,
+            [],
+            'append',
+            NO_INVALID,
+        );
 
-        expect(outcome).toEqual({ status: 'ok', counts });
+        expect(outcome).toEqual({
+            status: 'ok',
+            counts: { ...counts, invalidPlaylistsSkipped: 0 },
+        });
         expect(localPort.restoreLocalPlaylists).toHaveBeenCalledWith(
             [],
             'append',
@@ -1744,10 +1852,74 @@ describe('恢复模式敏感段', () => {
         });
         localPort.restoreLocalPlaylists.mockRejectedValue(error);
 
-        expect(await restoreMusicSheetsSection(local, [], 'append')).toEqual({
+        expect(
+            await restoreMusicSheetsSection(local, [], 'append', NO_INVALID),
+        ).toEqual({
             status: 'failed',
             errorCode: 'STORAGE_DEGRADED',
             message: '存储降级',
+        });
+    });
+
+    it.each([
+        ['歌单', { playlists: 1, music: 0 }],
+        ['曲目', { playlists: 0, music: 1 }],
+    ])(
+        'overwrite 下 musicSheets 解析时丢过%s → 整段拒绝，不调端口',
+        async (_name, invalid) => {
+            expect(
+                await restoreMusicSheetsSection(local, [], 'overwrite', invalid),
+            ).toMatchObject({
+                status: 'failed',
+                errorCode: 'BACKUP_SECTION_INVALID',
+            });
+            expect(localPort.restoreLocalPlaylists).not.toHaveBeenCalled();
+        },
+    );
+
+    it('append 下 musicSheets 丢弃数计入结果', async () => {
+        localPort.restoreLocalPlaylists.mockResolvedValue({
+            localPlaylistsCreated: 1,
+            musicAdded: 3,
+            musicDuplicatesSkipped: 0,
+            invalidMusicSkipped: 1,
+        });
+
+        expect(
+            await restoreMusicSheetsSection(local, [], 'append', {
+                playlists: 2,
+                music: 4,
+            }),
+        ).toEqual({
+            status: 'ok',
+            counts: {
+                localPlaylistsCreated: 1,
+                musicAdded: 3,
+                musicDuplicatesSkipped: 0,
+                invalidMusicSkipped: 5,
+                invalidPlaylistsSkipped: 2,
+            },
+        });
+    });
+
+    it('overwrite 下 starredPlaylists 解析时丢过条目 → 整段拒绝；append 计入跳过数', async () => {
+        expect(
+            await restoreStarredPlaylistsSection(starred, [], 'overwrite', 1),
+        ).toMatchObject({
+            status: 'failed',
+            errorCode: 'BACKUP_SECTION_INVALID',
+        });
+        expect(starredPort.restoreStarredPlaylists).not.toHaveBeenCalled();
+
+        starredPort.restoreStarredPlaylists.mockResolvedValue({
+            starredAdded: 1,
+            starredSkipped: 1,
+        });
+        expect(
+            await restoreStarredPlaylistsSection(starred, [], 'append', 2),
+        ).toEqual({
+            status: 'ok',
+            counts: { starredAdded: 1, starredSkipped: 3 },
         });
     });
 
@@ -1757,7 +1929,7 @@ describe('恢复模式敏感段', () => {
         );
 
         expect(
-            await restoreStarredPlaylistsSection(starred, [], 'append'),
+            await restoreStarredPlaylistsSection(starred, [], 'append', 0),
         ).toEqual({
             status: 'failed',
             message: '磁盘写失败',
@@ -1808,6 +1980,100 @@ describe('restoreBackup 编排', () => {
             upserted: 1,
             skipped: 0,
         });
+    });
+
+    it('部分损坏的备份在 overwrite 下不删现有歌单，结果不报 clean', async () => {
+        const backup = makeBackup();
+        const parsedResult = backup.parseBackup(
+            JSON.stringify({
+                format: 'musicfree-backup',
+                version: 2,
+                sections: {
+                    musicSheets: [
+                        { id: 'favorite', title: 'F', musicList: [] },
+                        { id: 'broken', title: '缺曲目数组' },
+                    ],
+                },
+            }),
+        );
+        if (!parsedResult.ok) {
+            throw new Error('解析应成功');
+        }
+
+        const result = await backup.restoreBackup(parsedResult, {
+            mode: 'overwrite',
+        });
+
+        expect(result.musicSheets).toMatchObject({
+            status: 'failed',
+            errorCode: 'BACKUP_SECTION_INVALID',
+        });
+        expect(deps.playlist.restoreLocalPlaylists).not.toHaveBeenCalled();
+        expect(classifyRestoreResult(result)).not.toBe('clean');
+    });
+
+    it('同一份损坏备份在 append 下照常合入，跳过数让结果判 partial', async () => {
+        const backup = makeBackup();
+        const parsedResult = backup.parseBackup(
+            JSON.stringify({
+                format: 'musicfree-backup',
+                version: 2,
+                sections: {
+                    musicSheets: [
+                        { id: 'favorite', title: 'F', musicList: [null] },
+                        { id: 'broken', title: '缺曲目数组' },
+                    ],
+                },
+            }),
+        );
+        if (!parsedResult.ok) {
+            throw new Error('解析应成功');
+        }
+
+        const result = await backup.restoreBackup(parsedResult, {
+            mode: 'append',
+        });
+
+        expect(result.musicSheets).toEqual({
+            status: 'ok',
+            counts: {
+                localPlaylistsCreated: 1,
+                musicAdded: 2,
+                musicDuplicatesSkipped: 0,
+                invalidMusicSkipped: 1,
+                invalidPlaylistsSkipped: 1,
+            },
+        });
+        expect(classifyRestoreResult(result)).toBe('partial');
+    });
+
+    it('跨安装恢复遇到 null 曲目 / null 收藏歌单不再整体失败', async () => {
+        const backup = makeBackup();
+        const parsedResult = backup.parseBackup(
+            JSON.stringify({
+                format: 'musicfree-backup',
+                version: 2,
+                sections: {
+                    musicSheets: [
+                        { id: 'favorite', title: 'F', musicList: [null] },
+                    ],
+                    starredPlaylists: [
+                        null,
+                        { platform: 'p', id: 's', musicList: [null] },
+                    ],
+                },
+            }),
+        );
+        if (!parsedResult.ok) {
+            throw new Error('解析应成功');
+        }
+
+        const result = await backup.restoreBackup(parsedResult, {
+            mode: 'append',
+        });
+
+        expect(result.musicSheets.status).toBe('ok');
+        expect(result.starredPlaylists.status).toBe('ok');
     });
 
     it('缺段 → absent，且完全不下发端口', async () => {
@@ -3008,12 +3274,13 @@ describe('classifyRestoreResult', () => {
             alternativesSkipped: 0,
             ...over,
         });
-    const sheets = (over: Partial<LocalPlaylistRestoreResult> = {}) =>
+    const sheets = (over: Partial<MusicSheetsRestoreResult> = {}) =>
         ok({
             localPlaylistsCreated: 0,
             musicAdded: 0,
             musicDuplicatesSkipped: 0,
             invalidMusicSkipped: 0,
+            invalidPlaylistsSkipped: 0,
             ...over,
         });
     const make = (
@@ -3055,6 +3322,14 @@ describe('classifyRestoreResult', () => {
         expect(
             classifyRestoreResult(
                 make({ musicSheets: sheets({ invalidMusicSkipped: 1 }) }),
+            ),
+        ).toBe('partial');
+    });
+
+    it('无效歌单条目被丢也算有内容没进来', () => {
+        expect(
+            classifyRestoreResult(
+                make({ musicSheets: sheets({ invalidPlaylistsSkipped: 1 }) }),
             ),
         ).toBe('partial');
     });

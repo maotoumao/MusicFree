@@ -8,6 +8,23 @@ import Utf8 from 'crypto-js/enc-utf8';
 
 const TEXT_READ_CHUNK_BYTES = 256 * 1024;
 
+/** 文件内容不是合法 UTF-8；与 IO 失败区分，调用方据此判「内容损坏」而非「读不了」 */
+class MalformedTextError extends Error {
+    constructor() {
+        super('Malformed UTF-8 data');
+        this.name = 'MalformedTextError';
+    }
+}
+
+/** 按 UTF-8 解码字节串（每个字符一个字节）；非法序列抛 MalformedTextError */
+function decodeUtf8(bytes: string): string {
+    try {
+        return Utf8.stringify(Latin1.parse(bytes));
+    } catch {
+        throw new MalformedTextError();
+    }
+}
+
 async function readUtf8File(path: string, sizeBytes: number): Promise<string> {
     if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0) {
         throw new Error('Invalid file size');
@@ -48,7 +65,7 @@ async function readUtf8File(path: string, sizeBytes: number): Promise<string> {
             }
         }
         remaining = content.slice(end);
-        chunks.push(Utf8.stringify(Latin1.parse(content.slice(0, end))));
+        chunks.push(decodeUtf8(content.slice(0, end)));
     }
     return chunks.join('');
 }
@@ -79,4 +96,4 @@ async function ensureWritableDir(dir: string): Promise<boolean> {
     return true;
 }
 
-export { ensureWritableDir, readUtf8File };
+export { ensureWritableDir, MalformedTextError, readUtf8File };

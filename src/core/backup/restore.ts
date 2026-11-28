@@ -5,9 +5,11 @@
 import { isLocalPlatform } from '@/utils/media';
 
 import type {
+    BackupInvalidEntries,
     BackupRestoreMode,
     BackupSections,
     BackupSettings,
+    MusicSheetsRestoreResult,
     RestoreBackupResult,
     RestoreSectionOutcome,
     SettingsRestoreResult,
@@ -21,7 +23,6 @@ import type {
 import type {
     ILocalPlaylistTransfer,
     IStarredTransfer,
-    LocalPlaylistRestoreResult,
     LocalPlaylistTransferItem,
     StarredPlaylist,
     StarredPlaylistRestoreResult,
@@ -32,6 +33,18 @@ import type {
     PluginsTransfer,
 } from '@/core/plugin';
 import type { DeepReadonly } from '@/types';
+
+/** 覆盖恢复因所选段含无效条目而整段拒绝时的错误码 */
+const INVALID_SECTION_ERROR_CODE = 'BACKUP_SECTION_INVALID';
+
+/** 覆盖会先清掉现有内容；段里有被丢弃的条目时宁可不动，也不能用残缺数据替换 */
+function invalidSectionOutcome(): { status: 'failed'; errorCode: string; message: string } {
+    return {
+        status: 'failed',
+        errorCode: INVALID_SECTION_ERROR_CODE,
+        message: 'Backup section contains invalid entries; overwrite refused',
+    };
+}
 
 /** 端口错误 → 稳定码 + 展示文本；PlaylistOperationError 等带 code 的优先取码 */
 function describeError(error: unknown): {
@@ -74,7 +87,8 @@ export function classifyRestoreResult(
         (result.plugins.status === 'ok' &&
             result.plugins.counts.pluginInstallFailures.length > 0) ||
         (result.musicSheets.status === 'ok' &&
-            result.musicSheets.counts.invalidMusicSkipped > 0);
+            (result.musicSheets.counts.invalidMusicSkipped > 0 ||
+                result.musicSheets.counts.invalidPlaylistsSkipped > 0));
     return lostContent ? 'partial' : 'clean';
 }
 
@@ -156,38 +170,61 @@ export function gateLocalMedia(
     };
 }
 
-/** 恢复 musicSheets 段：缺段恒 no-op；端口保证段级 all-or-nothing */
+/**
+ * 恢复 musicSheets 段：缺段恒 no-op；端口保证段级 all-or-nothing
+ * 解析时丢过歌单或曲目：overwrite 整段拒绝、不碰现有歌单；append 照常合入并把丢弃数计入结果
+ */
 export async function restoreMusicSheetsSection(
     port: ILocalPlaylistTransfer,
     sheets: readonly DeepReadonly<LocalPlaylistTransferItem>[] | undefined,
     mode: BackupRestoreMode,
-): Promise<RestoreSectionOutcome<LocalPlaylistRestoreResult>> {
+    invalid: Pick<BackupInvalidEntries, 'playlists' | 'music'>,
+): Promise<RestoreSectionOutcome<MusicSheetsRestoreResult>> {
     if (sheets === undefined) {
         return { status: 'skipped', reason: 'absent' };
     }
+    if (mode === 'overwrite' && (invalid.playlists > 0 || invalid.music > 0)) {
+        return invalidSectionOutcome();
+    }
     try {
+        const counts = await port.restoreLocalPlaylists(sheets, mode);
         return {
             status: 'ok',
-            counts: await port.restoreLocalPlaylists(sheets, mode),
+            counts: {
+                ...counts,
+                invalidMusicSkipped: counts.invalidMusicSkipped + invalid.music,
+                invalidPlaylistsSkipped: invalid.playlists,
+            },
         };
     } catch (error) {
         return { status: 'failed', ...describeError(error) };
     }
 }
 
-/** 恢复 starredPlaylists 段：缺段恒 no-op；空数组在 overwrite 下即清空全部收藏 */
+/**
+ * 恢复 starredPlaylists 段：缺段恒 no-op；空数组在 overwrite 下即清空全部收藏
+ * 解析时丢过条目：overwrite 整段拒绝；append 照常合入并把丢弃数计入 starredSkipped
+ */
 export async function restoreStarredPlaylistsSection(
     port: IStarredTransfer,
     starred: readonly StarredPlaylist[] | undefined,
     mode: BackupRestoreMode,
+    invalidCount: number,
 ): Promise<RestoreSectionOutcome<StarredPlaylistRestoreResult>> {
     if (starred === undefined) {
         return { status: 'skipped', reason: 'absent' };
     }
+    if (mode === 'overwrite' && invalidCount > 0) {
+        return invalidSectionOutcome();
+    }
     try {
+        const counts = await port.restoreStarredPlaylists(starred, mode);
         return {
             status: 'ok',
-            counts: await port.restoreStarredPlaylists(starred, mode),
+            counts: {
+                ...counts,
+                starredSkipped: counts.starredSkipped + invalidCount,
+            },
         };
     } catch (error) {
         return { status: 'failed', ...describeError(error) };

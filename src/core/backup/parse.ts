@@ -1,9 +1,11 @@
 import { os } from '@/infra/device';
 import { isFiniteNumber, isNonEmptyString, isRecord } from '@/utils/guards';
+import { isLocalPlatform } from '@/utils/media';
 import { looksLikeHttpUrl } from '@/utils/url';
 
 import type {
     BackupFormatVariant,
+    BackupInvalidEntries,
     BackupOrigin,
     BackupSections,
     BackupSettings,
@@ -20,6 +22,17 @@ import type { DeepReadonly } from '@/types';
 
 /** 内建「我喜欢」歌单 id（复制 core/playlist FAVORITE_PLAYLIST_ID 的冻结 wire 值） */
 const FAVORITE_PLAYLIST_ID = 'favorite';
+
+/** 归一后的歌单段及其中因结构无效而丢弃的条目数 */
+interface NormalizedMusicSheets {
+    sheets: readonly DeepReadonly<LocalPlaylistTransferItem>[];
+    invalidPlaylists: number;
+    invalidMusic: number;
+}
+
+function noInvalidEntries(): BackupInvalidEntries {
+    return { playlists: 0, music: 0, starredPlaylists: 0 };
+}
 
 /** 是否为有 platform + id 的合法媒体引用 */
 function hasMediaIdentity(item: unknown): boolean {
@@ -55,17 +68,28 @@ function normalizeMusicItem(item: unknown): unknown {
     return rec;
 }
 
+/** 逐项归一曲目并丢弃缺 platform + id 的条目（含 null 等非对象）；返回保留的曲目与丢弃数 */
+function normalizeMusicList(raw: readonly unknown[]): {
+    musicList: unknown[];
+    invalid: number;
+} {
+    const musicList: unknown[] = [];
+    for (const item of raw) {
+        const normalized = normalizeMusicItem(item);
+        if (hasMediaIdentity(normalized)) {
+            musicList.push(normalized);
+        }
+    }
+    return { musicList, invalid: raw.length - musicList.length };
+}
+
 /**
  * 规范化收藏歌单头（PlaylistItemBase）的 App 已知字段；插件扩展字段（含插件自带的 album）原样保留
  * 数字 id → 字符串；废弃 coverImg → artwork（仅 artwork 缺失时补）随后移除别名；title/artist/artwork/description 非字符串则删
  * 旧拼写 createAt → canonical createdAt（保留旧键，与 core/plugin 入口归一一致，实时数据与恢复数据同形）
- * 内嵌 musicList（若为数组）逐项按 MusicItem 归一
+ * 内嵌 musicList 逐项按 MusicItem 归一并丢弃无效曲目；不是数组则移除
  */
-function normalizeStarredHead(item: unknown): unknown {
-    if (!isRecord(item)) {
-        return item;
-    }
-    const rec = item;
+function normalizeStarredHead(rec: Record<string, unknown>): void {
     if (isFiniteNumber(rec.id)) {
         rec.id = String(rec.id);
     }
@@ -88,9 +112,10 @@ function normalizeStarredHead(item: unknown): unknown {
         }
     }
     if (Array.isArray(rec.musicList)) {
-        rec.musicList = rec.musicList.map(normalizeMusicItem);
+        rec.musicList = normalizeMusicList(rec.musicList).musicList;
+    } else {
+        delete rec.musicList;
     }
-    return rec;
 }
 
 /**
@@ -137,11 +162,12 @@ function normalizeSortMode(
  * 避免非法值写入使歌单存储在下次加载时判损坏降级；曲目逐项按 MusicItem 归一（去重 / 发新 id 仍交端口）
  * 结果须恰一个 favorite：`v2` 下 favorite 条目数 !=1 → 丢段；`legacy`（旧手机 / 桌面 v1）下 favorite 取首现；
  * 0 个 favorite（如旧格式空 / 只有普通歌单）→ 丢段（缺段 = 恢复不动目标端 favorite）
+ * 结构无效的歌单条目（含 legacy 重复的 favorite）与曲目被丢弃并计数，由恢复层决定覆盖是否放行
  */
 function normalizeMusicSheets(
     raw: unknown,
     variant: 'v2' | 'legacy',
-): readonly DeepReadonly<LocalPlaylistTransferItem>[] | undefined {
+): NormalizedMusicSheets | undefined {
     if (!Array.isArray(raw)) {
         return undefined;
     }
@@ -163,6 +189,8 @@ function normalizeMusicSheets(
         musicList: unknown[];
     }[] = [];
     let favorites = 0;
+    let invalidPlaylists = 0;
+    let invalidMusic = 0;
     for (const item of arr) {
         // 歌单项须有非空 id + musicList 数组，否则跳过
         if (
@@ -170,14 +198,19 @@ function normalizeMusicSheets(
             !isNonEmptyString(item.id) ||
             !Array.isArray(item.musicList)
         ) {
+            invalidPlaylists += 1;
             continue;
         }
         if (item.id === FAVORITE_PLAYLIST_ID) {
             if (favorites >= 1) {
-                continue; // 取首现（v2 的多 favorite 已在上面按条目数拦截）
+                // 取首现（v2 的多 favorite 已在上面按条目数拦截）
+                invalidPlaylists += 1;
+                continue;
             }
             favorites += 1;
         }
+        const music = normalizeMusicList(item.musicList);
+        invalidMusic += music.invalid;
         const sortMode = normalizeSortMode(item.sortMode);
         let createdAt = isFiniteNumber(item.createdAt)
             ? item.createdAt
@@ -194,28 +227,43 @@ function normalizeMusicSheets(
                 : {}),
             ...(createdAt !== undefined ? { createdAt } : {}),
             ...(sortMode !== undefined ? { sortMode } : {}),
-            musicList: item.musicList.map(normalizeMusicItem),
+            musicList: music.musicList,
         });
     }
     if (favorites !== 1) {
         return undefined;
     }
-    return sheets as unknown as readonly DeepReadonly<LocalPlaylistTransferItem>[];
+    return {
+        sheets: sheets as unknown as readonly DeepReadonly<LocalPlaylistTransferItem>[],
+        invalidPlaylists,
+        invalidMusic,
+    };
 }
 
 /**
  * 归一 starredPlaylists：数组内逐项规范收藏歌单头（含内嵌 musicList）的 App 字段
- * 身份校验（platform+id 合法、排除本地）与去重仍交端口 coerceStarred
+ * 缺 platform + id 或属本地平台的条目丢弃并计数（收藏只收远程歌单）；去重仍交端口
  */
 function normalizeStarredPlaylists(
     raw: unknown,
-): readonly StarredPlaylist[] | undefined {
+): { playlists: readonly StarredPlaylist[]; invalid: number } | undefined {
     if (!Array.isArray(raw)) {
         return undefined;
     }
-    return raw.map(
-        normalizeStarredHead,
-    ) as unknown as readonly StarredPlaylist[];
+    const playlists: Record<string, unknown>[] = [];
+    for (const item of raw) {
+        if (!isRecord(item)) {
+            continue;
+        }
+        normalizeStarredHead(item);
+        if (hasMediaIdentity(item) && !isLocalPlatform(item.platform as string)) {
+            playlists.push(item);
+        }
+    }
+    return {
+        playlists: playlists as unknown as readonly StarredPlaylist[],
+        invalid: raw.length - playlists.length,
+    };
 }
 
 /**
@@ -286,7 +334,11 @@ function normalizeMediaMeta(
     );
     for (const rec of items) {
         const assoc = rec.associatedLyric;
+        if (assoc === undefined) {
+            continue;
+        }
         if (!isRecord(assoc)) {
+            delete rec.associatedLyric;
             continue;
         }
         const musicItem = normalizeMusicItem(assoc.musicItem);
@@ -345,14 +397,18 @@ function parseV2(
     }
     const origin = normalizeOrigin(obj.origin);
     const sections: BackupSections = {};
+    const invalidEntries = noInvalidEntries();
 
     const musicSheets = normalizeMusicSheets(rawSections.musicSheets, 'v2');
     if (musicSheets) {
-        sections.musicSheets = musicSheets;
+        sections.musicSheets = musicSheets.sheets;
+        invalidEntries.playlists = musicSheets.invalidPlaylists;
+        invalidEntries.music = musicSheets.invalidMusic;
     }
     const starred = normalizeStarredPlaylists(rawSections.starredPlaylists);
     if (starred) {
-        sections.starredPlaylists = starred;
+        sections.starredPlaylists = starred.playlists;
+        invalidEntries.starredPlaylists = starred.invalid;
     }
     const plugins = normalizePlugins(rawSections.plugins);
     if (plugins) {
@@ -373,6 +429,7 @@ function parseV2(
         origin,
         createdAt: isFiniteNumber(obj.createdAt) ? obj.createdAt : undefined,
         sections,
+        invalidEntries,
     };
 }
 
@@ -382,9 +439,12 @@ function parseV2(
  */
 function parseLegacyMobile(obj: Record<string, unknown>): ParseBackupResult {
     const sections: BackupSections = {};
+    const invalidEntries = noInvalidEntries();
     const musicSheets = normalizeMusicSheets(obj.musicSheets, 'legacy');
     if (musicSheets) {
-        sections.musicSheets = musicSheets;
+        sections.musicSheets = musicSheets.sheets;
+        invalidEntries.playlists = musicSheets.invalidPlaylists;
+        invalidEntries.music = musicSheets.invalidMusic;
     }
     // 顶层 plugins 为 [{ srcUrl, version }]，映射到 installed
     if (Array.isArray(obj.plugins)) {
@@ -397,7 +457,12 @@ function parseLegacyMobile(obj: Record<string, unknown>): ParseBackupResult {
             sections.plugins = plugins;
         }
     }
-    return { ok: true, formatVariant: 'legacyMobile', sections };
+    return {
+        ok: true,
+        formatVariant: 'legacyMobile',
+        sections,
+        invalidEntries,
+    };
 }
 
 /**
@@ -406,15 +471,19 @@ function parseLegacyMobile(obj: Record<string, unknown>): ParseBackupResult {
  */
 function parseDesktopV1(obj: Record<string, unknown>): ParseBackupResult {
     const sections: BackupSections = {};
+    const invalidEntries = noInvalidEntries();
     const musicSheets = normalizeMusicSheets(obj.musicSheets, 'legacy');
     if (musicSheets) {
-        sections.musicSheets = musicSheets;
+        sections.musicSheets = musicSheets.sheets;
+        invalidEntries.playlists = musicSheets.invalidPlaylists;
+        invalidEntries.music = musicSheets.invalidMusic;
     }
     return {
         ok: true,
         formatVariant: 'desktopV1',
         createdAt: isFiniteNumber(obj.createdAt) ? obj.createdAt : undefined,
         sections,
+        invalidEntries,
     };
 }
 

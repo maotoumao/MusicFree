@@ -2,7 +2,7 @@ import { CachesDirectoryPath, stat, unlink } from '@dr.pogodin/react-native-fs';
 import { v4 as uuidv4 } from 'uuid';
 
 import { appVersion, os } from '@/infra/device';
-import { readUtf8File } from '@/infra/fileSystem';
+import { MalformedTextError, readUtf8File } from '@/infra/fileSystem';
 import { createTextFileWriter } from '@/infra/fileWriter';
 import { getInstallationId } from '@/infra/installationId';
 import { saveToDownloads } from '@/infra/sharedStorage';
@@ -330,7 +330,17 @@ export class Backup implements IBackup {
         if (size > MAX_INTEROP_FILE_BYTES) {
             return { ok: false, reason: 'tooLarge', sizeBytes: size };
         }
-        return parseBackupText(await readUtf8File(path, size));
+        let text: string;
+        try {
+            text = await readUtf8File(path, size);
+        } catch (error) {
+            // 不是合法 UTF-8（损坏或其他编码的文件）是内容问题，不是读取失败
+            if (error instanceof MalformedTextError) {
+                return { ok: false, reason: 'corrupt' };
+            }
+            throw error;
+        }
+        return parseBackupText(text);
     }
 
     async exportBackupToDownloads(
@@ -680,6 +690,11 @@ export class Backup implements IBackup {
             },
             sameInstallation,
         );
+        const invalid = parsed.invalidEntries ?? {
+            playlists: 0,
+            music: 0,
+            starredPlaylists: 0,
+        };
 
         // 段间串行：结果顺序确定、错误归属清晰（协议允许插件段并行，但不强制）
         return {
@@ -688,6 +703,7 @@ export class Backup implements IBackup {
                       this.#playlist,
                       sections.musicSheets,
                       options.mode,
+                      invalid,
                   )
                 : notSelectedOutcome(),
             starredPlaylists: want.has('starredPlaylists')
@@ -695,6 +711,7 @@ export class Backup implements IBackup {
                       this.#playlist,
                       sections.starredPlaylists,
                       options.mode,
+                      invalid.starredPlaylists,
                   )
                 : notSelectedOutcome(),
             plugins: want.has('plugins')

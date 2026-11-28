@@ -2,7 +2,7 @@ import { Buffer } from 'buffer';
 
 import { read } from '@dr.pogodin/react-native-fs';
 
-import { readUtf8File } from './fileSystem';
+import { MalformedTextError, readUtf8File } from './fileSystem';
 
 jest.mock('@dr.pogodin/react-native-fs', () => ({
     read: jest.fn(),
@@ -79,7 +79,17 @@ describe('readUtf8File', () => {
 
     it('残缺 UTF-8 拒绝，不静默损坏文本', async () => {
         mockRead.mockResolvedValue('\xe4\xb8');
-        await expect(readUtf8File('/invalid', 2)).rejects.toThrow();
+        await expect(readUtf8File('/invalid', 2)).rejects.toBeInstanceOf(
+            MalformedTextError,
+        );
+    });
+
+    it('GBK 等非 UTF-8 字节给出 MalformedTextError，与读取失败区分', async () => {
+        // 「测试」的 GBK 编码
+        mockRead.mockResolvedValue('\xb2\xe2\xca\xd4');
+        await expect(readUtf8File('/gbk', 4)).rejects.toBeInstanceOf(
+            MalformedTextError,
+        );
     });
 
     it.each([-1, Number.NaN, 1.5])('非法字节数 %p 不发起读取', async size => {

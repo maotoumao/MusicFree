@@ -87,9 +87,14 @@ export interface RestoreBackupOptions {
     selection?: readonly BackupSectionName[];
 }
 
+/** 歌单段恢复计数：端口计数之外，加上解析时丢弃的无效歌单条目数（无效曲目已并入 invalidMusicSkipped） */
+export interface MusicSheetsRestoreResult extends LocalPlaylistRestoreResult {
+    invalidPlaylistsSkipped: number;
+}
+
 /** 逐段恢复结局汇总；段间互不回滚，某段失败不影响其余段 */
 export interface RestoreBackupResult {
-    musicSheets: RestoreSectionOutcome<LocalPlaylistRestoreResult>;
+    musicSheets: RestoreSectionOutcome<MusicSheetsRestoreResult>;
     starredPlaylists: RestoreSectionOutcome<StarredPlaylistRestoreResult>;
     plugins: RestoreSectionOutcome<PluginsRestoreResult>;
     mediaMeta: RestoreSectionOutcome<MediaMetaRestoreResult>;
@@ -122,8 +127,22 @@ export type BackupFormatVariant =
     | 'future';
 
 /**
+ * 解析时因结构无效而丢弃的条目数
+ * 覆盖恢复据此拒绝该段（否则现有内容会被残缺数据整体替换），追加恢复计入跳过数
+ */
+export interface BackupInvalidEntries {
+    /** musicSheets 段中的歌单条目 */
+    playlists: number;
+    /** musicSheets 段各歌单内的曲目 */
+    music: number;
+    /** starredPlaylists 段中的收藏歌单条目 */
+    starredPlaylists: number;
+}
+
+/**
  * parseBackup 结果：成功给出 canonical sections（已归一到 v2 形状）+ 格式变体
  * origin / createdAt 尽力保留（legacy / desktop 无 origin；createdAt 缺失时 undefined）
+ * invalidEntries 缺省视为没有丢弃
  */
 export type ParseBackupResult =
     | {
@@ -132,6 +151,7 @@ export type ParseBackupResult =
           origin?: BackupOrigin;
           createdAt?: number;
           sections: BackupSections;
+          invalidEntries?: BackupInvalidEntries;
       }
     | { ok: false; reason: 'corrupt' | 'notBackup' };
 
