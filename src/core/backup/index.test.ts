@@ -2144,7 +2144,7 @@ describe('restoreBackup 编排', () => {
     it.each([
         ['字符串', 'oops'],
         ['对象', { a: 1 }],
-        ['null', null],
+        ['数字', 3],
     ])(
         '收藏 musicList 字段错型（%s）：overwrite 整段拒绝，append 计入损坏',
         async (_name, musicList) => {
@@ -2186,26 +2186,36 @@ describe('restoreBackup 编排', () => {
         },
     );
 
-    it('收藏 musicList 字段缺失是合法的：overwrite 照常放行', async () => {
-        const backup = makeBackup();
-        const parsedResult = backup.parseBackup(
-            JSON.stringify({
-                format: 'musicfree-backup',
-                version: 2,
-                sections: { starredPlaylists: [{ platform: 'p', id: 's' }] },
-            }),
-        );
-        if (!parsedResult.ok) {
-            throw new Error('解析应成功');
-        }
+    it.each([
+        ['缺失', {}],
+        ['为 null', { musicList: null }],
+    ])(
+        '收藏 musicList %s是合法的：overwrite 照常放行',
+        async (_name, extra) => {
+            const backup = makeBackup();
+            const parsedResult = backup.parseBackup(
+                JSON.stringify({
+                    format: 'musicfree-backup',
+                    version: 2,
+                    sections: {
+                        starredPlaylists: [
+                            { platform: 'p', id: 's', ...extra },
+                        ],
+                    },
+                }),
+            );
+            if (!parsedResult.ok) {
+                throw new Error('解析应成功');
+            }
 
-        const result = await backup.restoreBackup(parsedResult, {
-            mode: 'overwrite',
-        });
+            const result = await backup.restoreBackup(parsedResult, {
+                mode: 'overwrite',
+            });
 
-        expect(result.starredPlaylists.status).toBe('ok');
-        expect(classifyRestoreResult(result)).toBe('clean');
-    });
+            expect(result.starredPlaylists.status).toBe('ok');
+            expect(classifyRestoreResult(result)).toBe('clean');
+        },
+    );
 
     it('跨安装恢复遇到 null 曲目 / null 收藏歌单不再整体失败', async () => {
         const backup = makeBackup();

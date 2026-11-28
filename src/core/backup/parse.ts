@@ -88,7 +88,7 @@ function normalizeMusicList(raw: readonly unknown[]): {
  * 数字 id → 字符串；废弃 coverImg → artwork（仅 artwork 缺失时补）随后移除别名；title/artist/artwork/description 非字符串则删
  * 旧拼写 createAt → canonical createdAt（保留旧键，与 core/plugin 入口归一一致，实时数据与恢复数据同形）
  * 内嵌 musicList 逐项按 MusicItem 归一并丢弃无效曲目；字段存在却不是数组则移除
- * 返回丢弃的内嵌曲目数；musicList 字段错型按 1 计（内容已无从得知），字段缺失是合法的、不计
+ * 返回丢弃的内嵌曲目数；musicList 字段错型按 1 计（内容已无从得知），缺失或 null 是合法的、不计
  */
 function normalizeStarredHead(rec: Record<string, unknown>): number {
     if (isFiniteNumber(rec.id)) {
@@ -113,7 +113,7 @@ function normalizeStarredHead(rec: Record<string, unknown>): number {
         }
     }
     if (!Array.isArray(rec.musicList)) {
-        const malformed = rec.musicList !== undefined;
+        const malformed = rec.musicList !== undefined && rec.musicList !== null;
         delete rec.musicList;
         return malformed ? 1 : 0;
     }
