@@ -42,6 +42,8 @@ import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
 
+import { findLineAt, type LineBox } from '../lib/lineAt';
+
 // 顶/底透明度渐隐长度（Android fadingEdgeLength；几何字面量）
 const FADE_EDGE_LENGTH = 64;
 // 拖拽停止后 scrub 指示条保留时长，随后恢复自动居中
@@ -170,13 +172,21 @@ export const LyricView = memo(function LyricViewBase() {
     const scrollRef = useRef<ScrollView>(null);
     const [viewportH, setViewportH] = useState(0);
     // 各行内容坐标（y + 高）：居中滚动与拖拽定位用，ref 避免布局回调触发重渲
-    const lineLayouts = useRef<{ y: number; height: number }[]>([]);
+    const lineLayouts = useRef<LineBox[]>([]);
     // 用户是否正在滑动（含惯性 + 余韵）：区分自动滚动，自动滚动不弹 scrub
     const userScrolling = useRef(false);
     const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     // 拖拽命中的居中行号（null=不显示）：驱动 scrub 指示条
-    const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+    const [scrubIndex, setScrubIndexState] = useState<number | null>(null);
+    // 只在命中行真正变化时更新状态：拖动期间滚动回调很密，同一行不重复排更新
+    const scrubIndexRef = useRef<number | null>(null);
+    const setScrubIndex = useCallback((next: number | null) => {
+        if (scrubIndexRef.current !== next) {
+            scrubIndexRef.current = next;
+            setScrubIndexState(next);
+        }
+    }, []);
     // seek 后停留的目标行：抑制自动居中回跳，等 core 当前行追上再解除
     const [pendingSeek, setPendingSeek] = useState<number | null>(null);
 
@@ -228,17 +238,14 @@ export const LyricView = memo(function LyricViewBase() {
         lineLayouts.current[i] = { y, height };
     }, []);
 
+    // 拖动中约每 32ms 一次：按已测行坐标二分，O(log n)
     const findCenterIndex = useCallback(
-        (scrollY: number): number => {
-            const target = scrollY + viewportH / 2;
-            for (let i = 0; i < lines.length; i++) {
-                const l = lineLayouts.current[i];
-                if (l && target < l.y + l.height) {
-                    return i;
-                }
-            }
-            return lines.length - 1;
-        },
+        (scrollY: number): number =>
+            findLineAt(
+                lineLayouts.current,
+                lines.length,
+                scrollY + viewportH / 2,
+            ),
         [lines.length, viewportH],
     );
 
@@ -250,7 +257,7 @@ export const LyricView = memo(function LyricViewBase() {
             userScrolling.current = false;
             setScrubIndex(null);
         }, SCRUB_LINGER_MS);
-    }, []);
+    }, [setScrubIndex]);
 
     // 拖拽开始即建立 scrub（立刻暂停自动居中，堵住 begin→首帧 onScroll 的竞态窗口）
     const onScrollBeginDrag = useCallback(
@@ -266,7 +273,7 @@ export const LyricView = memo(function LyricViewBase() {
             }
             setScrubIndex(findCenterIndex(e.nativeEvent.contentOffset.y));
         },
-        [canSeek, findCenterIndex],
+        [canSeek, findCenterIndex, setScrubIndex],
     );
 
     const onScroll = useCallback(
@@ -280,7 +287,7 @@ export const LyricView = memo(function LyricViewBase() {
             }
             setScrubIndex(findCenterIndex(e.nativeEvent.contentOffset.y));
         },
-        [findCenterIndex],
+        [findCenterIndex, setScrubIndex],
     );
 
     // 内容尺寸变化（首次布局 / 切换译文）时把目标行居中；延一帧确保各行 onLayout 已更新
@@ -328,7 +335,7 @@ export const LyricView = memo(function LyricViewBase() {
         }
         userScrolling.current = false;
         setScrubIndex(null);
-    }, [scrubIndex, lines, scrubPosition]);
+    }, [scrubIndex, lines, scrubPosition, setScrubIndex]);
 
     const currentMusic = useCurrentMusic();
     const openSearchLyric = useCallback(() => {
