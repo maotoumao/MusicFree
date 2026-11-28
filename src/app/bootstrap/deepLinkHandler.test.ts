@@ -4,7 +4,7 @@
  */
 import { Linking } from 'react-native';
 
-import { closeBlockingOverlays } from '@/components/overlay';
+import { closeBlockingOverlays, showToast } from '@/components/overlay';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { navigationRef } from '@/infra/navigation';
@@ -132,6 +132,9 @@ it('换歌被拒（当前曲仍是旧曲）：只在接管前清一次，不再�
     await flush();
     expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
     expect(navigationRef.navigate).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith('localMusic.openFileFailed', {
+        type: 'error',
+    });
 });
 
 it('文件解析失败：不清场、不换歌', async () => {

@@ -72,6 +72,7 @@ async function openAudio(url: string): Promise<void> {
     });
     const current = player.getCurrentMusic();
     if (!current || !isSameMediaRef(current, resolved.item)) {
+        showOpenFailed();
         return;
     }
     closeBlockingOverlays();
