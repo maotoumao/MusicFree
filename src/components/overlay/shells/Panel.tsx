@@ -84,7 +84,10 @@ export const Panel = memo(function PanelShell({
         ? undefined
         : Math.max(
               0,
-              Math.min(windowHeight * SHEET_MAX_RATIO, windowHeight - insets.top) -
+              Math.min(
+                  windowHeight * SHEET_MAX_RATIO,
+                  windowHeight - insets.top,
+              ) -
                   space.lg -
                   insets.bottom -
                   space.xl,

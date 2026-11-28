@@ -193,8 +193,41 @@ describe('返回键分派', () => {
         });
         pressBack();
         expect(atomStore.get(dialogAtom)?.exiting).toBeUndefined();
-        expect(backListeners[backListeners.length - 1]?.(undefined as never)).toBe(
-            true,
-        );
+        expect(
+            backListeners[backListeners.length - 1]?.(undefined as never),
+        ).toBe(true);
+    });
+});
+
+describe('下层出错不波及上层', () => {
+    it('下层 panel 内容抛错：只移除它自己，上层健康 panel 保持打开', async () => {
+        let shouldThrow = false;
+        function FlakyBelow(): string {
+            if (shouldThrow) {
+                throw new Error('below');
+            }
+            return 'below';
+        }
+        mount();
+        let below!: Promise<unknown>;
+        let above!: Promise<unknown>;
+        act(() => {
+            below = definePanel(FlakyBelow)(undefined);
+            above = definePanel(Healthy)(undefined);
+        });
+        const aboveSettled = jest.fn();
+        above.then(aboveSettled);
+        // 让下层在下一次渲染抛错：换一个新数组触发宿主重渲
+        shouldThrow = true;
+        act(() => {
+            atomStore.set(panelsAtom, [...atomStore.get(panelsAtom)]);
+        });
+        await expect(below).resolves.toBeUndefined();
+        await Promise.resolve();
+        expect(aboveSettled).not.toHaveBeenCalled();
+        const stack = atomStore.get(panelsAtom);
+        expect(stack).toHaveLength(1);
+        expect(stack[0]?.exiting).toBeUndefined();
+        expect(onRenderError).toHaveBeenCalledTimes(1);
     });
 });

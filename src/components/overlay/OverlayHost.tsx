@@ -15,7 +15,7 @@
  * toast 层独立订阅（ToastLayer）：toast 增删/自动消失不重渲染 panel 栈
  */
 import { useAtomValue } from 'jotai';
-import { useEffect, type ReactNode , RefObject } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -52,16 +52,16 @@ function ToastLayer() {
 }
 
 /**
- * 出错实例的善后：结算并立即卸载（壳已被边界换成空，等不到退场动画的 onExited）
- * panel 的 close 会先级联关掉其上的子 panel，子 panel 照常播退场
+ * 出错实例的善后：只移除并结算它自己（壳已被边界换成空，等不到退场动画的 onExited）
+ * 先出栈再 close：close 发现自己已不在栈就只结算自身，不会像普通关闭那样级联关掉其上健康的子 panel
  */
 function discardBroken(instance: OverlayInstance): void {
-    instance.close(undefined);
     if (instance.kind === 'dialog') {
         removeDialog(instance.id);
     } else {
         removePanel(instance.id);
     }
+    instance.close(undefined);
 }
 
 export function OverlayHost({
@@ -70,7 +70,10 @@ export function OverlayHost({
 }: {
     blurTarget: RefObject<RNView | null>;
     /** overlay 内容渲染抛错：该实例已被关闭，由组合根负责上报与提示 */
-    onRenderError?: (error: unknown, componentStack: string | undefined) => void;
+    onRenderError?: (
+        error: unknown,
+        componentStack: string | undefined,
+    ) => void;
 }) {
     // 每个实例一层边界：内容抛错只关掉它自己
     const guard = (instance: OverlayInstance, shell: ReactNode) => (
