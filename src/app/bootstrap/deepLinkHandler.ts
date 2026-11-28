@@ -5,6 +5,7 @@ import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { t } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
+import { isSameMediaRef } from '@/utils/media';
 
 const FILE_URL = /^(?:content|file):\/\//i;
 
@@ -63,12 +64,15 @@ async function openAudio(url: string): Promise<void> {
     }
     // 外部入口换歌要自己清场：栈顶已是正在播放页时 navigate 复用原 key，焦点不变、导航不会清场，
     // 旧曲目上开着的面板（如歌词搜索）会继续对上一首生效。换歌等待期间仍可能重新打开旧曲的面板，
-    // 故新曲提交后、导航前再清一次
+    // 故新曲确实成为当前曲后、导航前再清一次；换歌被拒（播放器回滚）时不清，留住用户刚打开的面板
     closeBlockingOverlays();
     await player.play(resolved.item, {
         preferredLocalPath: resolved.path,
     });
-    closeBlockingOverlays();
+    const current = player.getCurrentMusic();
+    if (current && isSameMediaRef(current, resolved.item)) {
+        closeBlockingOverlays();
+    }
     openMusicDetailWhenReady();
 }
 

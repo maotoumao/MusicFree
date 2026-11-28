@@ -20,7 +20,9 @@ jest.mock('@/components/overlay', () => ({
 jest.mock('@/core/localMusic', () => ({
     localMusic: { resolveMusicFile: jest.fn() },
 }));
-jest.mock('@/core/player', () => ({ player: { play: jest.fn() } }));
+jest.mock('@/core/player', () => ({
+    player: { play: jest.fn(), getCurrentMusic: jest.fn() },
+}));
 jest.mock('@/i18n', () => ({ t: (key: string) => key }));
 jest.mock('@/infra/navigation', () => ({
     navigationRef: {
@@ -63,6 +65,7 @@ it('栈顶已是正在播放页时深链换歌：接管播放前先清场，再�
         path: '/sdcard/x.mp3',
     } as Awaited<ReturnType<typeof localMusic.resolveMusicFile>>);
     jest.mocked(player.play).mockResolvedValue(undefined as never);
+    jest.mocked(player.getCurrentMusic).mockReturnValue(item);
 
     emitUrl('content://media/x.mp3');
     await flush();
@@ -90,6 +93,7 @@ it('换歌等待期间重新打开的旧曲面板：新曲提交后、导航前�
         item,
         path: '/sdcard/y.mp3',
     } as Awaited<ReturnType<typeof localMusic.resolveMusicFile>>);
+    jest.mocked(player.getCurrentMusic).mockReturnValue(item);
     let commit: () => void = () => {};
     jest.mocked(player.play).mockReturnValue(
         new Promise<void>(resolve => {
@@ -107,6 +111,25 @@ it('换歌等待期间重新打开的旧曲面板：新曲提交后、导航前�
     await flush();
     expect(closeBlockingOverlays).toHaveBeenCalledTimes(2);
     expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
+});
+
+it('换歌被拒（当前曲仍是旧曲）：只在接管前清一次，不再清掉用户刚打开的面板', async () => {
+    jest.mocked(closeBlockingOverlays).mockClear();
+    const item = { platform: '本地', id: 'z', title: 'z' } as MusicItem;
+    jest.mocked(localMusic.resolveMusicFile).mockResolvedValue({
+        item,
+        path: '/sdcard/z.mp3',
+    } as Awaited<ReturnType<typeof localMusic.resolveMusicFile>>);
+    jest.mocked(player.play).mockResolvedValue(undefined as never);
+    jest.mocked(player.getCurrentMusic).mockReturnValue({
+        platform: '本地',
+        id: 'old',
+        title: 'old',
+    } as MusicItem);
+
+    emitUrl('content://media/z.mp3');
+    await flush();
+    expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
 });
 
 it('文件解析失败：不清场、不换歌', async () => {

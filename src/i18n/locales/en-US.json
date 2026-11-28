@@ -1328,7 +1328,7 @@
             "notFound": "The remote file or directory was not found. Check the server address and backup path.",
             "rateLimited": "Too many requests. Try again later.",
             "storageFull": "The server has insufficient storage or quota.",
-            "tooLarge": "This backup exceeds WebDAV’s 64 MiB limit, so select fewer items in “What to back up” and try again or choose “Save to Downloads”.",
+            "tooLarge": "This backup exceeds MusicFree’s 64 MiB backup limit, so select fewer items in “What to back up” and try again.",
             "unsupported": "The server does not support this request. Check the request method and status code in the error log."
         },
         "title": "Backup & restore",

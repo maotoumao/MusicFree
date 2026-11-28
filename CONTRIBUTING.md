@@ -10,7 +10,7 @@
 
 你可以通过 Issue 参与：
 
-- **反馈问题**：选择「反馈问题」模板，写清版本、设备、复现步骤，并附上「关于 → 错误日志」里复制的完整报告。
+- **反馈问题**：选择「反馈问题」模板，写清版本、设备、复现步骤，并附上「关于 → 错误日志」里复制的报告（公开前可删去其中的「设备标识」一行）。
 - **功能建议**：选择「功能建议」模板，重点描述使用场景，而不是具体实现。
 - 已经定位到原因或写好了修复？欢迎把分析过程、相关代码位置甚至补丁片段直接贴在 Issue 里，维护者会据此实现。
 
@@ -44,7 +44,7 @@ Thanks for helping make MusicFree better.
 
 **This repository accepts issues only — pull requests are closed automatically.** Architecture, dependencies and releases are maintained in one place, so a well-described issue is the most effective way to contribute. If you have already found the cause or written a fix, feel free to paste the analysis, code locations or a patch snippet into the issue.
 
-- **Bug reports**: use the *Bug report* template and include the app version, device, steps to reproduce, and the full report copied from *About → Error log*.
+- **Bug reports**: use the *Bug report* template and include the app version, device, steps to reproduce, and the report copied from *About → Error log* (you may remove the device identifier line before posting).
 - **Feature requests**: use the *Feature request* template and focus on the use case.
 - **Plugin problems** (missing search results, a source that will not play, blocked accounts or IPs) belong to the plugin author. The app ships no built-in sources.
 - **Questions and chat** go to [Discussions](https://github.com/maotoumao/MusicFree/discussions).
