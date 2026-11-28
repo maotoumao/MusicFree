@@ -768,6 +768,101 @@ describe('更新源', () => {
         expect(storedMeta()).toMatchObject({ declaredSrcUrl: OFFICIAL });
     });
 
+    /** 恢复一份只含声明地址的备份（来自别的设备），触发按需补齐声明值 */
+    function restoreDeclared(manager: PluginManager, srcUrl = OFFICIAL) {
+        return manager.restorePlugins(
+            transfer({ installed: [{ srcUrl, enabled: true }] }),
+        );
+    }
+
+    /** 让补齐读源码停在半路，返回放行函数 */
+    function holdRead(source: string): () => void {
+        let release!: () => void;
+        mockRead.mockReturnValueOnce(
+            new Promise<string>(resolve => {
+                release = () => resolve(source);
+            }),
+        );
+        return () => release();
+    }
+
+    it('补齐期间插件被卸载：不写回、不复活记录', async () => {
+        seedLegacyRecord();
+        const manager = await setupFresh();
+        const release = holdRead(declaring('1.0.0'));
+        routeHttp({});
+
+        const restoring = restoreDeclared(manager);
+        await new Promise(resolve => setImmediate(resolve));
+        await manager.uninstall('pa');
+        release();
+        await restoring;
+
+        expect(
+            registry.get('plugin-meta')!.getString('pa.meta'),
+        ).toBeUndefined();
+    });
+
+    it('补齐期间插件被更新：不覆盖更新记下的声明值', async () => {
+        seedLegacyRecord();
+        const manager = await setupFresh();
+        const release = holdRead(declaring('1.0.0'));
+        const NEWER = 'https://newer/a.js';
+        routeHttp({ [MIRROR]: declaring('2.0.0', NEWER) });
+
+        const restoring = restoreDeclared(manager);
+        await new Promise(resolve => setImmediate(resolve));
+        await manager.update('pa');
+        release();
+        await restoring;
+
+        expect(storedMeta()).toMatchObject({
+            version: '2.0.0',
+            declaredSrcUrl: NEWER,
+        });
+    });
+
+    it('补齐时编译失败的插件跳过，其余照常补齐', async () => {
+        for (const [platform, file] of [
+            ['pa', 'a.js'],
+            ['pb', 'b.js'],
+        ] as const) {
+            registry.get('plugin-meta')!.set(
+                `${platform}.meta`,
+                JSON.stringify({
+                    file,
+                    hash: `h-${platform}`,
+                    version: '1.0.0',
+                    srcUrl: `https://mirror/${platform}.js`,
+                    supportedMethods: [],
+                }),
+            );
+        }
+        mockList.mockResolvedValue(['a.js', 'b.js']);
+        mockRead.mockImplementation(async file =>
+            file === 'a.js'
+                ? 'broken'
+                : JSON.stringify({
+                      platform: 'pb',
+                      version: '1.0.0',
+                      srcUrl: 'https://official/b.js',
+                  }),
+        );
+        const manager = await setupFresh();
+        routeHttp({});
+
+        const result = await restoreDeclared(manager, 'https://official/b.js');
+
+        expect(result).toMatchObject({
+            pluginsSkipped: 1,
+            pluginInstallFailures: [],
+        });
+        expect(storedMeta('pb')).toMatchObject({
+            declaredSrcUrl: 'https://official/b.js',
+        });
+        expect(storedMeta('pa')).not.toHaveProperty('declaredSrcUrl');
+    });
+
     it('插件未声明 srcUrl：只有安装地址一个候选', async () => {
         const manager = await setupFresh();
         routeHttp({ 'https://ex/b.js': pluginSource('pb') });

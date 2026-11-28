@@ -1192,6 +1192,8 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     /**
      * 给没记过声明值、实例也未加载的已装插件读本地源码补齐 declaredSrcUrl，并写回记录；返回补到的地址
      * 只编译取元数据、不常驻；读或编译失败的跳过
+     * 读源码与编译在提交链外，写回进提交链：写前重取记录，插件已卸载、源码已换（file / hash 变了）
+     * 或声明值已被别的提交记下时不写，只补这一个字段
      */
     async #backfillDeclaredSrcUrls(): Promise<string[]> {
         const found: string[] = [];
@@ -1214,9 +1216,26 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             } catch {
                 continue;
             }
-            this.#persistRecord(plugin.platform, { ...record, declaredSrcUrl });
-            if (declaredSrcUrl !== null) {
-                found.push(declaredSrcUrl);
+            const known = await this.#enqueueCommit(() => {
+                const current = this.#meta.getMeta(plugin.platform);
+                if (!current) {
+                    return Promise.resolve(null);
+                }
+                if (
+                    current.file !== record.file ||
+                    current.hash !== record.hash ||
+                    current.declaredSrcUrl !== undefined
+                ) {
+                    return Promise.resolve(current.declaredSrcUrl ?? null);
+                }
+                this.#persistRecord(plugin.platform, {
+                    ...current,
+                    declaredSrcUrl,
+                });
+                return Promise.resolve(declaredSrcUrl);
+            });
+            if (known !== null) {
+                found.push(known);
             }
         }
         return found;
