@@ -78,8 +78,10 @@ export function useMusicComments(item: MusicItem | undefined): CommentsQuery {
     // 触底回调无从触发，会卡在空态。故无内容且还有下一页时自动续拉（限次）
     const isEmpty = enabled && comments.length === 0;
     const continuing = useEmptyPageContinuation({
+        identity: queryKey.join('|'),
         isEmpty,
         hasNextPage,
+        pageCount: data?.pages.length ?? 0,
         isFetching,
         isFetchNextPageError,
         fetchNextPage: loadNextPage,

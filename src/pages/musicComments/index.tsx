@@ -139,7 +139,10 @@ export default function MusicCommentsScreen() {
                     description={t('musicComments.emptyDesc')}
                     action={
                         hasNextPage
-                            ? { label: t('common.retry'), onPress: fetchNextPage }
+                            ? {
+                                  label: t('common.retry'),
+                                  onPress: fetchNextPage,
+                              }
                             : undefined
                     }
                 />

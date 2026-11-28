@@ -111,10 +111,13 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         fetchNextPage({ cancelRefetch: false }).catch(() => {});
     }, [fetchNextPage]);
     // 合法空首页（isEnd:false）：列表不渲染行、触底回调无从触发 → 自动续拉（限次）
-    const isEmpty = listQuery.isSuccess && items.length === 0;
+    // 有数据（含重试在途）即按条目判空，与评论页同口径
+    const isEmpty = listQuery.data !== undefined && items.length === 0;
     const continuing = useEmptyPageContinuation({
+        identity: `${plugin.platform}|${plugin.hash}|${selectedTag?.id ?? ''}`,
         isEmpty,
         hasNextPage: listQuery.hasNextPage,
+        pageCount: listQuery.data?.pages.length ?? 0,
         isFetching: listQuery.isFetching,
         isFetchNextPageError: listQuery.isFetchNextPageError,
         fetchNextPage: loadNextPage,
