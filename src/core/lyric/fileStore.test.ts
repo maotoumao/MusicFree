@@ -311,7 +311,7 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(names()).toEqual([REF_NAME]);
     });
 
-    it('新稿就位失败：读取回退到备份，并排队写回正文名', async () => {
+    it('新稿就位失败：读取返回备份内容但不自动写回，下次保存照常替换', async () => {
         failMoveAt.add(2);
 
         await expect(
@@ -322,7 +322,11 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
 
         expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
         await flushPromises();
-        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(files.has(DEST)).toBe(false);
+        expect(files.get(BAK)).toBe(lrc('old'));
+
+        await writeCustomLyric(REF, { rawLrc: 'newer' });
+        expect(files.get(DEST)).toBe(lrc('newer'));
         expect(files.has(BAK)).toBe(false);
     });
 
@@ -429,7 +433,7 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(names()).toEqual([]);
     });
 
-    it('exists 误报不存在但文件仍在：照常读到正文，不回退备份', async () => {
+    it('exists 误报不存在但 stat 能确认（iOS 语义）：照常读到正文，不回退备份', async () => {
         files.set(BAK, lrc('older'));
         existsLies.add(DEST);
 
@@ -439,7 +443,7 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(files.get(BAK)).toBe(lrc('older'));
     });
 
-    it('exists 误报不存在但文件仍在：保存仍先把旧正文换到备份', async () => {
+    it('exists 误报不存在但 stat 能确认（iOS 语义）：保存仍先把旧正文换到备份', async () => {
         existsLies.add(DEST);
         failMoveAt.add(2); // 新稿就位失败
 
@@ -460,23 +464,23 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(mockMoveFile).not.toHaveBeenCalled();
     });
 
-    it('写回备份时正文已重新出现：不覆盖', async () => {
-        files.delete(DEST);
-        files.set(BAK, lrc('old'));
-        // 写回流程最后一次确认前，另一份正文出现了（例如外部恢复）
-        const write = mockWriteFile.getMockImplementation();
-        mockWriteFile.mockImplementation(async (path, content, ...rest) => {
-            await write?.(path, content, ...rest);
-            if (String(path).endsWith('.writing')) {
-                files.set(DEST, lrc('appeared'));
+    it('stat 成功但打开失败被映射为 ENOENT（Android RNFS）：按读不到处理，不回退、不改动文件', async () => {
+        files.set(BAK, lrc('older'));
+        const read = mockReadFile.getMockImplementation();
+        mockReadFile.mockImplementation(async (path, ...rest) => {
+            if (path === DEST) {
+                throw Object.assign(new Error('open failed'), {
+                    code: 'ENOENT',
+                });
             }
+            return read!(path, ...rest);
         });
 
-        expect(await readCustomLyric(REF)).toEqual({ rawLrc: 'old' });
+        expect(await readCustomLyric(REF)).toBeNull();
         await flushPromises();
-
-        expect(files.get(DEST)).toBe(lrc('appeared'));
-        expect(files.get(BAK)).toBe(lrc('old'));
+        expect(files.get(DEST)).toBe(lrc('old'));
+        expect(files.get(BAK)).toBe(lrc('older'));
+        expect(mockMoveFile).not.toHaveBeenCalled();
     });
 
     it('删除时连同残留备份一起删，读取不会把它找回来', async () => {

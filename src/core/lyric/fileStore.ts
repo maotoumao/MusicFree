@@ -77,8 +77,9 @@ let tempSeq = 0;
 
 /**
  * 读某首歌的自定义歌词；没有或文件损坏返回 null
- * 正文确认缺失或损坏（替换中途失败 / 进程退出 / 复制式移动被截断）而备份有效时读备份，并排队把它写回正文名；
- * 正文只是此刻读不到（unreadable）时不回退、不写回——它可能完好，拿备份顶替会丢掉新稿
+ * 正文缺失或损坏（替换中途失败 / 进程退出 / 复制式移动被截断）而备份有效时返回备份内容，但不自动写回正文名：
+ * Android 上「缺失」只能靠 File.exists 判断，读不到也可能被当成缺失，自动写回会拿旧稿覆盖仍在的新稿。
+ * 备份留到用户下一次保存时由交换协议处理；正文此刻读不到（unreadable）时不回退
  */
 export async function readCustomLyric(
     ref: MediaRef,
@@ -92,11 +93,7 @@ export async function readCustomLyric(
         return null;
     }
     const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
-    if (backup.status !== 'ok') {
-        return null;
-    }
-    enqueueCustomWrite(dest, () => restoreBackup(dest)).catch(() => undefined);
-    return backup.text;
+    return backup.status === 'ok' ? backup.text : null;
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
@@ -126,22 +123,6 @@ function enqueueCustomWrite(
 }
 
 /**
- * 用备份恢复正文：排队执行，轮到时重新确认——正文仍是 missing / corrupt、备份仍有效才用备份内容走一遍正常保存
- * 期间已有新稿落地、歌词被删除（备份随之删掉）或此刻读不到，都不动
- */
-async function restoreBackup(dest: string): Promise<void> {
-    const current = await readText(dest);
-    if (current.status !== 'missing' && current.status !== 'corrupt') {
-        return;
-    }
-    const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
-    if (backup.status !== 'ok') {
-        return;
-    }
-    await replaceCustomLyric(dest, backup.text, true);
-}
-
-/**
  * 用新稿替换正文：「有效旧正文改名为备份 → 临时文件改名为正文 → 校验新正文 → 删备份」
  * 不对已存在的正文做移动覆盖：Android 的 moveFile 在改名失败时会退化为打开目标复制，中途失败会截断正文
  * 新正文确认有效之前，任何路径都不删备份；读取时正文无效就回退到备份
@@ -149,7 +130,6 @@ async function restoreBackup(dest: string): Promise<void> {
 async function replaceCustomLyric(
     dest: string,
     text: LyricText,
-    onlyIfAbsent = false,
 ): Promise<void> {
     const temp = `${dest}.${Date.now().toString(36)}${(tempSeq++).toString(
         36,
@@ -163,10 +143,6 @@ async function replaceCustomLyric(
             // 读不到正文就不知道它是否完好：中止交换，原件不动
             throw new Error('custom lyric unreadable');
         }
-        if (onlyIfAbsent && current.status === 'ok') {
-            await removeQuietly(temp); // 写回备份期间已有有效正文：不覆盖
-            return;
-        }
         if (current.status === 'ok') {
             // 正文有效：已有的备份只会更旧，换成这份
             await removeQuietly(backup);
@@ -174,11 +150,6 @@ async function replaceCustomLyric(
         } else if (current.status === 'corrupt') {
             // 损坏的正文没有保留价值；备份（若有）原样留着，可能是唯一的旧稿
             await unlink(dest);
-        }
-        if (onlyIfAbsent && (await readText(dest)).status !== 'missing') {
-            // 写回备份的最后一步前再确认正文确实不在：Android 的改名会直接覆盖已有文件
-            await removeQuietly(temp);
-            return;
         }
         await moveFile(temp, dest);
         if ((await readText(dest)).status !== 'ok') {
@@ -331,19 +302,25 @@ type ReadResult =
 /**
  * 读一份歌词文本
  * 持久化数据是系统边界：异常不抛给取词链，而是分成三种结论——
- * missing=确认不存在；corrupt=存在但内容不可用；unreadable=存在性或内容读取出错（文件可能完好，只是此刻读不到）
+ * missing=判定不存在；corrupt=存在但内容不可用；unreadable=存在但此刻读不到（文件可能完好）
+ *
+ * 用 stat 判存在：iOS 的 stat 透传 NSError，能区分「不存在」与 I/O 错误；Android 的 RNFS stat 内部同样基于
+ * File.exists，只能做到与 exists 等价。stat 成功后 readFile 的任何失败都算 unreadable——RNFS 会把打开失败也
+ * 映射成 ENOENT，但此时已确认文件在
  */
 async function readText(path: string): Promise<ReadResult> {
-    let raw: string;
     try {
-        // 用 stat 而不是 exists 判存在：exists 遇到 I/O 错误也只回 false（Android File.exists / iOS 丢弃 NSError），
-        // 会把「读不到」误当成「不存在」
         await stat(path);
-        raw = await readFile(path, 'utf8');
     } catch (error) {
         return isNotFound(error)
             ? { status: 'missing' }
             : { status: 'unreadable' };
+    }
+    let raw: string;
+    try {
+        raw = await readFile(path, 'utf8');
+    } catch {
+        return { status: 'unreadable' };
     }
     try {
         const parsed: unknown = JSON.parse(raw);
