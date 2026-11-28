@@ -46,6 +46,7 @@ function Bar({
     delay: number;
     rest: number;
 }) {
+    // 动画量仍按像素高度描述，渲染时折算成相对满高的缩放比
     const height = useSharedValue(rest);
     useEffect(() => {
         if (animating) {
@@ -74,10 +75,13 @@ function Bar({
         }
         return () => cancelAnimation(height);
     }, [animating, color, duration, delay, rest, height]);
-    const style = useAnimatedStyle(() => ({ height: height.value }));
+    // 条本身固定满高，跳动走 scaleY（自底部缩放）：动画高度是布局属性、每帧触发重排
+    const style = useAnimatedStyle(() => ({
+        transform: [{ scaleY: height.value / MAX_HEIGHT }],
+    }));
     return (
         <Animated.View
-            style={[{ width: BAR_WIDTH, backgroundColor: color }, style]}
+            style={[styles.bar, { backgroundColor: color }, style]}
         />
     );
 }
@@ -113,6 +117,11 @@ export function PlayingIndicator({
 }
 
 const styles = StyleSheet.create({
+    bar: {
+        width: BAR_WIDTH,
+        height: MAX_HEIGHT,
+        transformOrigin: 'bottom',
+    },
     row: {
         flexDirection: 'row',
         alignItems: 'flex-end',
