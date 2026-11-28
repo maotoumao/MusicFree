@@ -98,7 +98,18 @@ export class CompletionCommitter {
             return; // 一时读不到（存储未挂载 / 权限）：留着回执重试，别登记一条指不到文件的记录
         }
         if (completedAt === 'missing') {
-            downloadEngine.ackCompletion(receipt.taskId); // 文件已不在，没什么可入账的
+            // 文件已不在，没什么可入账的；原生已放手，任务若还停在下载中就再没人推动它，
+            // 故落成可重试的失败态（写不进就不 ack，下次启动重放时再落）
+            if (
+                !this.#registry.put({
+                    ...record,
+                    state: 'failed',
+                    failure: 'unknown',
+                })
+            ) {
+                return;
+            }
+            downloadEngine.ackCompletion(receipt.taskId);
             return;
         }
         const saved = this.#recordDownloadedFile({

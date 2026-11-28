@@ -55,7 +55,8 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
 const mockRecords: ActiveDownloadRecord[] = [];
 const mockCurrent = new Map<string, ActiveDownloadRecord>();
 const mockRemoved: string[] = [];
-const mockRegistry = { complete: true, removeOk: true };
+const mockRegistry = { complete: true, removeOk: true, putOk: true };
+const mockPut = jest.fn((_record: unknown) => mockRegistry.putOk);
 jest.mock('./registry', () => ({
     DownloadRegistry: class {
         list() {
@@ -81,8 +82,8 @@ jest.mock('./registry', () => ({
                 mockRecords.find(r => r.mediaKey === key)
             );
         }
-        put() {
-            return true;
+        put(record: unknown) {
+            return mockPut(record);
         }
         remove(key: string) {
             if (!mockRegistry.removeOk) return false;
@@ -167,6 +168,8 @@ beforeEach(() => {
     mockRemoved.length = 0;
     mockRegistry.complete = true;
     mockRegistry.removeOk = true;
+    mockRegistry.putOk = true;
+    mockPut.mockClear();
     jest.clearAllMocks();
     mockReadDownloaded.mockReturnValue(undefined);
     mockWriteDownloaded.mockImplementation(entry => entry);
@@ -350,7 +353,7 @@ describe('完成入账（回执重放）', () => {
         expect(mockAck).not.toHaveBeenCalled();
     });
 
-    it('文件已不在则直接确认回执，不登记指不到文件的记录', async () => {
+    it('文件已不在：任务落成可重试的失败态再确认回执，不登记指不到文件的记录', async () => {
         mockRecords.push(record);
         mockReceipts.mockResolvedValue([receipt]);
         mockStat.mockRejectedValue(new Error('ENOENT'));
@@ -359,7 +362,26 @@ describe('完成入账（回执重放）', () => {
         await replay();
 
         expect(mockWriteDownloaded).not.toHaveBeenCalled();
+        expect(mockPut).toHaveBeenCalledWith(
+            expect.objectContaining({
+                mediaKey: record.mediaKey,
+                state: 'failed',
+                failure: 'unknown',
+            }),
+        );
         expect(mockAck).toHaveBeenCalledWith('task-1');
+    });
+
+    it('文件已不在但失败态写不进：不确认回执，留待下次重放', async () => {
+        mockRecords.push(record);
+        mockReceipts.mockResolvedValue([receipt]);
+        mockStat.mockRejectedValue(new Error('ENOENT'));
+        mockExists.mockResolvedValue(false);
+        mockRegistry.putOk = false;
+
+        await replay();
+
+        expect(mockAck).not.toHaveBeenCalled();
     });
 
     it('文件一时读不到（存储未挂载）则留着回执重试', async () => {
