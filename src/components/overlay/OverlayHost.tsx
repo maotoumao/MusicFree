@@ -15,20 +15,22 @@
  * toast 层独立订阅（ToastLayer）：toast 增删/自动消失不重渲染 panel 栈
  */
 import { useAtomValue } from 'jotai';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode , RefObject } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { space, zIndex } from '@/design';
 
+import { removeDialog, removePanel } from './kernel/controller';
 import { dialogAtom, panelsAtom, toastsAtom } from './kernel/store';
+import { OverlayErrorBoundary } from './OverlayErrorBoundary';
 import { Backdrop } from './shells/Backdrop';
 import { Dialog } from './shells/Dialog';
 import { FullScreen } from './shells/FullScreen';
 import { Panel } from './shells/Panel';
 import { Toast } from './shells/Toast';
 
-import type { RefObject } from 'react';
+import type { OverlayInstance } from './kernel/types';
 import type { View as RNView } from 'react-native';
 
 /** toast 层：独立订阅 toastsAtom，把频繁的 toast 变更隔离在 panel/dialog 渲染路径之外 */
@@ -49,51 +51,82 @@ function ToastLayer() {
     );
 }
 
+/**
+ * 出错实例的善后：结算并立即卸载（壳已被边界换成空，等不到退场动画的 onExited）
+ * panel 的 close 会先级联关掉其上的子 panel，子 panel 照常播退场
+ */
+function discardBroken(instance: OverlayInstance): void {
+    instance.close(undefined);
+    if (instance.kind === 'dialog') {
+        removeDialog(instance.id);
+    } else {
+        removePanel(instance.id);
+    }
+}
+
 export function OverlayHost({
     blurTarget,
+    onRenderError,
 }: {
     blurTarget: RefObject<RNView | null>;
+    /** overlay 内容渲染抛错：该实例已被关闭，由组合根负责上报与提示 */
+    onRenderError?: (error: unknown, componentStack: string | undefined) => void;
 }) {
+    // 每个实例一层边界：内容抛错只关掉它自己
+    const guard = (instance: OverlayInstance, shell: ReactNode) => (
+        <OverlayErrorBoundary
+            key={instance.id}
+            onCatch={(error, componentStack) => {
+                discardBroken(instance);
+                onRenderError?.(error, componentStack);
+            }}
+        >
+            {shell}
+        </OverlayErrorBoundary>
+    );
     const dialog = useAtomValue(dialogAtom);
     const panels = useAtomValue(panelsAtom);
 
-    const topPanel = panels.length > 0 ? panels[panels.length - 1] : undefined;
-    const topmost = dialog ?? topPanel;
+    // 视觉/交互在顶的是最顶「未退场」panel：退场中的旧顶让位给它，
+    // 底下被揭开那层直接以不透明态露出（z 序遮住/露出），A→B 返回中间不留空档
+    const topLive = panels.reduce((top, p, i) => (p.exiting ? top : i), -1);
+    const lastIdx = panels.length - 1;
+    // 视觉在顶（含退场中）：只决定 backdrop 效果，退场期间不换效果
+    const visualTop = dialog ?? panels[lastIdx];
+    // 关闭分派对象 = 最顶「未退场」实例：退场中的旧顶已结算，不再吞返回键 / backdrop 点击
+    const topmost =
+        (dialog && !dialog.exiting ? dialog : undefined) ??
+        (topLive >= 0 ? panels[topLive] : undefined);
     const dismissible = topmost?.options?.dismissible ?? true;
-    // 返回键与 backdrop 共用一套 dismiss policy：可关时恒弹一层
-    // （dialog 存在关 dialog、否则弹栈顶 panel），不可关时消费但不关
-    // 返回键仅在有阻断层时注册（此刻晚于导航 → 处于处理栈顶，先于导航拦截）
+    // 返回键与 backdrop 共用一套 dismiss policy：可关时恒弹一层，不可关时消费但不关
+    // 返回键仅在有未退场阻断层时注册（此刻晚于导航 → 处于处理栈顶，先于导航拦截）
     useEffect(() => {
         if (!topmost) {
             return;
         }
         const onBack = () => {
             if (dismissible) {
-                (dialog ?? topPanel)?.close(undefined);
+                topmost.close(undefined);
             }
             return true;
         };
         const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
         return () => sub.remove();
-    }, [topmost, dismissible, dialog, topPanel]);
+    }, [topmost, dismissible]);
     // backdrop 点击 = 返回键同款：只关最顶可关层（整栈清空归发起方显式关流程根 handle 级联、或 closeBlockingOverlays）
     const dismissBackdrop = () => {
-        (dialog ?? topPanel)?.close(undefined);
+        topmost?.close(undefined);
     };
     // backdrop 常驻、透明度淡入淡出；可见 = 存在「未退场」的 dialog 或 panel
     // dialog 单独占屏退场时（无下层 panel）backdrop 与它协同淡出（用 !exiting 而非 !==null，不等卸载后才淡）
     const backdropVisible =
         (dialog !== null && !dialog.exiting) || panels.some(p => !p.exiting);
-    // 视觉/交互在顶的是最顶「未退场」panel：退场中的旧顶让位给它，
-    // 底下被揭开那层直接以不透明态露出（z 序遮住/露出），A→B 返回中间不留空档
-    const topLive = panels.reduce((top, p, i) => (p.exiting ? top : i), -1);
-    const lastIdx = panels.length - 1;
     return (
         <>
             <Backdrop
                 visible={backdropVisible}
                 onDismiss={dismissible ? dismissBackdrop : undefined}
-                effect={topmost?.options?.backdropEffect}
+                effect={visualTop?.options?.backdropEffect}
                 blurTarget={blurTarget}
             />
             {panels.map((panel, i) => {
@@ -103,17 +136,16 @@ export function OverlayHost({
                     active: i === lastIdx && !dialog && !panel.exiting,
                     raised: (i === topLive || !!panel.exiting) && !dialog,
                 };
-                return panel.kind === 'fullscreen' ? (
-                    <FullScreen key={panel.id} {...shellProps} />
-                ) : (
-                    <Panel
-                        key={panel.id}
-                        {...shellProps}
-                        covered={i < topLive}
-                    />
+                return guard(
+                    panel,
+                    panel.kind === 'fullscreen' ? (
+                        <FullScreen {...shellProps} />
+                    ) : (
+                        <Panel {...shellProps} covered={i < topLive} />
+                    ),
                 );
             })}
-            {dialog ? <Dialog key={dialog.id} instance={dialog} /> : null}
+            {dialog ? guard(dialog, <Dialog instance={dialog} />) : null}
             <ToastLayer />
         </>
     );

@@ -17,10 +17,13 @@ import { ThemedBackground } from '@/components/layout/ThemedBackground';
 import {
     OverlayHost,
     closeBlockingOverlays,
+    showToast,
     useHasBlockingOverlay,
 } from '@/components/overlay';
+import { errorLog } from '@/core/errorLog';
 import { useColors } from '@/design';
 import { useScreenReaderEnabled } from '@/hooks/useScreenReaderEnabled';
+import { t } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
 import { colord } from '@/utils/color';
 
@@ -41,6 +44,22 @@ const queryClient = new QueryClient({
         },
     },
 });
+
+/**
+ * overlay 内容渲染抛错的善后：出错实例已被宿主关掉，这里只上报 + 提示
+ * 导航树不受影响，故不走全屏兜底页
+ */
+function onOverlayRenderError(
+    error: unknown,
+    componentStack: string | undefined,
+): void {
+    try {
+        errorLog.capture({ source: 'render', error, componentStack });
+    } catch {
+        // 诊断失败不影响提示
+    }
+    showToast(t('feedback.operationFailed'), { type: 'error' });
+}
 
 /** 由 design 语义色构建 react-navigation 主题：根底色/转场随浅深主题走，杜绝白闪 */
 function useNavigationTheme(): Theme {
@@ -109,7 +128,10 @@ export function Providers({ children }: { children: ReactNode }) {
                         </BlurTargetView>
                         <DeferredInit />
                         {/* overlay 渲染根宿主：在 Query/SafeArea/Gesture 内、绝对定位盖住导航 */}
-                        <OverlayHost blurTarget={blurTarget} />
+                        <OverlayHost
+                            blurTarget={blurTarget}
+                            onRenderError={onOverlayRenderError}
+                        />
                     </QueryClientProvider>
                 </SafeAreaProvider>
             </KeyboardProvider>
