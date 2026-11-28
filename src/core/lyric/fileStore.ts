@@ -8,7 +8,7 @@
  * （扫描写 localPath、拖一下偏移滑杆）都把整份文本重新序列化 append 一遍
  *
  * 两区的写入策略按「毁了要不要紧」分开：cache/ 直接覆写，写坏了下次重取即可；
- * custom/ 不可再生，故写临时文件再 move，写入过程出错时旧的那份仍完好
+ * custom/ 不可再生，故每次写独立的临时文件再替换，替换中途出错时旧稿或新稿至少留下一份
  */
 import {
     exists,
@@ -56,8 +56,15 @@ export type CacheLookup =
 const TEXT_NAME = /^[0-9a-f]{64}\.json$/;
 /** 负缓存标记名：同名摘要 + .none，内容为空、只用 mtime 记时间 */
 const MARKER_NAME = /^[0-9a-f]{64}\.none$/;
-/** 自定义歌词落盘时的中转名：写完再 move 到目的名 */
+/** 自定义歌词落盘时的中转名后缀：每次写入各用一份，写完再 move 到目的名 */
 const TEMP_SUFFIX = '.writing';
+/** 目的名已存在且不能直接覆盖（iOS）时，旧稿在替换期间暂放的名字 */
+const BACKUP_SUFFIX = '.bak';
+
+/** 同一首歌的覆盖保存按到达顺序串行：替换要挪动旧稿，交错执行会挪走对方的文件 */
+const customWrites = new Map<string, Promise<void>>();
+/** 临时文件名的进程内序号，配合时间戳保证每次写入不撞名 */
+let tempSeq = 0;
 
 // —— 自定义歌词 ——
 
@@ -70,25 +77,66 @@ export async function readCustomLyric(
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
-export async function writeCustomLyric(
+export function writeCustomLyric(
     ref: MediaRef,
     text: LyricText,
 ): Promise<void> {
     const dest = `${CUSTOM_DIR}/${mediaHash(ref)}.json`;
-    const temp = `${dest}${TEMP_SUFFIX}`;
+    const previous = customWrites.get(dest) ?? Promise.resolve();
+    const run = previous.then(() => replaceCustomLyric(dest, text));
+    const settled = run.catch(() => undefined);
+    customWrites.set(dest, settled);
+    settled.then(() => {
+        if (customWrites.get(dest) === settled) {
+            customWrites.delete(dest);
+        }
+    });
+    return run;
+}
+
+/**
+ * 用新稿替换目的文件
+ * Android 的 moveFile 是 rename(2)，一步原子替换；iOS 的 moveItemAtPath 遇目的已存在会失败，
+ * 退而先把旧稿挪到备份名、新稿就位后再删备份，新稿就位失败就把旧稿挪回
+ */
+async function replaceCustomLyric(dest: string, text: LyricText): Promise<void> {
+    const temp = `${dest}.${Date.now().toString(36)}${(tempSeq++).toString(
+        36,
+    )}${TEMP_SUFFIX}`;
+    const backup = `${dest}${BACKUP_SUFFIX}`;
     await ensureDir(CUSTOM_DIR);
-    await writeFile(temp, JSON.stringify(text), 'utf8');
     try {
-        // Android 的 moveFile 是 rename(2)，直接原子替换；iOS 的 moveItemAtPath
-        // 遇目的已存在会失败，故退一步先删旧的再 move——那条路径剩下的窗口只有这一步
-        await moveFile(temp, dest).catch(async () => {
-            await removeQuietly(dest);
-            await moveFile(temp, dest);
-        });
+        await writeFile(temp, JSON.stringify(text), 'utf8');
     } catch (error) {
         await removeQuietly(temp);
         throw error;
     }
+    try {
+        await moveFile(temp, dest);
+        return;
+    } catch {
+        // 走下面的备份替换
+    }
+    try {
+        await removeQuietly(backup); // 上次替换中断留下的旧备份
+        await moveFile(dest, backup);
+    } catch (error) {
+        // 旧稿没挪动，仍在原位
+        await removeQuietly(temp);
+        throw error;
+    }
+    try {
+        await moveFile(temp, dest);
+    } catch (error) {
+        try {
+            await moveFile(backup, dest);
+            await removeQuietly(temp);
+        } catch {
+            // 旧稿也挪不回：新稿留在临时文件、旧稿留在备份，两份都不删
+        }
+        throw error;
+    }
+    await removeQuietly(backup);
 }
 
 /** best-effort 删除某首歌的自定义歌词 */
