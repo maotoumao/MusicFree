@@ -26,7 +26,10 @@ const ERROR_SKIP_DELAY_MS = 500;
 
 const MAX_ERROR_SKIP_DELAY_MS = 4000;
 
-/** 用户播放意图：重发/恢复槽时据此决定是否自动出声（并由 onStateChange 同步 native 远程改动） */
+/**
+ * 播放意图：重发 / 恢复槽时据此决定是否自动出声
+ * 由 JS 命令与原生上报的远程播放 / 暂停（onRemote 的 play / pause）维护，不从状态事件回填
+ */
 type Intent = 'playing' | 'paused' | 'stopped';
 
 /** 槽记账：load occurrence 号 + 瘦 AudioItem + 完整 MusicItem + 音质 */
@@ -85,7 +88,7 @@ export class SlotController {
     #next: Slot | null = null;
     /** 单调递增 slotId 分配器（从 1 起；勿 ≤0，原生缺省 -1 表「无」） */
     #slotSeq = 0;
-    /** 用户播放意图；重发/恢复槽时决定 autoPlay，并由 onStateChange 同步 native 远程改动 */
+    /** 播放意图；重发/恢复槽时决定 autoPlay。写入方见 Intent */
     #intent: Intent = 'stopped';
     /** 本轮最终失败的歌曲身份；成功出声或用户主动播放操作后清空 */
     readonly #failedTracks = new Set<string>();
@@ -375,15 +378,7 @@ export class SlotController {
         }
         if (!outcome.ok) {
             if (outcome.reason === 'cellularBlocked') {
-                if (match.which === 'current') {
-                    // 流量闸拦下当前曲：停在本曲，不翻下一首
-                    this.#blockCurrent(match.slot.slotId);
-                } else {
-                    // 次曲被拦：撤掉原生侧的暖槽（JS 账本 #next 不动）。当前曲播完后 native 无 next
-                    // 可晋升，#advanceAfterEnd 的 !promoted 分支会把它当 fresh current 重新下发，
-                    // 届时再走一遍闸门——比等它真晋升后靠原生补发的 E_RESOLVE 兜底更明确、不误判成可重试错误
-                    await audioEngine.setNext(null);
-                }
+                this.#onCellularBlocked(match.slot.slotId);
             }
             return null;
         }
@@ -435,15 +430,40 @@ export class SlotController {
             case RemoteCommand.Stop:
                 this.stop();
                 break;
-            // duck：已对齐 Android（不发 duck），JS 只认 onStateChange
+            case RemoteCommand.Play:
+                this.#syncRemoteIntent('playing');
+                break;
+            case RemoteCommand.Pause:
+                this.#syncRemoteIntent('paused');
+                break;
+            // duck：原生不发，JS 只认 onStateChange
         }
     };
 
+    /**
+     * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：只同步意图，不再命令原生，避免回声
+     * 瞬时焦点丢失由系统自动恢复，原生不上报，意图保持不变
+     */
+    #syncRemoteIntent(intent: 'playing' | 'paused'): void {
+        this.#reconcile(() => {
+            this.#onUserCommand();
+            if (intent === 'paused') {
+                // 停止态不降级为暂停：停止后的恢复要重建当前槽
+                if (this.#intent === 'playing') {
+                    this.#intent = 'paused';
+                }
+            } else if (this.#current) {
+                // 原生对停止态也会原地重新 prepare 出声，意图一并转为播放
+                this.#intent = 'playing';
+            }
+            return Promise.resolve();
+        });
+    }
+
     #onStateChange = (state: PlaybackState): void => {
         this.#hooks.onStateChange(state);
-        // intent 只由命令维护（play/pause/resume/stop/skip）：native 状态事件与命令异步乱序，
-        // 用状态回填 intent 会被迟到 echo 覆盖（resume→stop 的迟到 Playing、pause→resume 的迟到 Paused）。
-        // 远程通知操作靠 hooks.onStateChange 让 UI 感知；暂停（含远程）取消待跳
+        // 不用状态事件回填 intent：状态事件与命令异步乱序，迟到的回声会覆盖新意图
+        // （resume→stop 的迟到 Playing、pause→resume 的迟到 Paused）。原生侧的播放 / 暂停经 onRemote 同步
         if (state === PlaybackState.Paused) {
             this.#cancelAutoSkip();
         }
@@ -462,7 +482,7 @@ export class SlotController {
 
     // —— 内部实现 ——
 
-    /** 设当前槽 + 算 next，下发两槽（reconciler 内调用）；B3：边界预校验 + reject 回滚 */
+    /** 设当前槽 + 算 next，下发两槽（reconciler 内调用）；缺可播标识不下发，桥 reject 则回滚账本 */
     async #setCurrent(
         item: MusicItem,
         intent: 'playing' | 'paused',
@@ -551,15 +571,19 @@ export class SlotController {
             return;
         }
         const idx = this.#queue.indexOf(cur.item);
+        let target: MusicItem | undefined;
         if (idx < 0) {
-            return;
+            // 当前曲已不在队列（播放中被移出后自然晋升而来）：下一首优先已预取的 next，否则回到队首
+            target =
+                (delta > 0 ? this.#next?.item : undefined) ??
+                this.#queue.at(0);
+        } else {
+            const targetIdx =
+                delta > 0
+                    ? this.#queue.nextIndexOf(idx)
+                    : this.#queue.prevIndexOf(idx);
+            target = targetIdx !== null ? this.#queue.at(targetIdx) : undefined;
         }
-        const targetIdx =
-            delta > 0
-                ? this.#queue.nextIndexOf(idx)
-                : this.#queue.prevIndexOf(idx);
-        const target =
-            targetIdx !== null ? this.#queue.at(targetIdx) : undefined;
         if (!target) {
             return;
         }
@@ -800,12 +824,20 @@ export class SlotController {
     }
 
     /**
-     * 流量闸拦下当前曲：停在本曲，不翻下一首——队列里其余联网曲目同样过不去，翻下去只会一路翻到队尾
-     * 入队早于返回 null（原生拿到 null 才可能报错），故本 op 必先于随后的 #recoverCurrent 跑；
-     * 那边开头的 `intent === 'stopped'` 守卫会把补发的 E_RESOLVE 一并吃掉，不必另做抑制
+     * 流量闸拦下某次 load：执行时按 slotId 重新确认它此刻在哪个槽（解析期间可能已切歌或已晋升）
+     * · 当前曲：停在本曲，不翻下一首——队列里其余联网曲目同样过不去，翻下去只会一路翻到队尾
+     *   入队早于返回 null（原生拿到 null 才可能报错），故本 op 必先于随后的 #recoverCurrent 跑；
+     *   那边开头的 `intent === 'stopped'` 守卫会把补发的 E_RESOLVE 一并吃掉，不必另做抑制
+     * · 次曲：撤掉原生侧的暖槽（JS 账本 #next 不动）。当前曲播完后原生无 next 可晋升，
+     *   #advanceAfterEnd 的 !promoted 分支会把它当 fresh current 重新下发、再过一遍闸门
+     * · 都不是：已被取代，不动
      */
-    #blockCurrent(slotId: number): void {
+    #onCellularBlocked(slotId: number): void {
         this.#reconcile(async () => {
+            if (this.#next?.slotId === slotId) {
+                await audioEngine.setNext(null);
+                return;
+            }
             if (
                 this.#current?.slotId !== slotId ||
                 this.#intent === 'stopped'
@@ -818,8 +850,7 @@ export class SlotController {
             });
             this.#intent = 'stopped';
             this.#failedTracks.clear();
-            // 显式摘掉原生侧可能残留的 next 暖槽：不依赖 #resolveSource 的 next 分支是否已跑完那次
-            // setNext(null)，确保停播那一刻起原生确定性地没有 next，避免后续快路径复用绕过闸门
+            // 显式摘掉原生侧的 next 暖槽：停播那一刻起原生确定性地没有 next，避免后续快路径复用绕过闸门
             await audioEngine.setNext(null);
             await audioEngine.stop();
         });

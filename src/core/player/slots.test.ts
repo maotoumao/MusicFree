@@ -30,7 +30,13 @@ jest.mock('@/native/audioEngine', () => ({
         Unknown: 'E_UNKNOWN',
     },
     PlaybackState: { Idle: 'idle', Playing: 'playing', Paused: 'paused' },
-    RemoteCommand: { Next: 'next', Prev: 'prev', Stop: 'stop' },
+    RemoteCommand: {
+        Next: 'next',
+        Prev: 'prev',
+        Stop: 'stop',
+        Play: 'play',
+        Pause: 'pause',
+    },
     StreamType: { Progressive: 'progressive', Hls: 'hls', Dash: 'dash' },
 }));
 const mockDelays: number[] = [];
@@ -186,6 +192,15 @@ function capturedProgress(): (
         throw new Error('onProgress 未注册');
     }
     return call[0];
+}
+
+/** setup 时注册的远程控制回调（用它模拟耳机 / 通知等原生侧命令） */
+function capturedRemote(): (action: { command: string }) => void {
+    const call = engine.onRemote.mock.calls.at(-1);
+    if (!call) {
+        throw new Error('onRemote 未注册');
+    }
+    return call[0] as (action: { command: string }) => void;
 }
 
 /** 让 controller 的 reconciler 排空（op 是内部入队的，没有句柄可 await） */
@@ -635,6 +650,74 @@ describe('SlotController · 流量闸拦下', () => {
 
         expect(hooks.onError).not.toHaveBeenCalled();
         expect(engine.stop).not.toHaveBeenCalled();
+        expect(engine.setNext).toHaveBeenLastCalledWith(null);
+    });
+
+    it('迟到的拦截结果不撤掉切歌后新的预取槽', async () => {
+        const C = track('c');
+        const D = track('d');
+        let finishBlocked: (value: unknown) => void = () => undefined;
+        const resolve = jest.fn(
+            () =>
+                new Promise(r => {
+                    finishBlocked = r;
+                }),
+        );
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            { resolve } as unknown as Partial<SourceResolver>,
+            makeQueue([A, B, C, D]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const staleNext = lastSetAudio().next as AudioItem;
+        const pending = capturedResolveSource()(staleNext);
+
+        // 解析 B 期间切到 C：新的预取槽是 D
+        await controller.play(C);
+        expect(lastSetAudio().next).toMatchObject({ id: 'd' });
+        engine.setNext.mockClear();
+
+        finishBlocked({ ok: false, reason: 'cellularBlocked' });
+        await pending;
+        await flush();
+
+        expect(engine.setNext).not.toHaveBeenCalled();
+        expect(engine.stop).not.toHaveBeenCalled();
+        expect(hooks.onError).not.toHaveBeenCalled();
+    });
+
+    it('解析期间预取槽已晋升为当前曲：按当前曲拦下', async () => {
+        let finishBlocked: (value: unknown) => void = () => undefined;
+        const resolve = jest.fn(
+            () =>
+                new Promise(r => {
+                    finishBlocked = r;
+                }),
+        );
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            { resolve } as unknown as Partial<SourceResolver>,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const prefetched = lastSetAudio().next as AudioItem;
+        const pending = capturedResolveSource()(prefetched);
+
+        // 用户切到已预取的 B：复用同一 slotId
+        await controller.skipToNext();
+        expect(lastSetAudio().item.slotId).toBe(prefetched.slotId);
+
+        finishBlocked({ ok: false, reason: 'cellularBlocked' });
+        await pending;
+        await flush();
+
+        expect(hooks.onError).toHaveBeenCalledWith({
+            code: 'cellularBlocked',
+            item: B,
+        });
+        expect(engine.stop).toHaveBeenCalled();
     });
 
     it('源不可用仍走原有策略，不被流量闸分支截走', async () => {
@@ -1158,5 +1241,87 @@ describe('SlotController · 播完当前曲即停', () => {
         const after = lastSetAudio();
         expect(after.item).toMatchObject({ id: 'b' });
         expect(after.autoPlay).toBe(true);
+    });
+});
+
+describe('SlotController · 原生侧的播放 / 暂停', () => {
+    it('耳机暂停后换音质：按暂停意图重载，不自己响起来', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        capturedRemote()({ command: 'pause' });
+        await flush();
+        engine.pause.mockClear();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(false);
+        // 只同步意图，不回头命令原生
+        expect(engine.pause).not.toHaveBeenCalled();
+    });
+
+    it('App 内暂停后用耳机恢复，再遇源错误仍自动跳歌', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        await controller.pause();
+
+        capturedRemote()({ command: 'play' });
+        await flush();
+        expect(engine.play).not.toHaveBeenCalled();
+
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
+        await flush();
+        await finishAutoSkip();
+        expect(lastSetAudio().item.id).toBe(B.id);
+    });
+
+    it('停止态收到远程暂停仍保持停止：之后的恢复重建当前槽', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        await controller.stop();
+        engine.setAudio.mockClear();
+
+        capturedRemote()({ command: 'pause' });
+        await flush();
+        await controller.resume();
+
+        expect(engine.setAudio).toHaveBeenCalledTimes(1);
+        expect(engine.play).not.toHaveBeenCalled();
+    });
+});
+
+describe('SlotController · 当前曲不在队列时切歌', () => {
+    const C = track('c');
+
+    it('下一首回落到队首', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(C);
+        expect(lastSetAudio().next).toBeNull();
+
+        await controller.skipToNext();
+        expect(lastSetAudio().item.id).toBe(A.id);
+    });
+
+    it('上一首回落到队首', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(C);
+
+        await controller.skipToPrevious();
+        expect(lastSetAudio().item.id).toBe(A.id);
+    });
+
+    it('远程下一首同样生效', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(C);
+
+        capturedRemote()({ command: 'next' });
+        await flush();
+        expect(lastSetAudio().item.id).toBe(A.id);
     });
 });
