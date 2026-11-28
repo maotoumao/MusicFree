@@ -67,13 +67,45 @@ it('栈顶已是正在播放页时深链换歌：接管播放前先清场，再�
     emitUrl('content://media/x.mp3');
     await flush();
 
-    expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
+    expect(closeBlockingOverlays).toHaveBeenCalledTimes(2);
     expect(player.play).toHaveBeenCalledWith(item, {
         preferredLocalPath: '/sdcard/x.mp3',
     });
-    expect(
-        jest.mocked(closeBlockingOverlays).mock.invocationCallOrder[0],
-    ).toBeLessThan(jest.mocked(player.play).mock.invocationCallOrder[0] ?? 0);
+    const [beforePlay, afterPlay] = jest.mocked(closeBlockingOverlays).mock
+        .invocationCallOrder;
+    const playAt = jest.mocked(player.play).mock.invocationCallOrder[0] ?? 0;
+    const navigateAt =
+        jest.mocked(navigationRef.navigate).mock.invocationCallOrder[0] ?? 0;
+    expect(beforePlay).toBeLessThan(playAt);
+    expect(afterPlay).toBeGreaterThan(playAt);
+    expect(afterPlay).toBeLessThan(navigateAt);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
+});
+
+it('换歌等待期间重新打开的旧曲面板：新曲提交后、导航前被关掉', async () => {
+    jest.mocked(closeBlockingOverlays).mockClear();
+    jest.mocked(navigationRef.navigate).mockClear();
+    const item = { platform: '本地', id: 'y', title: 'y' } as MusicItem;
+    jest.mocked(localMusic.resolveMusicFile).mockResolvedValue({
+        item,
+        path: '/sdcard/y.mp3',
+    } as Awaited<ReturnType<typeof localMusic.resolveMusicFile>>);
+    let commit: () => void = () => {};
+    jest.mocked(player.play).mockReturnValue(
+        new Promise<void>(resolve => {
+            commit = resolve;
+        }) as never,
+    );
+
+    emitUrl('content://media/y.mp3');
+    await flush();
+    // 换歌尚未提交：只清过一次，此时用户可能又打开了旧曲的面板
+    expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+
+    commit();
+    await flush();
+    expect(closeBlockingOverlays).toHaveBeenCalledTimes(2);
     expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
 });
 

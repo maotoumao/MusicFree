@@ -62,11 +62,13 @@ async function openAudio(url: string): Promise<void> {
         return;
     }
     // 外部入口换歌要自己清场：栈顶已是正在播放页时 navigate 复用原 key，焦点不变、导航不会清场，
-    // 旧曲目上开着的面板（如歌词搜索）会继续对上一首生效
+    // 旧曲目上开着的面板（如歌词搜索）会继续对上一首生效。换歌等待期间仍可能重新打开旧曲的面板，
+    // 故新曲提交后、导航前再清一次
     closeBlockingOverlays();
     await player.play(resolved.item, {
         preferredLocalPath: resolved.path,
     });
+    closeBlockingOverlays();
     openMusicDetailWhenReady();
 }
 

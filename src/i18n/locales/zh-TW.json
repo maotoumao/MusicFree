@@ -467,7 +467,7 @@
         "continueEditing": "繼續編輯",
         "discardChanges": "放棄變更",
         "saveFailed": "儲存失敗，請稍後重試",
-        "artworkSaveFailed": "其他變更已儲存，封面儲存失敗",
+        "artworkSaveFailed": "名稱和簡介已儲存，封面儲存失敗，請再次點按「儲存變更」重試",
         "pickArtworkFailed": "無法使用這張圖片，請換一張試試",
         "a11y": {
             "artwork": "目前歌單封面",

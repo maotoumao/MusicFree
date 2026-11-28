@@ -499,7 +499,7 @@
         "continueEditing": "Keep editing",
         "discardChanges": "Discard",
         "saveFailed": "Couldn't save. Try again later",
-        "artworkSaveFailed": "Other changes were saved, but the cover couldn't be saved",
+        "artworkSaveFailed": "The name and description were saved, but the cover failed to save, so tap “Save changes” to try again",
         "pickArtworkFailed": "Can't use that image. Try another",
         "a11y": {
             "artwork": "Current playlist cover",
