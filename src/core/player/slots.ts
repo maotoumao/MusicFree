@@ -94,6 +94,8 @@ export class SlotController {
     readonly #failedTracks = new Set<string>();
     /** 已按错误码重解析过一次的 cacheKey（防同一坏源反复重试）；onStarted / 用户命令清空 */
     readonly #retried = new Set<string>();
+    /** 作为次曲被流量闸拦下的 load（slotId）；见 #onCellularBlocked */
+    readonly #cellularBlockedSlots = new Set<number>();
     /** 出错延迟跳的取消句柄（可取消：用户命令 / 暂停 / seek / dispose 时取消） */
     #skipAbort: AbortController | null = null;
     /**
@@ -843,31 +845,46 @@ export class SlotController {
      *   入队早于返回 null（原生拿到 null 才可能报错），故本 op 必先于随后的 #recoverCurrent 跑；
      *   那边开头的 `intent === 'stopped'` 守卫会把补发的 E_RESOLVE 一并吃掉，不必另做抑制
      * · 次曲：撤掉原生侧的暖槽（JS 账本 #next 不动）。当前曲播完后原生无 next 可晋升，
-     *   #advanceAfterEnd 的 !promoted 分支会把它当 fresh current 重新下发、再过一遍闸门
+     *   #advanceAfterEnd 的 !promoted 分支会把它当 fresh current 重新下发、再过一遍闸门。
+     *   撤槽可能晚于原生的自然晋升（晋升事件尚未处理）：记下这次 load，它作为当前曲补发的解析错误
+     *   由 #handleError 按流量策略停在本曲，而不是当普通失败自动切歌
      * · 都不是：已被取代，不动
      */
     #onCellularBlocked(slotId: number): void {
         this.#reconcile(async () => {
             if (this.#next?.slotId === slotId) {
+                this.#rememberCellularBlocked(slotId);
                 await audioEngine.setNext(null);
                 return;
             }
-            if (
-                this.#current?.slotId !== slotId ||
-                this.#intent === 'stopped'
-            ) {
-                return;
-            }
-            this.#hooks.onError({
-                code: 'cellularBlocked',
-                item: this.#current.item,
-            });
-            this.#intent = 'stopped';
-            this.#failedTracks.clear();
-            // 显式摘掉原生侧的 next 暖槽：停播那一刻起原生确定性地没有 next，避免后续快路径复用绕过闸门
-            await audioEngine.setNext(null);
-            await audioEngine.stop();
+            await this.#stopForCellular(slotId);
         });
+    }
+
+    /** 记下被流量闸拦下的次曲 load；顺手清掉已不在两槽里的旧记录，集合至多两项 */
+    #rememberCellularBlocked(slotId: number): void {
+        for (const id of this.#cellularBlockedSlots) {
+            if (id !== this.#current?.slotId && id !== this.#next?.slotId) {
+                this.#cellularBlockedSlots.delete(id);
+            }
+        }
+        this.#cellularBlockedSlots.add(slotId);
+    }
+
+    /** 流量闸拦下当前曲：上报、停在本曲（slotId 不是当前曲或已停止则不动） */
+    async #stopForCellular(slotId: number): Promise<void> {
+        if (this.#current?.slotId !== slotId || this.#intent === 'stopped') {
+            return;
+        }
+        this.#hooks.onError({
+            code: 'cellularBlocked',
+            item: this.#current.item,
+        });
+        this.#intent = 'stopped';
+        this.#failedTracks.clear();
+        // 显式摘掉原生侧的 next 暖槽：停播那一刻起原生确定性地没有 next，避免后续快路径复用绕过闸门
+        await audioEngine.setNext(null);
+        await audioEngine.stop();
     }
 
     /** 算 current 之后该播哪首：Single=同曲；其余=队列下一格（环绕）；不在队列返 null */
@@ -982,6 +999,11 @@ export class SlotController {
             // （契约：失败槽晋升为 current 必发 onError(current)——Android 上媒体项的加载错只在它成为正在播的那一项时才抛出
             // （media3 1.10.1 实测：次曲播完前一直静默），iOS 在自然播完后补发）
             this.#cache.invalidate(match.slot.cacheKey);
+            return;
+        }
+        if (this.#cellularBlockedSlots.delete(match.slot.slotId)) {
+            // 被流量闸拦下的次曲已晋升为当前曲：补发的错误按流量策略处理，不自动切歌
+            await this.#stopForCellular(match.slot.slotId);
             return;
         }
         await this.#recoverCurrent(match.slot, error.code);

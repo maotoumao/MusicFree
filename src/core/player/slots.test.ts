@@ -674,6 +674,34 @@ describe('SlotController · 流量闸拦下', () => {
         expect(engine.setNext).toHaveBeenLastCalledWith(null);
     });
 
+    it('被拦的预取槽随后被原生晋升：补发的解析错误按流量策略停在本曲，不自动切歌', async () => {
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            blocked,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const current = lastSetAudio().item;
+        const next = lastSetAudio().next as AudioItem;
+
+        await capturedResolveSource()(next);
+        await flush();
+        capturedAudioEnd()(current, next);
+        capturedError()({ code: 'E_RESOLVE', item: next });
+        await flush();
+        engine.setAudio.mockClear();
+
+        expect(hooks.onError).toHaveBeenCalledTimes(1);
+        expect(hooks.onError).toHaveBeenCalledWith({
+            code: 'cellularBlocked',
+            item: B,
+        });
+        expect(engine.stop).toHaveBeenCalled();
+        expect(mockPendingDelays).toHaveLength(0);
+        expect(engine.setAudio).not.toHaveBeenCalled();
+    });
+
     it('迟到的拦截结果不撤掉切歌后新的预取槽', async () => {
         const C = track('c');
         const D = track('d');
