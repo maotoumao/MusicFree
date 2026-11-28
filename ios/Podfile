@@ -7,7 +7,7 @@ require Pod::Executable.execute_command('node', ['-p',
 # expo-modules autolinking（bare 集成，按需用 expo-* 模块）
 require File.join(File.dirname(`node --print "require.resolve('expo/package.json')"`), "scripts/autolinking")
 
-# expo SDK 57 要求 iOS 部署目标 >= 16.4（Xcode 工程的 Deployment Target 已同步为同值）
+# expo SDK 58 要求 iOS 部署目标 >= 16.4（Xcode 工程的 Deployment Target 已同步为同值）
 platform :ios, '16.4'
 prepare_react_native_project!
 

@@ -23,7 +23,6 @@
       android:theme="@style/AppTheme"
       android:usesCleartextTraffic="true"
       android:requestLegacyExternalStorage="true"
-      android:extractNativeLibs="true"
       android:supportsRtl="true">
       <activity
         android:name=".MainActivity"

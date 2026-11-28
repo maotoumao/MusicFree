@@ -125,6 +125,12 @@ android {
             }
         }
     }
+    // native 库压缩打包、安装时解压（原 manifest 的 extractNativeLibs="true"；AGP 9 禁止在 manifest 显式声明）
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
     def enabledAbis = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64')
         .toString()
         .split(',')
@@ -151,7 +157,7 @@ android {
             minifyEnabled enableReleaseShrinking
             // 资源裁剪依赖 R8 的可达性分析，只在 minify 开启时生效
             shrinkResources enableReleaseShrinking
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 }
