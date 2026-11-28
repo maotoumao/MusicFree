@@ -279,6 +279,23 @@ test('预设回读期间改单段 → 整条曲线重申到原生，与界面和
     expect(engine.eqSetBandGain.mock.calls).toEqual([[0, 300]]);
 });
 
+test('预设回读失败 → 之后改单段仍把整条曲线重申到原生', async () => {
+    engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
+    engine.eqGetPresets.mockResolvedValueOnce(['Rock']);
+    const fx = new AudioEffect({ config: makeConfig() });
+    await fx.setup();
+    engine.eqSetBandGain.mockClear();
+
+    engine.eqGetBands.mockRejectedValueOnce(new Error('bridge'));
+    await fx.applyEqualizerPreset('Rock'); // 原生已是预设值，回读失败未提交
+    await fx.setEqualizerBandGain(1, 300);
+
+    expect(engine.eqSetBandGain.mock.calls).toEqual([
+        [0, 0],
+        [1, 300],
+    ]);
+});
+
 test('套预设后显式关闭 → 保持关闭（乐观开启不覆盖后发关闭）', async () => {
     engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
     engine.eqGetPresets.mockResolvedValueOnce(['Rock']);

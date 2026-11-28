@@ -166,15 +166,16 @@ export class AudioEffect implements IAudioEffect {
         if (gen !== this.#editSeq) {
             return; // 回读期间有更新的编辑抢先 → 丢弃本次结果（抢先的编辑已把整条曲线重申到原生）
         }
-        this.#presetUnsynced = false;
         const meta = atomStore.get(equalizerBandMetaAtom);
         if (bands.length !== meta.length) {
-            return; // 回读异常：不提交预设名 / 增益，避免「新名 + 旧值」
+            // 回读异常：不提交预设名 / 增益，避免「新名 + 旧值」；原生仍是预设值，保留重申标记
+            return;
         }
         const gains = meta.map((m, i) =>
             normalizeGain(bands[i]?.gain, m.minGain, m.maxGain),
         );
         this.#commitGains(gains);
+        this.#presetUnsynced = false;
         atomStore.set(equalizerPresetAtom, name);
         this.#config.set('audioEffect.eqPreset', name);
     }
