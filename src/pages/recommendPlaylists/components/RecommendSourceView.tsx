@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/Text';
 import { useCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
+import { useEmptyPageContinuation } from '@/hooks/useEmptyPageContinuation';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
 import { mediaKey } from '@/utils/media';
@@ -104,6 +105,21 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
     }, [listQuery.data]);
     const pairRows = useMemo(() => toPairRows(items), [items]);
 
+    // 不打断在途请求：触底 / 重试连点都只排一次
+    const { fetchNextPage } = listQuery;
+    const loadNextPage = useCallback(() => {
+        fetchNextPage({ cancelRefetch: false }).catch(() => {});
+    }, [fetchNextPage]);
+    // 合法空首页（isEnd:false）：列表不渲染行、触底回调无从触发 → 自动续拉（限次）
+    const isEmpty = listQuery.isSuccess && items.length === 0;
+    const continuing = useEmptyPageContinuation({
+        isEmpty,
+        hasNextPage: listQuery.hasNextPage,
+        isFetching: listQuery.isFetching,
+        isFetchNextPageError: listQuery.isFetchNextPageError,
+        fetchNextPage: loadNextPage,
+    });
+
     const openPlaylist = useCallback(
         (item: PlaylistItemBase) => {
             // 完整 DTO 存 stash、只传 ticket（含插件私有字段、不可靠序列化）
@@ -185,9 +201,14 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
 
     // tags 就绪、有选中分类 → 分类带常驻 + 列表区（列表 loading / 失败 / 空只填列表区）
     let listContent;
-    if (listQuery.isLoading) {
+    if (listQuery.isLoading || continuing) {
         listContent = <Loading variant="fullscreen" />;
-    } else if (listQuery.isLoadingError) {
+    } else if (
+        listQuery.isLoadingError ||
+        (items.length === 0 && listQuery.isFetchNextPageError)
+    ) {
+        // 空列表上续拉失败没有页尾可放重试，与首屏失败同样整区给重试
+        const retryFirstPage = listQuery.isLoadingError;
         listContent = (
             <ContentUnavailable
                 icon="triangle-alert"
@@ -195,17 +216,27 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
                 action={{
                     label: t('common.retry'),
                     onPress: () => {
-                        listQuery.refetch();
+                        if (retryFirstPage) {
+                            listQuery.refetch();
+                        } else {
+                            loadNextPage();
+                        }
                     },
                 }}
                 style={styles.fill}
             />
         );
     } else if (items.length === 0) {
+        // 自动续拉到上限仍是空页、插件又说没到底：给重试接着拉
         listContent = (
             <ContentUnavailable
                 icon="list-music"
                 title={t('recommendPlaylists.empty')}
+                action={
+                    listQuery.hasNextPage
+                        ? { label: t('common.retry'), onPress: loadNextPage }
+                        : undefined
+                }
                 style={styles.fill}
             />
         );
@@ -228,7 +259,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
                         !listQuery.isFetchingNextPage &&
                         !listQuery.isFetchNextPageError
                     ) {
-                        listQuery.fetchNextPage({ cancelRefetch: false });
+                        loadNextPage();
                     }
                 }}
                 onEndReachedThreshold={0.5}
@@ -240,11 +271,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
                     ) : listQuery.isFetchNextPageError ? (
                         <Pressable
                             style={styles.footer}
-                            onPress={() => {
-                                listQuery.fetchNextPage({
-                                    cancelRefetch: false,
-                                });
-                            }}
+                            onPress={loadNextPage}
                             accessibilityRole="button"
                         >
                             <Text size="sm" color="textSecondary">

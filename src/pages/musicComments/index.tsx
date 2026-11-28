@@ -131,11 +131,17 @@ export default function MusicCommentsScreen() {
             );
         }
         if (comments.length === 0) {
+            // 自动续拉到上限仍是空页、插件又说没到底：给重试接着拉，不把人卡死在空态
             return (
                 <ContentUnavailable
                     icon="message-circle"
                     title={t('musicComments.empty')}
                     description={t('musicComments.emptyDesc')}
+                    action={
+                        hasNextPage
+                            ? { label: t('common.retry'), onPress: fetchNextPage }
+                            : undefined
+                    }
                 />
             );
         }
