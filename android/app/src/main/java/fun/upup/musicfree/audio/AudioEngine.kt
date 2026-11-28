@@ -213,6 +213,8 @@ object AudioEngine {
     @Volatile private var simpleCache: SimpleCache? = null
     @Volatile private var cacheEnabled = false
     private val cacheExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private var cacheDatabaseProvider: StandaloneDatabaseProvider? = null
+    private var legacyCachePurgeScheduled = false
 
     /**
      * 均衡器：绑到 init 时定死的 audioSessionId，单实例；建失败则 sticky 降级(eqUnavailable)。
@@ -430,23 +432,46 @@ object AudioEngine {
     }
 
     /**
-     * JS setup 传入缓存配置：开关 + 上限；SimpleCache 首次开启时创建(进程单例)，固定用 app 私有缓存目录 cacheDir/audio
+     * JS setup 传入缓存配置：开关 + 上限；SimpleCache 首次开启时创建(进程单例)，固定用 app 私有缓存目录 cacheDir/[AUDIO_CACHE_DIR]
      * maxBytes<=0 视为无效配置，不建缓存(退化直连)，避免 LRU(0) 写入即淘汰
      * TODO: maxBytes 首次创建时定死，运行时改容量不生效(需重启引擎)；cacheEnabled 开关可运行时切
      */
     fun configureCache(enabled: Boolean, maxBytes: Long) = runOnMain {
         cacheEnabled = enabled
-        val appCtx = appContext
-        if (enabled && simpleCache == null && appCtx != null && maxBytes > 0) {
-            val dir = File(appCtx.cacheDir, "audio")
+        val appCtx = appContext ?: return@runOnMain
+        purgeLegacyAudioCache(appCtx)
+        if (enabled && simpleCache == null && maxBytes > 0) {
+            val dir = File(appCtx.cacheDir, AUDIO_CACHE_DIR)
             simpleCache = try {
                 SimpleCache(
                     dir,
                     LeastRecentlyUsedCacheEvictor(maxBytes),
-                    StandaloneDatabaseProvider(appCtx),
+                    cacheDatabase(appCtx),
                 )
             } catch (e: Exception) {
                 null // 创建抛异常(如同目录已有实例/DB 不可用) → 退化为不缓存
+            }
+        }
+    }
+
+    /** 缓存索引数据库：新缓存与旧目录清理共用同一实例，免得两个连接争同一个库 */
+    private fun cacheDatabase(appCtx: Context): StandaloneDatabaseProvider =
+        cacheDatabaseProvider ?: StandaloneDatabaseProvider(appCtx).also { cacheDatabaseProvider = it }
+
+    /**
+     * 一次性弃用旧缓存目录：旧版按请求音质的缓存键可能混进了音质回退 / 相似歌的字节（杂音、解码失败且跨会话不消失），
+     * 换目录名即整体失效；旧目录连同其索引在后台删掉，每个进程只排一次
+     */
+    private fun purgeLegacyAudioCache(appCtx: Context) {
+        if (legacyCachePurgeScheduled) return
+        legacyCachePurgeScheduled = true
+        val legacy = File(appCtx.cacheDir, LEGACY_AUDIO_CACHE_DIR)
+        if (!legacy.exists()) return
+        val db = cacheDatabase(appCtx)
+        cacheExecutor.execute {
+            try {
+                SimpleCache.delete(legacy, db)
+            } catch (_: Exception) {
             }
         }
     }
@@ -1344,6 +1369,9 @@ object AudioEngine {
     private const val MIN_PROGRESS_MS = 100L
     private const val PROGRESS_TAIL_MS = 1000L
     private const val RESOLVE_TIMEOUT_MS = 25_000L
+    /** 播放字节缓存目录（cacheDir 下）；改名即让旧缓存整体失效，旧名记进 LEGACY_AUDIO_CACHE_DIR 以便清理 */
+    private const val AUDIO_CACHE_DIR = "audio-v2"
+    private const val LEGACY_AUDIO_CACHE_DIR = "audio"
     private const val REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS = 10_000L
     private val NATIVE_PAUSE_REASONS = setOf(
         Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
