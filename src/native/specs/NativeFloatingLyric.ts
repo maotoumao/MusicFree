@@ -1,6 +1,8 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
-
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+    TurboModuleRegistry,
+    type CodegenTypes,
+    type TurboModule,
+} from 'react-native';
 
 /** 拖动松手后的新纵向锚点（0–1，按安全区内的可移动范围归一化） */
 export interface PositionChangeEvent {
@@ -82,25 +84,25 @@ export interface Spec extends TurboModule {
     setPlaying(playing: boolean): void;
 
     /** 拖动松手 → 新纵向锚点（原生按安全区算，JS 持久化） */
-    readonly onPositionChange: EventEmitter<PositionChangeEvent>;
+    readonly onPositionChange: CodegenTypes.EventEmitter<PositionChangeEvent>;
     /** 用户点浮层「锁定」键（JS 决策后经 update 落地） */
-    readonly onRequestLock: EventEmitter<void>;
+    readonly onRequestLock: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层「关闭」键 */
-    readonly onRequestClose: EventEmitter<void>;
+    readonly onRequestClose: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层应用标记：原生已把 App 拉到前台，JS 负责落到正在播放页 */
-    readonly onRequestOpenApp: EventEmitter<void>;
+    readonly onRequestOpenApp: CodegenTypes.EventEmitter<void>;
     /** 用户长按浮层「设置」键：打开 App 内完整设置面板 */
-    readonly onRequestOpenSettings: EventEmitter<void>;
+    readonly onRequestOpenSettings: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层播放/暂停键 */
-    readonly onRequestPlayToggle: EventEmitter<void>;
+    readonly onRequestPlayToggle: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层「下一首」 */
-    readonly onRequestSkipToNext: EventEmitter<void>;
+    readonly onRequestSkipToNext: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层「上一首」 */
-    readonly onRequestSkipToPrevious: EventEmitter<void>;
+    readonly onRequestSkipToPrevious: CodegenTypes.EventEmitter<void>;
     /** 用户在浮层色条上选色（原生已本地预览，JS 负责持久化） */
-    readonly onTextColorChange: EventEmitter<TextColorChangeEvent>;
+    readonly onTextColorChange: CodegenTypes.EventEmitter<TextColorChangeEvent>;
     /** 用户在浮层步进器上改字号（原生已本地预览，JS 负责持久化） */
-    readonly onFontSizeChange: EventEmitter<FontSizeChangeEvent>;
+    readonly onFontSizeChange: CodegenTypes.EventEmitter<FontSizeChangeEvent>;
 }
 
 // Android-only：用 get（iOS 无此模块，getEnforcing 在 import 期即抛）；桥按平台守卫、Android 缺失暴露

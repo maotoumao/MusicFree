@@ -1,6 +1,8 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
-
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+    TurboModuleRegistry,
+    type CodegenTypes,
+    type TurboModule,
+} from 'react-native';
 
 /** onTimerFire payload：带回对应 id */
 export interface TimerFireEvent {
@@ -22,7 +24,7 @@ export interface Spec extends TurboModule {
     /** 取消尚未触发的定时 */
     clearTimeout(timerId: number): void;
     /** 到点回调 */
-    readonly onTimerFire: EventEmitter<TimerFireEvent>;
+    readonly onTimerFire: CodegenTypes.EventEmitter<TimerFireEvent>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('NativeTimer');

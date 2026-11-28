@@ -207,8 +207,6 @@ export function ImmersiveAppBar({
             style={[styles.root, { paddingTop: insets.top }]}
         >
             <StatusBar
-                translucent
-                backgroundColor="transparent"
                 barStyle={pastCover ? surfaceBarStyle : 'light-content'}
             />
             <Animated.View

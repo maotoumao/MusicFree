@@ -79,12 +79,13 @@ const CHECKBOX_STROKE_WIDTH = borderWidth.hairline;
 const CHECK_STROKE_WIDTH = 2;
 // 对勾折线（相对 checkbox 框的比例：经典左下 → 底 → 右上），模块级建一次
 const CHECK_PATH = (() => {
-    const p = Skia.Path.Make();
     const s = CHECKBOX_SIZE;
-    p.moveTo(CHECKBOX_X + 0.28 * s, CHECKBOX_TOP + 0.52 * s);
-    p.lineTo(CHECKBOX_X + 0.44 * s, CHECKBOX_TOP + 0.68 * s);
-    p.lineTo(CHECKBOX_X + 0.72 * s, CHECKBOX_TOP + 0.34 * s);
-    return p;
+    // Skia 2.14 起 SkPath 不可变：经 PathBuilder 构建后 detach 出路径
+    return Skia.PathBuilder.Make()
+        .moveTo(CHECKBOX_X + 0.28 * s, CHECKBOX_TOP + 0.52 * s)
+        .lineTo(CHECKBOX_X + 0.44 * s, CHECKBOX_TOP + 0.68 * s)
+        .lineTo(CHECKBOX_X + 0.72 * s, CHECKBOX_TOP + 0.34 * s)
+        .detach();
 })();
 
 /** 静态值或 reanimated 派生值（Skia props 二者皆接受） */

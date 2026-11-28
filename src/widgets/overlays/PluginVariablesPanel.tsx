@@ -6,6 +6,7 @@ import {
     type LayoutChangeEvent,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
+    type ScrollViewInstance,
 } from 'react-native';
 
 import { definePanel } from '@/components/overlay';
@@ -54,7 +55,7 @@ function PluginVariablesPanelView({
         createDraftValues(payload.variables, payload.currentValues),
     );
     const empty = payload.variables.length === 0;
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const fieldLayoutsRef = useRef(new Map<string, FieldLayout>());
     const focusedFieldRef = useRef<string | null>(null);
     const viewportHeightRef = useRef(0);

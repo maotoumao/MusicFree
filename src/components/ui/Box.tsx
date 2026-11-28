@@ -1,4 +1,4 @@
-import { View, type ViewProps, type FlexStyle } from 'react-native';
+import { View, type ViewProps, type ViewStyle } from 'react-native';
 
 import { useColors, space, radius, type Colors } from '@/design';
 
@@ -6,8 +6,8 @@ interface BoxProps extends ViewProps {
     flex?: number;
     /** 横向排列（默认列） */
     row?: boolean;
-    align?: FlexStyle['alignItems'];
-    justify?: FlexStyle['justifyContent'];
+    align?: ViewStyle['alignItems'];
+    justify?: ViewStyle['justifyContent'];
     /** 子项间距 token */
     gap?: keyof typeof space;
     /** 四向内边距 token */

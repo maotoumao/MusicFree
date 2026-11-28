@@ -30,7 +30,7 @@ import { colord } from '@/utils/color';
 import { DeferredInit } from './deferredInit';
 import { createFocusChangeFilter } from './navigation/focusChange';
 
-import type { View as RNView } from 'react-native';
+import type { ViewInstance } from 'react-native';
 
 /** server state 默认策略基线；具体查询按需覆盖——易变结果（推荐/榜单）在自己的 useQuery 写 staleTime:0 */
 const queryClient = new QueryClient({
@@ -110,7 +110,7 @@ function ScreenReaderShield({ children }: { children: ReactNode }) {
 /** 组合根 Provider 树：手势 → 安全区 → Query → 导航容器（design 主题） */
 export function Providers({ children }: { children: ReactNode }) {
     const navTheme = useNavigationTheme();
-    const blurTarget = useRef<RNView | null>(null);
+    const blurTarget = useRef<ViewInstance | null>(null);
     return (
         <GestureHandlerRootView style={styles.root}>
             {/* 键盘避让基座：edge-to-edge 开着时库会自动置 status/navigationBar translucent + preserveEdgeToEdge

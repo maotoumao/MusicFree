@@ -1,5 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from 'react-native';
+import {
+    AccessibilityInfo,
+    ScrollView,
+    StyleSheet,
+    View,
+    type ViewInstance,
+} from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -28,7 +34,7 @@ export function ScanGateView({
     const t = useT();
     const colors = useColors();
     const copy = useConsoleCopy(context);
-    const titleRef = useRef<View>(null);
+    const titleRef = useRef<ViewInstance>(null);
     // 进入待扫描态时把读屏焦点落到标题（header）；用 Fabric-aware 的 HostInstance API（读屏未开时无副作用）
     useEffect(() => {
         const node = titleRef.current;

@@ -105,11 +105,7 @@ function StaticFrame({
 }) {
     return (
         <View style={styles.body}>
-            <StatusBar
-                translucent
-                backgroundColor="transparent"
-                barStyle={barStyle}
-            />
+            <StatusBar barStyle={barStyle} />
             <AppBar leading={back} />
             <View style={styles.fill}>{children}</View>
         </View>

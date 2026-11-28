@@ -1,5 +1,11 @@
 import { useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    View,
+    type ScrollViewInstance,
+} from 'react-native';
 
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
@@ -62,7 +68,7 @@ export function DirectoryBreadcrumb({
 }) {
     const t = useT();
     const colors = useColors();
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     // 存储根（带卷身份的那一项）的名交 i18n / 系统卷名；子目录用其真实名
     const segmentLabel = (entry: DirEntry): string =>
         entry.volume ? storageRootLabel(entry, t) : entry.name;

@@ -1021,11 +1021,7 @@ function MusicCollectionDetailPreview({ onClose }: { onClose: () => void }) {
     // （勿再套吃 top 的 Screen，否则双重 inset 会把 AppBar 顶到封面中部）
     return (
         <Box flex={1} bg="background">
-            <StatusBar
-                translucent
-                backgroundColor="transparent"
-                barStyle="dark-content"
-            />
+            <StatusBar barStyle="dark-content" />
             <MusicCollectionDetail source={source} />
             {/* dev 模式切换栏：浮底部，不占顶部 inset */}
             <Box

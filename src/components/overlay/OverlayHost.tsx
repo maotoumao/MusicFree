@@ -31,7 +31,7 @@ import { Panel } from './shells/Panel';
 import { Toast } from './shells/Toast';
 
 import type { OverlayInstance } from './kernel/types';
-import type { View as RNView } from 'react-native';
+import type { ViewInstance } from 'react-native';
 
 /** toast 层：独立订阅 toastsAtom，把频繁的 toast 变更隔离在 panel/dialog 渲染路径之外 */
 function ToastLayer() {
@@ -68,7 +68,7 @@ export function OverlayHost({
     blurTarget,
     onRenderError,
 }: {
-    blurTarget: RefObject<RNView | null>;
+    blurTarget: RefObject<ViewInstance | null>;
     /** overlay 内容渲染抛错：该实例已被关闭，由组合根负责上报与提示 */
     onRenderError?: (
         error: unknown,

@@ -1,6 +1,8 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
-
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+    TurboModuleRegistry,
+    type CodegenTypes,
+    type TurboModule,
+} from 'react-native';
 
 /* 跨桥字段用 string/number/boolean/数组；codegen 不支持字符串字面量 union，故 code 用 string */
 
@@ -121,9 +123,9 @@ export interface Spec extends TurboModule {
     /** 取消指定代次（取消后不再发该 scanId 的完成/删除结算） */
     cancelScan(scanId: number): void;
 
-    readonly onScanProgress: EventEmitter<ScanProgressEvent>;
-    readonly onScanComplete: EventEmitter<ScanCompleteEvent>;
-    readonly onScanError: EventEmitter<ScanErrorEvent>;
+    readonly onScanProgress: CodegenTypes.EventEmitter<ScanProgressEvent>;
+    readonly onScanComplete: CodegenTypes.EventEmitter<ScanCompleteEvent>;
+    readonly onScanError: CodegenTypes.EventEmitter<ScanErrorEvent>;
 }
 
 /* iOS 暂无实现：用 get（非 getEnforcing）使 import 不崩；桥层守卫、调用时才明确报 unsupported */

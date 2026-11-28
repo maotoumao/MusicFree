@@ -15,6 +15,7 @@ import {
     View,
     useWindowDimensions,
     type LayoutChangeEvent,
+    type ScrollViewInstance,
 } from 'react-native';
 import {
     TabView,
@@ -54,7 +55,7 @@ function SourceTabBar({
     const { width: windowWidth } = useWindowDimensions();
     // 平板：首尾 Tab 与页面内容线（32）对齐；手机 undefined、沿用 16
     const gutterExtra = useGutterExtra();
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const viewportWidth = useRef(0);
     const [rects, setRects] = useState<Record<string, TabRect>>({});
     const { routes, index } = navigationState;

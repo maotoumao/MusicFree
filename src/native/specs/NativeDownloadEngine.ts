@@ -1,6 +1,8 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
-
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+    TurboModuleRegistry,
+    type CodegenTypes,
+    type TurboModule,
+} from 'react-native';
 
 /* 跨桥的枚举型字段一律用 string（codegen 对字面量 union 支持有限）；语义 enum 与完整取值见 JS 适配层 @/native/downloadEngine */
 
@@ -239,21 +241,21 @@ export interface Spec extends TurboModule {
     ): Promise<number>;
 
     /** 服务端已响应、处置确定 */
-    readonly onBegin: EventEmitter<DownloadBeginEvent>;
+    readonly onBegin: CodegenTypes.EventEmitter<DownloadBeginEvent>;
     /** 传输进度（已节流） */
-    readonly onProgress: EventEmitter<DownloadProgressEvent>;
+    readonly onProgress: CodegenTypes.EventEmitter<DownloadProgressEvent>;
     /** 进入定稿（嗅探、写 tag 或发布） */
-    readonly onFinalizing: EventEmitter<DownloadFinalizingEvent>;
+    readonly onFinalizing: CodegenTypes.EventEmitter<DownloadFinalizingEvent>;
     /** 文件已发布；扩展名由 magic-byte 嗅探得出（回退 Content-Type / URL），已内嵌 tag */
-    readonly onComplete: EventEmitter<DownloadCompleteEvent>;
+    readonly onComplete: CodegenTypes.EventEmitter<DownloadCompleteEvent>;
     /** 任务失败（终态） */
-    readonly onError: EventEmitter<DownloadErrorEvent>;
+    readonly onError: CodegenTypes.EventEmitter<DownloadErrorEvent>;
     /** 取消完成（终态） */
-    readonly onCanceled: EventEmitter<DownloadCanceledEvent>;
+    readonly onCanceled: CodegenTypes.EventEmitter<DownloadCanceledEvent>;
     /** worker 已退出、任务静止可续（主动暂停与服务超时暂停均发） */
-    readonly onPaused: EventEmitter<DownloadPausedEvent>;
+    readonly onPaused: CodegenTypes.EventEmitter<DownloadPausedEvent>;
     /** 用户点前台通知按钮（原生暂未发送） */
-    readonly onNotificationAction: EventEmitter<NotificationActionEvent>;
+    readonly onNotificationAction: CodegenTypes.EventEmitter<NotificationActionEvent>;
 }
 
 export default TurboModuleRegistry.get<Spec>('NativeDownloadEngine');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native';
 
 import { space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
@@ -23,7 +23,7 @@ interface ChipRowProps {
  * 项多超屏可横滑、长名称也不会被裁得够不着（区别于不可滚的 Tabs）
  */
 export function ChipRow({ items, activeKey, onSelect }: ChipRowProps) {
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const layouts = useRef(new Map<string, { x: number; width: number }>());
     const viewportWidth = useRef(0);
     // 平板：首尾 chip 与页面内容线（32）对齐；手机 undefined、沿用 16

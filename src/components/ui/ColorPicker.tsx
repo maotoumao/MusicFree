@@ -574,7 +574,7 @@ function ColorPicker({
         ],
     }));
 
-    // 回车/失焦提交：RN0.86 blurAndSubmit 会连触两次，按规范 hex 与 committedRef 去重
+    // 回车/失焦提交：单行输入回车时 onSubmitEditing 之后紧跟 onBlur，会连触两次，按规范 hex 与 committedRef 去重
     const onSubmitHex = useCallback(() => {
         const hsva = parseHsva(hexText);
         if (!hsva) {

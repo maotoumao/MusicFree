@@ -28,7 +28,7 @@ import { useColors, zIndex } from '@/design';
 import { useOverlayTransition } from './useOverlayTransition';
 
 import type { RefObject } from 'react';
-import type { View as RNView } from 'react-native';
+import type { ViewInstance } from 'react-native';
 
 const BLUR_INTENSITY = 56;
 
@@ -41,7 +41,7 @@ export function Backdrop({
     visible: boolean;
     onDismiss?: () => void;
     effect?: 'blur';
-    blurTarget: RefObject<RNView | null>;
+    blurTarget: RefObject<ViewInstance | null>;
 }) {
     const colors = useColors();
     // 遮挡（拦触摸）比可见多撑一段：淡出没播完前继续挡，别让退场期的触摸穿到底层页面

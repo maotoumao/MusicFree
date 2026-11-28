@@ -10,7 +10,7 @@ import Native from './specs/NativeFloatingLyric';
 
 import type { FloatingLyricConfig as SpecConfig } from './specs/NativeFloatingLyric';
 import type { FloatingLyricMode } from '@/types';
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import type { CodegenTypes } from 'react-native';
 
 // 文案 DTO 无需回填语义类型，直接 re-export（不重定义，避免第二真相源）
 export type { FloatingLyricLabels } from './specs/NativeFloatingLyric';
@@ -37,7 +37,9 @@ function requireNative(): NonNullable<typeof Native> {
 
 /** 无参事件的统一解包：非 Android 直接 no-op */
 function subscribeVoid(
-    pick: (native: NonNullable<typeof Native>) => EventEmitter<void>,
+    pick: (
+        native: NonNullable<typeof Native>,
+    ) => CodegenTypes.EventEmitter<void>,
     cb: () => void,
 ): Unsubscribe {
     if (!supported) {

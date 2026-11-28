@@ -1,6 +1,8 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
-
-import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes';
+import {
+    TurboModuleRegistry,
+    type CodegenTypes,
+    type TurboModule,
+} from 'react-native';
 
 /* 跨桥字段用 string（codegen 对字符串字面量 union 支持受限）；这些 union 仅供 JS 侧类型提示。 */
 
@@ -299,15 +301,15 @@ export interface Spec extends TurboModule {
     eqGetPresets(): Promise<string[]>;
     eqUsePreset(name: string): Promise<void>;
 
-    readonly onStateChange: EventEmitter<StateChangeEvent>;
-    readonly onProgress: EventEmitter<ProgressEvent>;
-    readonly onAudioEnd: EventEmitter<AudioEndEvent>;
-    readonly onStarted: EventEmitter<StartedEvent>;
-    readonly onError: EventEmitter<ErrorEvent>;
-    readonly onRemote: EventEmitter<RemoteEvent>;
-    readonly onResolveSource: EventEmitter<ResolveSourceEvent>;
-    readonly onCustomNotificationButton: EventEmitter<CustomNotificationButtonEvent>;
-    readonly onEmbeddedArtwork: EventEmitter<EmbeddedArtworkEvent>;
+    readonly onStateChange: CodegenTypes.EventEmitter<StateChangeEvent>;
+    readonly onProgress: CodegenTypes.EventEmitter<ProgressEvent>;
+    readonly onAudioEnd: CodegenTypes.EventEmitter<AudioEndEvent>;
+    readonly onStarted: CodegenTypes.EventEmitter<StartedEvent>;
+    readonly onError: CodegenTypes.EventEmitter<ErrorEvent>;
+    readonly onRemote: CodegenTypes.EventEmitter<RemoteEvent>;
+    readonly onResolveSource: CodegenTypes.EventEmitter<ResolveSourceEvent>;
+    readonly onCustomNotificationButton: CodegenTypes.EventEmitter<CustomNotificationButtonEvent>;
+    readonly onEmbeddedArtwork: CodegenTypes.EventEmitter<EmbeddedArtworkEvent>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('NativeAudioEngine');

@@ -291,8 +291,6 @@ export function MusicCollectionDetail({ source }: MusicCollectionDetailProps) {
         return (
             <View style={styles.container}>
                 <StatusBar
-                    translucent
-                    backgroundColor="transparent"
                     barStyle={chromeIsDark ? 'light-content' : 'dark-content'}
                 />
                 <AppBar

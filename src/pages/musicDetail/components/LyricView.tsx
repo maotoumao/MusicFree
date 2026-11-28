@@ -11,6 +11,7 @@ import {
     type LayoutChangeEvent,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
+    type ScrollViewInstance,
 } from 'react-native';
 import Animated, {
     interpolate,
@@ -169,7 +170,7 @@ export const LyricView = memo(function LyricViewBase() {
         Number.isFinite(totalDuration) &&
         totalDuration > 0;
 
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const [viewportH, setViewportH] = useState(0);
     // 各行内容坐标（y + 高）：居中滚动与拖拽定位用，ref 避免布局回调触发重渲
     const lineLayouts = useRef<LineBox[]>([]);

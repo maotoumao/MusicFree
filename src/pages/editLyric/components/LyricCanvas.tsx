@@ -1,5 +1,10 @@
 import { useImperativeHandle, useRef, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import {
+    StyleSheet,
+    TextInput,
+    View,
+    type TextInputInstance,
+} from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
@@ -53,7 +58,7 @@ export function LyricCanvas({
     const colors = useColors();
     const [empty, setEmpty] = useState(defaultValue === '');
     const [focused, setFocused] = useState(false);
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<TextInputInstance>(null);
     useImperativeHandle(ref, () => ({
         focus: () => inputRef.current?.focus(),
     }));

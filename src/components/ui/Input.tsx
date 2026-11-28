@@ -38,7 +38,7 @@ import type { IconName } from './icons.generated';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-// RN 0.86 的 onFocus/onBlur 事件类型（FocusEvent/BlurEvent）从 props 反取，版本无关
+// onFocus/onBlur 事件类型（FocusEvent/BlurEvent）从 props 反取，不随 RN 版本变化
 type FocusEvt = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
 type BlurEvt = Parameters<NonNullable<TextInputProps['onBlur']>>[0];
 

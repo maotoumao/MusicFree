@@ -172,8 +172,6 @@ export function ArtistWorksScaffold({
         return (
             <View style={styles.root}>
                 <StatusBar
-                    translucent
-                    backgroundColor="transparent"
                     barStyle={chromeIsDark ? 'light-content' : 'dark-content'}
                 />
                 <AppBar

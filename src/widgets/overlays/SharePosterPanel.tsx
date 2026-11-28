@@ -86,7 +86,8 @@ export function sharePosterActionsWidthFor(availableWidth: number): number {
 
 // 占位实现下海报就是这张打包好的静态图；resolveAssetSource 取其可访问 uri——
 // dev 环境是打包器 http 地址，Android release 是 drawable 资源名，iOS release 是本地文件
-const posterImageUri = RNImage.resolveAssetSource(sharePosterImage).uri;
+// 这里处理的是已注册的打包静态资源，解析结果恒存在
+const posterImageUri = RNImage.resolveAssetSource(sharePosterImage)!.uri;
 const posterCachePath = `${CachesDirectoryPath}/share-poster-preview.jpg`;
 
 /**
