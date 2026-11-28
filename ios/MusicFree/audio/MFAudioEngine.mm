@@ -20,7 +20,7 @@
 /// 在途解析句柄：记 cacheKey 供 cancelStalePending 按槽失效判定
 @interface MFPendingResolve : NSObject
 @property(nonatomic, copy) NSString *cacheKey;
-@property(nonatomic, copy) void (^completion)(NSString *_Nullable, NSDictionary<NSString *, NSString *> *);
+@property(nonatomic, copy) MFResolveCompletion completion;
 @end
 @implementation MFPendingResolve
 @end
@@ -59,6 +59,7 @@ static void *kMFPlayerTimeControlCtx = &kMFPlayerTimeControlCtx;
 static void *kMFPlayerCurrentItemCtx = &kMFPlayerCurrentItemCtx;
 // 关联 slot 到 AVPlayerItem（失败时按 slot 上报 onError）
 static const void *kMFSlotKey = &kMFSlotKey;
+static const void *kMFReportedAsCurrentKey = &kMFReportedAsCurrentKey;  // 该项的失败已按 current 上报过
 
 #pragma mark - MFAudioEngine
 
@@ -68,6 +69,8 @@ static const void *kMFSlotKey = &kMFSlotKey;
 @property(nonatomic, copy) NSArray<MFSlotItem *> *slots;  // index0=curr, index1=next（单一真相源）
 
 @property(nonatomic, assign) BOOL stopped;   // stop() 与到底进 idle，用它区分 idle(未加载) 与 stopped
+/// 播放意图（对应 ExoPlayer.playWhenReady）：只由播放 / 暂停 / 停止类命令改写，出错与缓冲不改；有效意图 = 它 && !stopped
+@property(nonatomic, assign) BOOL playWhenReady;
 @property(nonatomic, assign) BOOL errored;
 @property(nonatomic, assign) BOOL loading;   // 当前曲首次 ready 前为 YES
 @property(nonatomic, copy, nullable) NSString *lastState;
@@ -85,6 +88,7 @@ static const void *kMFSlotKey = &kMFSlotKey;
 @property(nonatomic, strong, nullable) MFMediaCache *cache;
 @property(nonatomic, assign) BOOL rebuilding;               // setAudio 重建队列中：抑制中间态 emit
 @property(nonatomic, assign) BOOL interruptedWhilePlaying;  // 打断开始时是否在播：决定 ended 是否恢复
+@property(nonatomic, assign) BOOL interruptedSilently;      // 打断开始时当前槽已出错：暂停与恢复都不上报 onRemote
 @property(nonatomic, assign) int64_t startedSlotId;         // 已发过 onStarted 的 slotId（去重：resume/同 load 不重发）
 @property(nonatomic, assign) NSInteger progressDeliverySeq;
 @property(nonatomic, assign) NSInteger progressInFlightId;
@@ -155,11 +159,9 @@ static const void *kMFSlotKey = &kMFSlotKey;
             [self.listener onErrorItem:nil slot:kSlotCurrent code:kErrUnknown
                                message:[NSString stringWithFormat:@"audio session: %@", e.localizedDescription]];
         }
-        // BLIND-WRITE: 打断/路由通知与 remote command center 在 ST3 接入
-
         if (!self.player) {
             self.player = [[AVQueuePlayer alloc] init];
-            // resource-loader 驱动的 item 建议关掉自动等待（见 CachingPlayerItem/Apple 文档），改善起播
+            // resource loader 驱动的 item 关掉自动等待以改善起播
             self.player.automaticallyWaitsToMinimizeStalling = NO;
             [self.player addObserver:self forKeyPath:@"timeControlStatus" options:0 context:kMFPlayerTimeControlCtx];
             [self.player addObserver:self forKeyPath:@"currentItem" options:0 context:kMFPlayerCurrentItemCtx];
@@ -183,7 +185,7 @@ static const void *kMFSlotKey = &kMFSlotKey;
 - (void)installTimeObserver {
     if (self.timeObserver) [self.player removeTimeObserver:self.timeObserver];
     CMTime interval = CMTimeMakeWithSeconds(self.progressIntervalMs / 1000.0, NSEC_PER_SEC);
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof__(self) weakSelf = self;
     self.timeObserver = [self.player addPeriodicTimeObserverForInterval:interval
                                                                   queue:dispatch_get_main_queue()
                                                              usingBlock:^(CMTime time) {
@@ -220,8 +222,16 @@ static const void *kMFSlotKey = &kMFSlotKey;
     return item;
 }
 
-- (void)setAudio:(MFSlotItem *)item autoPlay:(BOOL)autoPlay next:(nullable MFSlotItem *)next {
+- (void)setAudio:(MFSlotItem *)item
+        autoPlay:(BOOL)autoPlay
+            next:(nullable MFSlotItem *)next
+      keepIntent:(BOOL)keepIntent
+      completion:(void (^)(BOOL applied))completion {
     [self runOnMain:^{
+        if (keepIntent && self.stopped) { completion(NO); return; }
+        if (!keepIntent) self.interruptedWhilePlaying = NO;  // 显式换曲：旧曲的打断恢复资格作废
+        BOOL play = keepIntent ? self.playWhenReady : autoPlay;
+        self.playWhenReady = play;
         self.stopped = NO;
         self.errored = NO;
         // 首版不做「命中已预取 slot1 快路径」（D5）：一律整体重建两槽
@@ -233,9 +243,11 @@ static const void *kMFSlotKey = &kMFSlotKey;
             self.slots = @[];
             [self teardownAllItems];
             [self cancelStalePending];
+            [self.player pause];  // 别让旧曲继续播：状态是 error，声音也要停
             [self.listener onErrorItem:item slot:kSlotCurrent code:kErrUnsupported
                                message:[NSString stringWithFormat:@"unsupported streamType: %@", item.streamType]];
             [self emitState];
+            completion(YES);
             return;
         }
         self.loading = YES;
@@ -267,9 +279,12 @@ static const void *kMFSlotKey = &kMFSlotKey;
         }
         self.rebuilding = NO;
 
-        if (autoPlay) [self.player playImmediatelyAtRate:(float)self.desiredRate];
+        // 显式按意图起停：AVQueuePlayer 换项时沿用旧 rate，不 pause 的话暂停载入也会出声
+        if (play) [self.player playImmediatelyAtRate:(float)self.desiredRate];
+        else [self.player pause];
         [self emitState];
         [self updateNowPlayingMeta];
+        completion(YES);
     }];
 }
 
@@ -305,6 +320,8 @@ static const void *kMFSlotKey = &kMFSlotKey;
 
 - (void)play {
     [self runOnMain:^{
+        self.playWhenReady = YES;
+        self.interruptedWhilePlaying = NO;
         self.stopped = NO;
         self.errored = NO;
         [self.player playImmediatelyAtRate:(float)self.desiredRate];
@@ -313,11 +330,18 @@ static const void *kMFSlotKey = &kMFSlotKey;
 }
 
 - (void)pause {
-    [self runOnMain:^{ [self.player pause]; [self emitState]; }];
+    [self runOnMain:^{
+        self.playWhenReady = NO;
+        self.interruptedWhilePlaying = NO;  // 打断期间的暂停：打断结束不再自动恢复
+        [self.player pause];
+        [self emitState];
+    }];
 }
 
 - (void)stop {
     [self runOnMain:^{
+        self.playWhenReady = NO;
+        self.interruptedWhilePlaying = NO;
         self.stopped = YES;
         self.errored = NO;
         self.loading = NO;
@@ -392,6 +416,10 @@ static const void *kMFSlotKey = &kMFSlotKey;
     [self runOnMain:^{ completion([self computeState]); }];
 }
 
+- (void)playWhenReadyWithCompletion:(void (^)(BOOL))completion {
+    [self runOnMain:^{ completion(self.playWhenReady && !self.stopped); }];
+}
+
 - (void)updateMetaPlatform:(nullable NSString *)platform
                     itemId:(nullable NSString *)itemId
                      title:(nullable NSString *)title
@@ -411,6 +439,9 @@ static const void *kMFSlotKey = &kMFSlotKey;
 
 - (void)reset {
     [self runOnMain:^{
+        self.playWhenReady = NO;
+        self.interruptedWhilePlaying = NO;
+        [self.player pause];
         self.stopped = NO;
         self.errored = NO;
         self.loading = NO;
@@ -424,15 +455,14 @@ static const void *kMFSlotKey = &kMFSlotKey;
 
 #pragma mark - 惰性解析编排
 
-- (void)resolveCacheKey:(NSString *)cacheKey
-             completion:(void (^)(NSString *_Nullable, NSDictionary<NSString *, NSString *> *))completion {
+- (void)resolveCacheKey:(NSString *)cacheKey completion:(MFResolveCompletion)completion {
     [self runOnMain:^{
         // 取当前槽里同 cacheKey 的 item；不在槽=作废
         MFSlotItem *item = nil;
         for (MFSlotItem *s in self.slots) {
             if ([s.cacheKey isEqualToString:cacheKey]) { item = s; break; }
         }
-        if (!item || !self.listener) { completion(nil, @{}); return; }
+        if (!item || !self.listener) { completion(nil, @{}, NO); return; }
 
         NSInteger requestId = ++self.requestSeq;
         MFPendingResolve *p = [MFPendingResolve new];
@@ -447,7 +477,7 @@ static const void *kMFSlotKey = &kMFSlotKey;
             MFPendingResolve *pend = self.pending[@(requestId)];
             if (pend) {
                 [self.pending removeObjectForKey:@(requestId)];
-                pend.completion(nil, @{});  // 归 E_RESOLVE，由 loader 失败上报
+                pend.completion(nil, @{}, NO);  // 归 E_RESOLVE，由 loader 失败上报
             }
         });
     }];
@@ -455,12 +485,13 @@ static const void *kMFSlotKey = &kMFSlotKey;
 
 - (void)provideSourceRequestId:(NSInteger)requestId
                            url:(nullable NSString *)url
-                       headers:(NSDictionary<NSString *, NSString *> *)headers {
+                       headers:(NSDictionary<NSString *, NSString *> *)headers
+                    cacheByKey:(BOOL)cacheByKey {
     [self runOnMain:^{
         MFPendingResolve *pend = self.pending[@(requestId)];
         if (!pend) return;  // 已超时/已兑现 → 迟到的回填 no-op
         [self.pending removeObjectForKey:@(requestId)];
-        pend.completion(url, headers ?: @{});
+        pend.completion(url, headers ?: @{}, cacheByKey);
     }];
 }
 
@@ -471,12 +502,12 @@ static const void *kMFSlotKey = &kMFSlotKey;
         MFPendingResolve *p = self.pending[rid];
         if (![live containsObject:p.cacheKey]) {
             [self.pending removeObjectForKey:rid];
-            p.completion(nil, @{});
+            p.completion(nil, @{}, NO);
         }
     }
 }
 
-#pragma mark - 缓存 API（ST2 落地）
+#pragma mark - 缓存 API
 
 - (void)cacheSize:(void (^)(long long))completion {
     [self runOnMain:^{
@@ -529,6 +560,18 @@ static const void *kMFSlotKey = &kMFSlotKey;
     [self.player removeAllItems];
 }
 
+/// 当前曲已失败且尚未按 current 上报过：补发 onError(current)（每项一次）
+- (void)reportCurrentFailureIfNeeded:(AVPlayerItem *)item slot:(nullable MFSlotItem *)slot {
+    if (!item || item.status != AVPlayerItemStatusFailed) return;
+    if ([objc_getAssociatedObject(item, kMFReportedAsCurrentKey) boolValue]) return;
+    objc_setAssociatedObject(item, kMFReportedAsCurrentKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.errored = YES;
+    self.loading = NO;
+    [self.listener onErrorItem:slot slot:kSlotCurrent
+                          code:[self bucketErrorCode:item.error]
+                       message:(item.error.localizedDescription ?: @"playback error")];
+}
+
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
                         change:(NSDictionary *)change context:(void *)context {
     if (context == kMFPlayerCurrentItemCtx) {
@@ -537,6 +580,9 @@ static const void *kMFSlotKey = &kMFSlotKey;
             AVPlayerItem *cur = self.player.currentItem;
             if (cur.status == AVPlayerItemStatusReadyToPlay) self.loading = NO;
             else if (cur.status == AVPlayerItemStatusFailed) { self.errored = YES; self.loading = NO; }
+            // 曲终通知先于 currentItem 推进时，晋升的失败项要在这里补报；槽头已前移到它才报，保证 JS 先收到 onAudioEnd
+            MFSlotItem *curSlot = cur ? objc_getAssociatedObject(cur, kMFSlotKey) : nil;
+            if (curSlot && curSlot == self.slots.firstObject) [self reportCurrentFailureIfNeeded:cur slot:curSlot];
             [self emitState];
             [self maybeEmitStarted];  // 无缝晋升后 currentItem 确实已切换且在播 → 补发新曲 started
         }];
@@ -546,14 +592,19 @@ static const void *kMFSlotKey = &kMFSlotKey;
         AVPlayerItem *it = (AVPlayerItem *)object;  // 可能是 curr 或 next 槽
         [self runOnMain:^{
             if (it.status == AVPlayerItemStatusFailed) {
-                BOOL isCurrent = (it == self.player.currentItem);
-                if (isCurrent) { self.errored = YES; self.loading = NO; }
                 MFSlotItem *slot = objc_getAssociatedObject(it, kMFSlotKey);
-                [self.listener onErrorItem:slot slot:(isCurrent ? kSlotCurrent : kSlotNext)
-                                      code:[self bucketErrorCode:it.error]
-                                   message:(it.error.localizedDescription ?: @"playback error")];
+                // 顺序契约：只有槽头已前移到该项（JS 已收到 onAudioEnd）才按 current 上报并打去重标记；
+                // currentItem 先于曲终通知推进时仍按 next 上报且不打标记，槽头前移后由曲终处理 / currentItem KVO 补报 current
+                if (it == self.player.currentItem && slot == self.slots.firstObject) {
+                    [self reportCurrentFailureIfNeeded:it slot:slot];
+                } else {
+                    [self.listener onErrorItem:slot slot:kSlotNext
+                                          code:[self bucketErrorCode:it.error]
+                                       message:(it.error.localizedDescription ?: @"playback error")];
+                }
             } else if (it.status == AVPlayerItemStatusReadyToPlay && it == self.player.currentItem) {
                 self.loading = NO;
+                [self maybeEmitStarted];  // 就绪晚于 timeControl 进入 playing 时在此补发
             }
             [self emitState];
         }];
@@ -583,16 +634,11 @@ static const void *kMFSlotKey = &kMFSlotKey;
         if (self.slots.count == 0) { self.stopped = YES; self.loading = NO; }  // 队列到底=stopped（对齐契约）
         else self.loading = (self.player.currentItem.status != AVPlayerItemStatusReadyToPlay);
         if (endedSlot) [self.listener onAudioEnd:endedSlot promoted:promotedSlot];
-        // 契约：失败的预取 next 晋升为 current 后必须补发 onError(current)。预取阶段已按 next 上报 status→Failed
-        // 状态不会再变化，因此在 onAudioEnd 后补发，确保 JS 先完成晋升，再进入统一的 current 恢复流程
-        // TODO iOS bring-up：通知早于晋升、currentItem 尚未指向失败项时，需真机确认此处能否取得 Failed 状态
+        // 契约：失败的预取 next 晋升为 current 后必须补发 onError(current)，且在 onAudioEnd 之后，让 JS 先完成晋升。
+        // currentItem 已推进则在此补报；尚未推进则由 currentItem KVO 在推进时补报（同一项只报一次）
         AVPlayerItem *promotedItem = (self.player.currentItem && self.player.currentItem != ended)
             ? self.player.currentItem : nil;
-        if (promotedSlot && promotedItem && promotedItem.status == AVPlayerItemStatusFailed) {
-            [self.listener onErrorItem:promotedSlot slot:kSlotCurrent
-                                  code:[self bucketErrorCode:promotedItem.error]
-                               message:(promotedItem.error.localizedDescription ?: @"playback error")];
-        }
+        if (promotedSlot && promotedItem) [self reportCurrentFailureIfNeeded:promotedItem slot:promotedSlot];
         [self maybeEmitStarted];  // 无缝续播：新 current 已在出声（timeControl 无新边沿），补发 started
         [self emitState];
         [self updateNowPlayingMeta];
@@ -600,8 +646,11 @@ static const void *kMFSlotKey = &kMFSlotKey;
 }
 
 /// 当前槽首次真正出声时发一次 onStarted（按 slotId 去重：resume/同 load 不重发）
+/// playImmediately 会让 timeControlStatus 在条目就绪前就报 playing：须同时等当前条目 ReadyToPlay，
+/// 否则打不开的条目也会先发 started，JS 据此清掉重试记录，失败重建陷入死循环
 - (void)maybeEmitStarted {
     if (self.player.timeControlStatus != AVPlayerTimeControlStatusPlaying) return;
+    if (self.player.currentItem.status != AVPlayerItemStatusReadyToPlay) return;
     MFSlotItem *cur = objc_getAssociatedObject(self.player.currentItem, kMFSlotKey) ?: self.slots.firstObject;
     if (!cur || cur.slotId == self.startedSlotId) return;
     self.startedSlotId = cur.slotId;
@@ -614,7 +663,7 @@ static const void *kMFSlotKey = &kMFSlotKey;
     // resolver 返回 null/超时 → MFResourceLoader 以此 domain+code=-1 失败该项 → 归 E_RESOLVE
     if ([err.domain isEqualToString:@"fun.upup.musicfree.audio"] && err.code == -1) return kErrResolve;
     if ([err.domain isEqualToString:NSURLErrorDomain]) return kErrSource;
-    // BLIND-WRITE: AVFoundationErrorDomain 各 code（解码 vs IO）真机核对细化
+    // AVFoundationErrorDomain 仅细分格式不识别 / 解码失败，其余归 E_SOURCE
     if ([err.domain isEqualToString:AVFoundationErrorDomain]) {
         if (err.code == AVErrorFileFormatNotRecognized || err.code == AVErrorContentIsNotAuthorized) return kErrUnsupported;
         if (err.code == AVErrorDecodeFailed) return kErrDecode;
@@ -681,18 +730,18 @@ static const void *kMFSlotKey = &kMFSlotKey;
                                    slotId:sample.slotId];
 }
 
-#pragma mark - Remote / NowPlaying / 打断（ST3）
+#pragma mark - Remote / NowPlaying / 打断
 
 - (void)setupRemoteCommands {
     MPRemoteCommandCenter *cc = [MPRemoteCommandCenter sharedCommandCenter];
-    __weak typeof(self) ws = self;
+    __weak __typeof__(self) ws = self;
     cc.playCommand.enabled = YES;
     [cc.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
-        [ws play]; return MPRemoteCommandHandlerStatusSuccess;
+        [ws remotePlay]; return MPRemoteCommandHandlerStatusSuccess;
     }];
     cc.pauseCommand.enabled = YES;
     [cc.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
-        [ws pause]; return MPRemoteCommandHandlerStatusSuccess;
+        [ws remotePause]; return MPRemoteCommandHandlerStatusSuccess;
     }];
     cc.togglePlayPauseCommand.enabled = YES;
     [cc.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
@@ -709,7 +758,11 @@ static const void *kMFSlotKey = &kMFSlotKey;
     }];
     cc.stopCommand.enabled = YES;
     [cc.stopCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
-        [ws emitRemote:@"stop"]; return MPRemoteCommandHandlerStatusSuccess;
+        [ws runOnMain:^{
+            ws.interruptedWhilePlaying = NO;  // 停止交 JS 执行，恢复资格在收到命令时就作废，不等 JS 排到 stop
+            [ws emitRemote:@"stop"];
+        }];
+        return MPRemoteCommandHandlerStatusSuccess;
     }];
     cc.changePlaybackPositionCommand.enabled = YES;
     [cc.changePlaybackPositionCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
@@ -720,8 +773,23 @@ static const void *kMFSlotKey = &kMFSlotKey;
 
 - (void)togglePlayPause {
     [self runOnMain:^{
-        if (self.player.timeControlStatus == AVPlayerTimeControlStatusPaused) [self play];
-        else [self pause];
+        if (self.player.timeControlStatus == AVPlayerTimeControlStatusPaused) [self remotePlay];
+        else [self remotePause];
+    }];
+}
+
+/// 原生自行执行的播放 / 暂停（锁屏、控制中心、耳机、拔耳机）：先执行再经 onRemote 上报，JS 据此同步播放意图
+- (void)remotePlay {
+    [self runOnMain:^{
+        [self play];
+        [self emitRemote:@"play"];
+    }];
+}
+
+- (void)remotePause {
+    [self runOnMain:^{
+        [self pause];
+        [self emitRemote:@"pause"];
     }];
 }
 
@@ -764,9 +832,9 @@ static const void *kMFSlotKey = &kMFSlotKey;
     NSURL *url = [self urlFromString:artwork];
     if (!url) return;
     NSString *cacheKey = slot.cacheKey;
-    __weak typeof(self) ws = self;
+    __weak __typeof__(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSData *data = [NSData dataWithContentsOfURL:url];  // BLIND-WRITE: 后续可接图片缓存
+        NSData *data = [NSData dataWithContentsOfURL:url];
         UIImage *img = data ? [UIImage imageWithData:data] : nil;
         if (!img) return;
         [ws runOnMain:^{
@@ -798,20 +866,39 @@ static const void *kMFSlotKey = &kMFSlotKey;
 }
 
 /// 打断（来电/其他 app 抢焦点）：began→暂停（对齐 Android：焦点内部处理、不发 duck 事件，JS 只认 onStateChange）；ended→按 shouldResume 恢复
+/// 打断状态机：
+/// - began：若此刻有播放意图，暂停并记下 interruptedWhilePlaying；当前槽正常时上报 onRemote pause，JS 意图转暂停；
+///   当前槽已出错时只停声不上报（interruptedSilently），不打断 JS 进行中的重试 / 自动跳歌，意图保持播放
+/// - 打断期间的用户播放 / 暂停 / 停止 / 远程停止 / 拔耳机 / 显式换曲都会清掉 interruptedWhilePlaying
+/// - ended 且系统允许恢复：仅当标记仍在、且会话重新激活成功时恢复；非静默时恢复并上报 onRemote play，
+///   静默时只在意图仍为播放时重新出声、不上报
 - (void)handleInterruption:(NSNotification *)note {
     NSInteger type = [note.userInfo[AVAudioSessionInterruptionTypeKey] integerValue];
+    NSInteger opts = [note.userInfo[AVAudioSessionInterruptionOptionKey] integerValue];
     [self runOnMain:^{
         if (type == AVAudioSessionInterruptionTypeBegan) {
-            self.interruptedWhilePlaying = (self.player.timeControlStatus == AVPlayerTimeControlStatusPlaying || self.player.rate > 0);
-            [self.player pause];
-            [self emitState];
-        } else if (type == AVAudioSessionInterruptionTypeEnded) {
-            NSInteger opts = [note.userInfo[AVAudioSessionInterruptionOptionKey] integerValue];
-            if (self.interruptedWhilePlaying && (opts & AVAudioSessionInterruptionOptionShouldResume)) {
-                [[AVAudioSession sharedInstance] setActive:YES error:nil];
-                [self play];
+            BOOL wasPlaying = self.playWhenReady && !self.stopped;
+            BOOL silent = wasPlaying && self.errored;
+            if (silent) {
+                [self.player pause];
+                [self emitState];
+            } else if (wasPlaying) {
+                [self remotePause];
             }
-            self.interruptedWhilePlaying = NO;  // 打断前非播放态则不恢复
+            self.interruptedWhilePlaying = wasPlaying;  // remotePause 会清标记，故在其后置位
+            self.interruptedSilently = silent;
+        } else if (type == AVAudioSessionInterruptionTypeEnded) {
+            BOOL resume = self.interruptedWhilePlaying && (opts & AVAudioSessionInterruptionOptionShouldResume);
+            BOOL silent = self.interruptedSilently;
+            self.interruptedWhilePlaying = NO;
+            self.interruptedSilently = NO;
+            if (!resume || ![[AVAudioSession sharedInstance] setActive:YES error:nil]) return;
+            if (!silent) {
+                [self remotePlay];
+            } else if (self.playWhenReady && !self.stopped) {
+                [self.player playImmediatelyAtRate:(float)self.desiredRate];
+                [self emitState];
+            }
         }
     }];
 }
@@ -820,7 +907,7 @@ static const void *kMFSlotKey = &kMFSlotKey;
 - (void)handleRouteChange:(NSNotification *)note {
     NSInteger reason = [note.userInfo[AVAudioSessionRouteChangeReasonKey] integerValue];
     if (reason != AVAudioSessionRouteChangeReasonOldDeviceUnavailable) return;
-    [self runOnMain:^{ [self.player pause]; [self emitState]; }];
+    [self remotePause];  // 拔耳机等旧设备断开：系统要求暂停
 }
 
 @end

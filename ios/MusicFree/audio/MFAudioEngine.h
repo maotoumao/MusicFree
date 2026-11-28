@@ -13,18 +13,15 @@
 //   - 惰性解析：所有槽 = 自定义 scheme musicfree://resolve/<cacheKey> 的 AVURLAsset + resource loader；
 //     loader 首次数据请求才 emit onResolveSource、等 provideSource（25s 超时），URL 始终新鲜。
 //   - progressive：loader 自抓 range 字节（headers 自管）+ MFMediaCache cache-first 落盘。
-//   - hls：loader 解析后 302 重定向真清单，交 AVPlayer 原生 HLS（不缓存、headers 尽力）。
+//   - hls：loader 解析后 302 重定向真清单，交 AVPlayer 原生 HLS（不缓存；请求头只随重定向的清单请求带出）。
+//   - 本地文件（file://）：loader 按请求偏移直接读文件，不经网络与字节缓存。
 //   - remote/nowplaying/打断：MPRemoteCommandCenter + MPNowPlayingInfoCenter + AVAudioSession 通知。
 //
 //  与 Android 的差异（同契约、内部不同）：resolve 异步非阻塞（无 CountDownLatch）；HLS 靠重定向而非
 //  ResolvingDataSource；缓存自建（无 SimpleCache 等价物）；EQ / DASH 首版 defer（EQ 返空降级、dash unsupported）。
 //
-//  ============================ Mac 待验清单（BLIND-WRITE）============================
-//   1. project.pbxproj：把 audio/ 各文件加进 app target（本机未改，盲写手改 pbxproj 易损坏工程）。
-//   2. codegen 边界：pod install 后核对 NativeAudioEngineSpec 协议名 / emitOnXxx / JSI 类 /
-//      object 参数是 NSDictionary 还是生成 struct（见 NativeAudioEngine.mm 顶部 BLIND-WRITE）。
-//   3. AVAssetResourceLoader byte-range 语义、HLS 重定向后 headers 是否达分片、UTType/AVError 映射 —— 真机核对。
-//  =============================================================================
+//  已知限制：HLS 分片请求不保证携带请求头；源站不支持 Range 时 seek 超出已缓冲范围会从头加载；
+//  AVFoundation 错误只细分格式不识别 / 解码失败，其余归 E_SOURCE。
 //
 //  纯引擎：不依赖 codegen 类型，全走 Obj-C 基础类型，由 NativeAudioEngine 纯桥做 marshalling。
 //
@@ -71,6 +68,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)onResolveSourceRequestId:(NSInteger)requestId item:(MFSlotItem *)item;
 @end
 
+/// 惰性解析结果：url=nil 视为失败 / 取消；cacheByKey=NO 时该资源不读写字节缓存
+typedef void (^MFResolveCompletion)(NSString *_Nullable url,
+                                    NSDictionary<NSString *, NSString *> *headers,
+                                    BOOL cacheByKey);
+
 /// 自研 Audio 播放引擎（进程单例）
 @interface MFAudioEngine : NSObject
 
@@ -95,7 +97,12 @@ NS_ASSUME_NONNULL_BEGIN
 #pragma mark - 两槽
 
 /// 原子设两槽：curr + next(可空)；autoPlay 决定是否立即播
-- (void)setAudio:(MFSlotItem *)item autoPlay:(BOOL)autoPlay next:(nullable MFSlotItem *)next;
+/// keepIntent=YES 时忽略 autoPlay，在同一次主线程操作里沿用此刻的播放意图；此刻处于停止态则不重建，completion(NO)
+- (void)setAudio:(MFSlotItem *)item
+        autoPlay:(BOOL)autoPlay
+            next:(nullable MFSlotItem *)next
+      keepIntent:(BOOL)keepIntent
+      completion:(void (^)(BOOL applied))completion;
 /// 设/清次曲槽
 - (void)setNext:(nullable MFSlotItem *)next;
 
@@ -111,6 +118,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setMixWithOthers:(BOOL)enabled;
 - (void)progress:(void (^)(double position, double duration, double buffered))completion;
 - (void)stateWithCompletion:(void (^)(NSString *state))completion;
+/// 当前播放意图（停止态为 NO），与先前命令同序在主线程读取
+- (void)playWhenReadyWithCompletion:(void (^)(BOOL playWhenReady))completion;
 - (void)updateMetaPlatform:(nullable NSString *)platform
                     itemId:(nullable NSString *)itemId
                      title:(nullable NSString *)title
@@ -122,19 +131,18 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// loader 需要某 cacheKey 的真实源时调用：引擎 emit onResolveSource + 25s 超时，
 /// 结果经 provideSource 回填后调 completion（url=nil 视为失败/取消）
-- (void)resolveCacheKey:(NSString *)cacheKey
-             completion:(void (^)(NSString *_Nullable url,
-                                  NSDictionary<NSString *, NSString *> *headers))completion;
+- (void)resolveCacheKey:(NSString *)cacheKey completion:(MFResolveCompletion)completion;
 
-/// JS resolver 回填（纯桥转发）
+/// JS resolver 回填（纯桥转发）；cacheByKey=NO 表示该资源与 cacheKey 不精确对应，绕过字节缓存
 - (void)provideSourceRequestId:(NSInteger)requestId
                            url:(nullable NSString *)url
-                       headers:(NSDictionary<NSString *, NSString *> *)headers;
+                       headers:(NSDictionary<NSString *, NSString *> *)headers
+                    cacheByKey:(BOOL)cacheByKey;
 
 /// 当前缓存开关（供 loader 每次抓取时读最新值，支持运行时切）
 - (BOOL)cacheEnabledNow;
 
-#pragma mark - 缓存 API（ST2 落地）
+#pragma mark - 缓存 API
 
 - (void)cacheSize:(void (^)(long long bytes))completion;
 - (void)clearCache:(void (^)(void))completion;

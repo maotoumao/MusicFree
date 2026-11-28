@@ -209,7 +209,7 @@ export const audioEngine = {
     setup: (options?: Partial<SetupOptions>): Promise<void> =>
         Native.setup({ ...DEFAULT_SETUP, ...options }),
 
-    /** keepIntent 见 spec：为 true 时由原生沿用当前播放意图、忽略 autoPlay（仅 Android） */
+    /** keepIntent 见 spec：为 true 时由原生沿用当前播放意图、忽略 autoPlay */
     setAudio: (
         item: AudioItem,
         autoPlay: boolean,

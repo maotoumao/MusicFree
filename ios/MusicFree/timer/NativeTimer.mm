@@ -7,8 +7,6 @@
 //  语义与 Android HandlerThread 版对齐：进程存活期间触发，挂起顺延，不穿透进程死亡。
 //  注：dispatch_after 无提前出队 API，clear/重排后的旧 block 会滞留到原截止时间才 no-op（非泄漏，
 //  仅延迟释放两个 NSNumber）；本 app timer 少且短，影响可忽略。要严格提前释放需改 dispatch_source_t。
-//  BLIND-WRITE：NativeTimerSpec / NativeTimerSpecJSI 名、emitOnTimerFire: 入参形态需 Mac 上
-//  pod install 生成 MusicFreeSpecs 后核对（见 .h）。
 //
 
 #import "NativeTimer.h"

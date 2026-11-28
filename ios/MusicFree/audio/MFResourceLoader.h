@@ -4,7 +4,7 @@
 //
 //  职责：占位 URL(musicfree://resolve/<cacheKey>) 首次数据请求时经 engine 惰性触发 onResolveSource →
 //  拿到真实 url+headers 后自己发 URLSession range 抓取、喂 AVAssetResourceLoadingDataRequest。
-//  progressive：headers 自管 +（ST2）磁盘缓存 cache-first；hls：重定向真清单（ST3）。
+//  progressive：headers 自管 + 磁盘缓存 cache-first；hls：重定向真清单。
 //
 
 #import <Foundation/Foundation.h>

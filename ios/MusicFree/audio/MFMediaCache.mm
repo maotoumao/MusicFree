@@ -101,9 +101,9 @@
     [self.dirtyKeys addObject:key];
     if (self.flushScheduled) return;
     self.flushScheduled = YES;
-    __weak typeof(self) ws = self;
+    __weak __typeof__(self) ws = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), self.queue, ^{
-        __strong typeof(self) self = ws; if (!self) return;
+        __strong __typeof__(self) self = ws; if (!self) return;
         self.flushScheduled = NO;
         for (NSString *k in [self.dirtyKeys copy]) {
             MFCacheEntry *e = self.entries[k];
@@ -185,14 +185,20 @@
 
 - (BOOL)contentInfoForKey:(NSString *)key length:(long long *)outLength type:(NSString *_Nullable *_Nullable)outType {
     __block BOOL has = NO;
+    __block long long length = 0;
+    __block NSString *type = nil;
     dispatch_sync(self.queue, ^{
         MFCacheEntry *e = self.entries[key];
         if (e && e.contentLength > 0) {
             has = YES;
-            if (outLength) *outLength = e.contentLength;
-            if (outType) *outType = e.contentType;
+            length = e.contentLength;
+            type = e.contentType;
         }
     });
+    if (has) {
+        if (outLength) *outLength = length;
+        if (outType) *outType = type;
+    }
     return has;
 }
 

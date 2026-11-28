@@ -9,21 +9,54 @@
 /* Begin PBXBuildFile section */
 		0C80B921A6F3F58F76C31292 /* libPods-MusicFree.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-MusicFree.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		1F053C35ABBEABC43A61617C /* NativeAudioEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3DB41D4CB09913663E2D90F7 /* NativeAudioEngine.mm */; };
+		4692E2BF9C7877CFAA28DAC9 /* NativeAudioTags.mm in Sources */ = {isa = PBXBuildFile; fileRef = 11805B953B74151B199B3EC8 /* NativeAudioTags.mm */; };
+		505566BE4F6560E5914723B1 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 368C3D1FD71FE5721976BC44 /* ExpoModulesProvider.swift */; };
+		5BF0B84F2939482F3F4BE91F /* MFMediaCache.mm in Sources */ = {isa = PBXBuildFile; fileRef = 9A8646622F9FC77042923D92 /* MFMediaCache.mm */; };
+		5FCA13EAD33BA8FD2D78B31D /* NativeSystem.mm in Sources */ = {isa = PBXBuildFile; fileRef = C23AEFB0D3285B49C632C6FF /* NativeSystem.mm */; };
+		6A5F65FF2666C44E7E4D7307 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A544B16DE36E2D5481DA6A78 /* AVFoundation.framework */; };
+		6CE04ABD38BB44A1B33E5B72 /* MFResourceLoader.mm in Sources */ = {isa = PBXBuildFile; fileRef = 528125B163C1BE642E5B3DAE /* MFResourceLoader.mm */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		8DFBE09905BBA2F2B19BD639 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FDEDD469C0DD290F171C9FE9 /* UniformTypeIdentifiers.framework */; };
+		98301B2F6CE90094104CE06B /* MediaPlayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03D7C2742D7B039236B67FB1 /* MediaPlayer.framework */; };
+		A575C4CC63DDC2C0B75745E1 /* MFAudioEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 73F7C469A6D826ADCB993921 /* MFAudioEngine.mm */; };
+		C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */ = {isa = PBXBuildFile; fileRef = FD92073369433005EB5EB81A /* NativeTimer.mm */; };
+		CE7D949901EF94FFF88FFF2C /* NativeSharedStorage.mm in Sources */ = {isa = PBXBuildFile; fileRef = A6FB096D1E907D7770E22F53 /* NativeSharedStorage.mm */; };
+		DF63AB3216AA3B716EF2C354 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		03D7C2742D7B039236B67FB1 /* MediaPlayer.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaPlayer.framework; path = System/Library/Frameworks/MediaPlayer.framework; sourceTree = SDKROOT; };
+		11805B953B74151B199B3EC8 /* NativeAudioTags.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeAudioTags.mm; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* MusicFree.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicFree.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = MusicFree/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = MusicFree/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = MusicFree/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		27B3BAF8F96DE1539ECD6114 /* NativeTimer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeTimer.h; sourceTree = "<group>"; };
+		32B714AEE53FE1B90867C5EB /* NativeAudioEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeAudioEngine.h; sourceTree = "<group>"; };
+		368C3D1FD71FE5721976BC44 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-MusicFree/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
+		392D4CD4EBC4B98E26E78951 /* NativeAudioTags.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeAudioTags.h; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-MusicFree.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MusicFree.debug.xcconfig"; path = "Target Support Files/Pods-MusicFree/Pods-MusicFree.debug.xcconfig"; sourceTree = "<group>"; };
+		3DB41D4CB09913663E2D90F7 /* NativeAudioEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeAudioEngine.mm; sourceTree = "<group>"; };
+		528125B163C1BE642E5B3DAE /* MFResourceLoader.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFResourceLoader.mm; sourceTree = "<group>"; };
+		555C68ACF0B298ECACCAD09F /* NativeSharedStorage.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeSharedStorage.h; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-MusicFree.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MusicFree.release.xcconfig"; path = "Target Support Files/Pods-MusicFree/Pods-MusicFree.release.xcconfig"; sourceTree = "<group>"; };
+		5D44E9327E98AE240F44B3EA /* MFAudioEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFAudioEngine.h; sourceTree = "<group>"; };
 		5DCACB8F33CDC322A6C60F78 /* libPods-MusicFree.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-MusicFree.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6915A2132BD9980C8AC1B76D /* MFResourceLoader.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFResourceLoader.h; sourceTree = "<group>"; };
+		73F7C469A6D826ADCB993921 /* MFAudioEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFAudioEngine.mm; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = MusicFree/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = MusicFree/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		8702D97E81448C9890AA9F5D /* NativeSystem.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeSystem.h; sourceTree = "<group>"; };
+		9A8646622F9FC77042923D92 /* MFMediaCache.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFMediaCache.mm; sourceTree = "<group>"; };
+		A544B16DE36E2D5481DA6A78 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		A6FB096D1E907D7770E22F53 /* NativeSharedStorage.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeSharedStorage.mm; sourceTree = "<group>"; };
+		C23AEFB0D3285B49C632C6FF /* NativeSystem.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeSystem.mm; sourceTree = "<group>"; };
+		C7E5ECFED66F6C5336A1147D /* MFMediaCache.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFMediaCache.h; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
+		FD92073369433005EB5EB81A /* NativeTimer.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeTimer.mm; sourceTree = "<group>"; };
+		FDEDD469C0DD290F171C9FE9 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -32,12 +65,25 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-MusicFree.a in Frameworks */,
+				6A5F65FF2666C44E7E4D7307 /* AVFoundation.framework in Frameworks */,
+				98301B2F6CE90094104CE06B /* MediaPlayer.framework in Frameworks */,
+				8DFBE09905BBA2F2B19BD639 /* UniformTypeIdentifiers.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		03FD310C94ADCF00A34F060C /* tags */ = {
+			isa = PBXGroup;
+			children = (
+				392D4CD4EBC4B98E26E78951 /* NativeAudioTags.h */,
+				11805B953B74151B199B3EC8 /* NativeAudioTags.mm */,
+			);
+			name = tags;
+			path = MusicFree/tags;
+			sourceTree = "<group>";
+		};
 		13B07FAE1A68108700A75B9A /* MusicFree */ = {
 			isa = PBXGroup;
 			children = (
@@ -46,6 +92,11 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				869687EBB4547E2B3E47EB0B /* audio */,
+				A0530EDA73F405DC83C8526C /* sharedStorage */,
+				CB7CE5B07C0F0E3BE90315CF /* system */,
+				03FD310C94ADCF00A34F060C /* tags */,
+				B8D6563048B677D3E58248B1 /* timer */,
 			);
 			name = MusicFree;
 			sourceTree = "<group>";
@@ -55,8 +106,27 @@
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
 				5DCACB8F33CDC322A6C60F78 /* libPods-MusicFree.a */,
+				6110C7A53BAB06BA243B5347 /* iOS */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		6110C7A53BAB06BA243B5347 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				A544B16DE36E2D5481DA6A78 /* AVFoundation.framework */,
+				03D7C2742D7B039236B67FB1 /* MediaPlayer.framework */,
+				FDEDD469C0DD290F171C9FE9 /* UniformTypeIdentifiers.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		62931976876E6876B5F47BA8 /* MusicFree */ = {
+			isa = PBXGroup;
+			children = (
+				368C3D1FD71FE5721976BC44 /* ExpoModulesProvider.swift */,
+			);
+			name = MusicFree;
 			sourceTree = "<group>";
 		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
@@ -74,6 +144,7 @@
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
+				E5292AFEF7D03A5FA35117FC /* ExpoModulesProviders */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -88,6 +159,42 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		869687EBB4547E2B3E47EB0B /* audio */ = {
+			isa = PBXGroup;
+			children = (
+				5D44E9327E98AE240F44B3EA /* MFAudioEngine.h */,
+				73F7C469A6D826ADCB993921 /* MFAudioEngine.mm */,
+				C7E5ECFED66F6C5336A1147D /* MFMediaCache.h */,
+				9A8646622F9FC77042923D92 /* MFMediaCache.mm */,
+				6915A2132BD9980C8AC1B76D /* MFResourceLoader.h */,
+				528125B163C1BE642E5B3DAE /* MFResourceLoader.mm */,
+				32B714AEE53FE1B90867C5EB /* NativeAudioEngine.h */,
+				3DB41D4CB09913663E2D90F7 /* NativeAudioEngine.mm */,
+			);
+			name = audio;
+			path = MusicFree/audio;
+			sourceTree = "<group>";
+		};
+		A0530EDA73F405DC83C8526C /* sharedStorage */ = {
+			isa = PBXGroup;
+			children = (
+				555C68ACF0B298ECACCAD09F /* NativeSharedStorage.h */,
+				A6FB096D1E907D7770E22F53 /* NativeSharedStorage.mm */,
+			);
+			name = sharedStorage;
+			path = MusicFree/sharedStorage;
+			sourceTree = "<group>";
+		};
+		B8D6563048B677D3E58248B1 /* timer */ = {
+			isa = PBXGroup;
+			children = (
+				27B3BAF8F96DE1539ECD6114 /* NativeTimer.h */,
+				FD92073369433005EB5EB81A /* NativeTimer.mm */,
+			);
+			name = timer;
+			path = MusicFree/timer;
+			sourceTree = "<group>";
+		};
 		BBD78D7AC51CEA395F1C20DB /* Pods */ = {
 			isa = PBXGroup;
 			children = (
@@ -95,6 +202,24 @@
 				5709B34CF0A7D63546082F79 /* Pods-MusicFree.release.xcconfig */,
 			);
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		CB7CE5B07C0F0E3BE90315CF /* system */ = {
+			isa = PBXGroup;
+			children = (
+				8702D97E81448C9890AA9F5D /* NativeSystem.h */,
+				C23AEFB0D3285B49C632C6FF /* NativeSystem.mm */,
+			);
+			name = system;
+			path = MusicFree/system;
+			sourceTree = "<group>";
+		};
+		E5292AFEF7D03A5FA35117FC /* ExpoModulesProviders */ = {
+			isa = PBXGroup;
+			children = (
+				62931976876E6876B5F47BA8 /* MusicFree */,
+			);
+			name = ExpoModulesProviders;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -105,6 +230,7 @@
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "MusicFree" */;
 			buildPhases = (
 				C38B50BA6285516D6DCD4F65 /* [CP] Check Pods Manifest.lock */,
+				5E1E949DDFD56717EEF9EF4B /* [Expo] Configure project */,
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
@@ -159,6 +285,7 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				DF63AB3216AA3B716EF2C354 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,6 +324,29 @@
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-MusicFree/Pods-MusicFree-frameworks.sh\"\n";
 			showEnvVarsInLog = 0;
+		};
+		5E1E949DDFD56717EEF9EF4B /* [Expo] Configure project */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/.xcode.env",
+				"$(SRCROOT)/.xcode.env.local",
+				"$(SRCROOT)/Pods/Target Support Files/Pods-MusicFree/expo-configure-project.sh",
+			);
+			name = "[Expo] Configure project";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Pods/Target Support Files/Pods-MusicFree/ExpoModulesProvider.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# This script configures Expo modules and generates the modules provider file.\nbash -l -c \"./Pods/Target\\ Support\\ Files/Pods-MusicFree/expo-configure-project.sh\"\n";
 		};
 		C38B50BA6285516D6DCD4F65 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -245,6 +395,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				505566BE4F6560E5914723B1 /* ExpoModulesProvider.swift in Sources */,
+				A575C4CC63DDC2C0B75745E1 /* MFAudioEngine.mm in Sources */,
+				5BF0B84F2939482F3F4BE91F /* MFMediaCache.mm in Sources */,
+				6CE04ABD38BB44A1B33E5B72 /* MFResourceLoader.mm in Sources */,
+				1F053C35ABBEABC43A61617C /* NativeAudioEngine.mm in Sources */,
+				CE7D949901EF94FFF88FFF2C /* NativeSharedStorage.mm in Sources */,
+				5FCA13EAD33BA8FD2D78B31D /* NativeSystem.mm in Sources */,
+				4692E2BF9C7877CFAA28DAC9 /* NativeAudioTags.mm in Sources */,
+				C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -271,7 +430,8 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "fun.upup.musicfree";
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
+				PRODUCT_BUNDLE_IDENTIFIER = fun.upup.musicfree;
 				PRODUCT_NAME = MusicFree;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -300,7 +460,8 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "fun.upup.musicfree";
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
+				PRODUCT_BUNDLE_IDENTIFIER = fun.upup.musicfree;
 				PRODUCT_NAME = MusicFree;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
@@ -370,6 +531,10 @@
 				);
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
 				OTHER_CPLUSPLUSFLAGS = (
 					"$(OTHER_CFLAGS)",
 					"-DFOLLY_NO_CONFIG",
@@ -377,8 +542,13 @@
 					"-DFOLLY_USE_LIBCPP=1",
 					"-DFOLLY_CFG_NO_COROUTINES=1",
 					"-DFOLLY_HAVE_CLOCK_GETTIME=1",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
+				PODFILE_DIR = "$(SRCROOT)";
+				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
+				USE_HERMES = true;
 			};
 			name = Debug;
 		};
@@ -435,6 +605,10 @@
 					"\"$(inherited)\"",
 				);
 				MTL_ENABLE_DEBUG_INFO = NO;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
 				OTHER_CPLUSPLUSFLAGS = (
 					"$(OTHER_CFLAGS)",
 					"-DFOLLY_NO_CONFIG",
@@ -442,8 +616,12 @@
 					"-DFOLLY_USE_LIBCPP=1",
 					"-DFOLLY_CFG_NO_COROUTINES=1",
 					"-DFOLLY_HAVE_CLOCK_GETTIME=1",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
+				PODFILE_DIR = "$(SRCROOT)";
+				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
+				USE_HERMES = true;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;

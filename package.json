@@ -111,6 +111,15 @@
     "jsSrcsDir": "src/native/specs",
     "android": {
       "javaPackageName": "fun.upup.musicfree.specs"
+    },
+    "ios": {
+      "modulesProvider": {
+        "NativeAudioEngine": "NativeAudioEngine",
+        "NativeAudioTags": "NativeAudioTags",
+        "NativeSharedStorage": "NativeSharedStorage",
+        "NativeSystem": "NativeSystem",
+        "NativeTimer": "NativeTimer"
+      }
     }
   }
 }

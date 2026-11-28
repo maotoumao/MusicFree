@@ -26,7 +26,6 @@ export type StreamType = 'progressive' | 'hls' | 'dash';
 
 /**
  * 远程控制命令（通知/锁屏/蓝牙/车机）。play/pause 由引擎直接执行后再外发，JS 只同步意图；seek 不外发。
- * play/pause 的上报目前仅 Android 生效，iOS 尚未上报
  */
 export type RemoteCommand =
     | 'next'
@@ -73,7 +72,6 @@ export interface AudioSource {
     headers?: { [key: string]: string };
     /**
      * 是否按槽的 cacheKey 落字节缓存；false=实际资源与 cacheKey 不精确对应，原生绕过字节缓存直连。缺省 true
-     * 目前仅 Android 生效，iOS 尚未读取此字段
      */
     cacheByKey?: boolean;
 }
@@ -246,7 +244,7 @@ export interface Spec extends TurboModule {
     /**
      * 原子设两槽（current + next）；next 必填、可为 null=清空。
      * keepIntent=true 时忽略 autoPlay，由原生在执行时沿用此刻的播放意图（重建当前槽用，远程控制改了意图也不覆盖）；
-     * 原生此刻处于停止态则不重建、reject `E_STOPPED`（不改停止态）。目前仅 Android 支持，iOS 按 false 处理
+     * 原生此刻处于停止态则不重建、reject `E_STOPPED`（不改停止态）。iOS 播完队列也视为停止态
      */
     setAudio(
         item: AudioItem,
@@ -275,7 +273,7 @@ export interface Spec extends TurboModule {
     getState(): Promise<string>;
     /**
      * 当前播放意图（停止态为 false）：远程控制（耳机 / 通知）会绕过 JS 直接改它；与先前的命令同序读取
-     * 目前仅 Android 支持；iOS 引擎没有独立的意图标志，暂时 reject，调用方回退用自己的意图（语义待补）
+     * iOS 播完队列视为停止态（返回 false）
      */
     getPlayWhenReady(): Promise<boolean>;
 

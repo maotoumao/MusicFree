@@ -4,8 +4,6 @@
 //
 //  iOS 无对应 OS 门：exitApp no-op（Apple 禁程序化退出）；电池优化 / 全文件访问在 iOS
 //  无此概念，读方法一律 resolve(YES)、请求方法 resolve(nil)；无多存储卷概念，卷枚举回空数组。
-//  BLIND-WRITE：NativeSystemSpec / NativeSystemSpecJSI 名与 getTurboModule 签名需 Mac 上
-//  pod install 生成 MusicFreeSpecs 后核对（见 .h）。
 //
 
 #import "NativeSystem.h"

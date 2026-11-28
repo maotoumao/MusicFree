@@ -34,6 +34,9 @@ target 'MusicFree' do
   ]
   config = use_native_modules!(config_command)
 
+  # 平台中立的 tag 引擎（TagLib），供 NativeAudioTags 使用
+  pod 'TagLibEngine', :path => '../cpp/taglib-engine'
+
   use_react_native!(
     :path => config[:reactNativePath],
     # An absolute path to your application root.

@@ -10,7 +10,7 @@ import { localPathToUri } from '@/utils/media';
 /**
  * 音频文件 tag 读写：领域无关的平台能力，薄封装原生 TagLib 桥
  * 错误双通道：预期失败（原生返回的 status 非成功）抛 TagError；未预期的桥故障
- * （marshalling / 原生异常 / iOS stub）原样传播原始 rejection，调用方应视为不可重试
+ * （marshalling / 原生异常）原样传播原始 rejection，调用方应视为不可重试
  * 无状态，直接导出函数（不经过 core 的 DI 装配）
  *
  * @example
@@ -34,6 +34,7 @@ export enum AudioTagStatus {
     Io = 4,
     InvalidArg = 5,
     NotFound = 100,
+    /** Android 来自 SAF 授权拒绝；iOS 来自打开文件时的 EACCES / EPERM */
     Permission = 101,
     NotWritable = 102,
     RecoveryFailed = 103,
@@ -137,7 +138,7 @@ function toNativePatch(patch: AudioTagPatch): NativeAudioTagPatch {
     };
 }
 
-/** 当前平台是否提供 TagLib（仅 Android；iOS 未实现，调用前守卫） */
+/** 当前平台是否提供 TagLib 原生模块 */
 export const isAudioTagsSupported = Native != null;
 
 /** 守卫：不支持平台调用时明确报错（而非 Native null 静默崩）；resolveCover 等的 try/catch 会吞成降级 */
@@ -151,9 +152,9 @@ function required(): NonNullable<typeof Native> {
 /**
  * 读取文件的 tag 和技术属性
  *
- * @param fileLocation 目标音频文件：绝对路径 / `file://` / SAF `content://` URI
+ * @param fileLocation 目标音频文件：绝对路径 / `file://` / SAF `content://` URI（`content://` 仅 Android）
  * @returns tag 字段（大写 key、多值）以及时长、码率、采样率、声道数和封面状态
- * @throws {TagError} 带内失败（如 `NotFound`/`Permission`/`Unsupported`），`status` 参见 {@link AudioTagStatus}；桥故障（marshalling / iOS stub）原样抛出
+ * @throws {TagError} 带内失败（如 `NotFound`/`Permission`/`Unsupported`），`status` 参见 {@link AudioTagStatus}；桥故障（marshalling）原样抛出
  */
 export async function readTags(
     fileLocation: string,
@@ -166,7 +167,7 @@ export async function readTags(
 /**
  * 写入 tag 和封面（稀疏补丁：只修改 `patch` 提供的部分）
  *
- * @param fileLocation 目标音频文件：绝对路径 / `file://` / SAF `content://` URI
+ * @param fileLocation 目标音频文件：绝对路径 / `file://` / SAF `content://` URI（`content://` 仅 Android）
  * @param patch 要修改的字段或封面；空补丁（全部省略）不会写入，仅执行回读
  * @returns 写入后的回读结果；`fieldsRejected` 为 true 表示部分字段无法由该格式存储，已按受支持的字段子集写入
  * @throws {TagError} 带内失败（如 `Permission`/`NotWritable`/`InvalidArg`），`status` 参见 {@link AudioTagStatus}；桥故障原样抛出
@@ -186,7 +187,7 @@ export async function writeTags(
 /**
  * 将主封面（优先选择 Front Cover，否则选择第一张）提取到本地文件
  *
- * @param fileLocation 源音频文件：绝对路径 / `file://` / SAF `content://` URI
+ * @param fileLocation 源音频文件：绝对路径 / `file://` / SAF `content://` URI（`content://` 仅 Android）
  * @param destPath 封面输出的本地文件路径；不可等于源文件（否则 `InvalidArg`）
  * @returns 已写入的封面文件（路径、MIME、字节数）；文件无封面时返回 `null`
  * @throws {TagError} 带内失败，`status` 参见 {@link AudioTagStatus}；桥故障原样抛出

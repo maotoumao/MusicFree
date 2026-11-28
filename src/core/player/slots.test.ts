@@ -5,8 +5,7 @@
  */
 /**
  * 假原生：只模拟播放意图（playWhenReady）、停止标记与状态，供 getPlayWhenReady / getState 回读
- * 远程控制在真机上绕过 JS 直接改原生，用例里直接改这里来模拟；setAudio 的 keepIntent 按 Android 语义沿用此刻意图
- * iOS（mockDevice.os='ios'）下 getPlayWhenReady 与真机一致地 reject
+ * 远程控制在真机上绕过 JS 直接改原生，用例里直接改这里来模拟；setAudio 的 keepIntent 两端同语义：沿用此刻意图
  */
 const mockNative = { playWhenReady: false, stopped: false, state: 'idle' };
 const mockDevice = { os: 'android' };
@@ -56,12 +55,9 @@ jest.mock('@/native/audioEngine', () => ({
             mockNative.stopped = true;
             mockNative.state = 'stopped';
         }),
-        getPlayWhenReady: jest.fn(async () => {
-            if (mockDevice.os !== 'android') {
-                throw new Error('unsupported');
-            }
-            return mockNative.playWhenReady && !mockNative.stopped;
-        }),
+        getPlayWhenReady: jest.fn(
+            async () => mockNative.playWhenReady && !mockNative.stopped,
+        ),
         getState: jest.fn(async () => mockNative.state),
         seekTo: jest.fn(async () => undefined),
         setRate: jest.fn(async () => undefined),
@@ -1809,7 +1805,7 @@ describe('SlotController · 原生停止态与意图校正（Android）', () => 
     });
 });
 
-describe('SlotController · iOS 语义（无原生意图查询，按 JS 意图显式传）', () => {
+describe('SlotController · iOS 语义（重建沿用原生意图，远程意图按事件同步）', () => {
     beforeEach(() => {
         mockDevice.os = 'ios';
     });
@@ -1826,7 +1822,40 @@ describe('SlotController · iOS 语义（无原生意图查询，按 JS 意图�
             item: { id: A.id },
             autoPlay: true,
         });
-        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(false);
+        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(true);
+    });
+
+    it('换音质已入队后锁屏暂停：重建沿用原生意图，最终不出声', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        hooks.getPreferredQuality = () => 'high';
+        const reload = controller.reloadCurrentWithPreferredQuality();
+        remotePlayPause('pause'); // 原生已暂停，事件排在重建之后
+        await reload;
+        await flush();
+
+        expect(mockNative.playWhenReady && !mockNative.stopped).toBe(false);
+    });
+
+    it('原生先暂停、App 内恢复、旧暂停事件迟到，再出 E_RESOLVE：照常跳下一首', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        mockNative.playWhenReady = false; // 原生已执行远程暂停，事件尚未送达
+
+        await controller.resume();
+        capturedRemote()({ command: 'pause' }); // 迟到的事件
+        await flush();
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
+        await flush();
+        await finishAutoSkip();
+
+        expect(lastSetAudio()).toMatchObject({
+            item: { id: B.id },
+            autoPlay: true,
+        });
     });
 
     it('出错自动跳歌照常', async () => {
@@ -1856,6 +1885,32 @@ describe('SlotController · iOS 语义（无原生意图查询，按 JS 意图�
         hooks.getPreferredQuality = () => 'high';
         await controller.reloadCurrentWithPreferredQuality();
         expect(lastSetAudio().autoPlay).toBe(false);
+    });
+
+    it('锁屏暂停后换音质仍暂停', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        remotePlayPause('pause');
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(false);
+    });
+
+    it('锁屏播放后换音质照常出声', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.load(A);
+
+        remotePlayPause('play');
+        await flush();
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+
+        expect(lastSetAudio().autoPlay).toBe(true);
     });
 });
 

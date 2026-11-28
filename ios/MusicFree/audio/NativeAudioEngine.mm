@@ -2,17 +2,8 @@
 //  NativeAudioEngine.mm
 //  MusicFree —— Audio TurboModule 纯桥实现（New Architecture）
 //
-//  ============================ BLIND-WRITE 重点 ============================
-//  本文件是唯一贴着 codegen 边界的文件，以下都需 Mac 上 `pod install` 生成
-//  MusicFreeSpecs 后按实际产物核对：
-//   1) object 参数（AudioItem/SetupOptions/AudioSource）在生成协议里是 NSDictionary
-//      还是生成的 C++ struct（JS::NativeAudioEngine::AudioItem&）。此处按 **NSDictionary**
-//      写（可读、marshalling 逻辑清晰）；若为 struct，需把各方法签名与取值改成 struct 访问器，
-//      但 MFSlotFromDict / 事件字典结构可复用。
-//   2) 事件 emit 方法名/入参形态（emitOnStateChange: 等）。
-//   3) getTurboModule 的 JSI 类名 NativeAudioEngineSpecJSI。
-//  纯桥无业务：只做 marshalling + 转发 MFAudioEngine + emit 事件。
-//  =======================================================================
+//  只做 marshalling（codegen struct ↔ MFSlotItem）、转发 MFAudioEngine、把引擎回调 emit 成 JS 事件。
+//  codegen 对可空对象参数仍生成引用类型，JS 传 null 时引用指向空地址，须经 MFNullable 取指针判空。
 //
 
 #import "NativeAudioEngine.h"
@@ -20,19 +11,36 @@
 
 #pragma mark - marshalling 辅助
 
-static MFSlotItem *_Nullable MFSlotFromDict(NSDictionary *_Nullable d) {
-    if (!d || d.count == 0) return nil;
+/// 仅用于 codegen 生成的可空 struct 参数：引用 → 指针；asm 屏障阻止编译器按「引用必非空」把判空折叠掉
+template <typename T>
+static T *_Nullable MFNullable(T &ref) {
+    T *p = &ref;
+    asm volatile("" : "+r"(p));
+    return p;
+}
+
+static NSString *const kErrBadItem = @"E_BAD_ITEM";
+
+/// 缺 platform / id 的畸形项返回 nil（与 Android 一致，由调用方 reject E_BAD_ITEM）
+static MFSlotItem *_Nullable MFSlotFromItem(JS::NativeAudioEngine::AudioItem *_Nullable item) {
+    if (!item) return nil;
+    NSString *platform = item->platform();
+    NSString *itemId = item->id_();
+    if (![platform isKindOfClass:[NSString class]] || ![itemId isKindOfClass:[NSString class]]) return nil;
     MFSlotItem *s = [MFSlotItem new];
-    s.platform = d[@"platform"] ?: @"";
-    s.itemId = d[@"id"] ?: @"";
-    s.slotId = [d[@"slotId"] isKindOfClass:[NSNumber class]] ? [d[@"slotId"] longLongValue] : -1;
-    s.cacheKey = d[@"cacheKey"] ?: [NSString stringWithFormat:@"%@_%@", s.platform, s.itemId];
-    s.streamType = d[@"streamType"];
-    s.title = d[@"title"];
-    s.artist = d[@"artist"];
-    s.album = d[@"album"];
-    s.artwork = d[@"artwork"];
-    s.duration = [d[@"duration"] isKindOfClass:[NSNumber class]] ? d[@"duration"] : nil;
+    s.platform = platform;
+    s.itemId = itemId;
+    std::optional<double> slotId = item->slotId();
+    s.slotId = slotId.has_value() ? (int64_t)slotId.value() : -1;
+    NSString *cacheKey = item->cacheKey();
+    s.cacheKey = cacheKey.length ? cacheKey : [NSString stringWithFormat:@"%@_%@", s.platform, s.itemId];
+    s.streamType = item->streamType();
+    s.title = item->title();
+    s.artist = item->artist();
+    s.album = item->album();
+    s.artwork = item->artwork();
+    std::optional<double> duration = item->duration();
+    s.duration = duration.has_value() ? @(duration.value()) : nil;
     return s;
 }
 
@@ -69,17 +77,16 @@ RCT_EXPORT_MODULE()
 
 - (NSString *)getEngineVersion { return [[self engine] engineVersion]; }
 
-- (void)setup:(NSDictionary *)options
+- (void)setup:(JS::NativeAudioEngine::SetupOptions &)options
       resolve:(RCTPromiseResolveBlock)resolve
        reject:(RCTPromiseRejectBlock)reject {
     [self engine].listener = self;
-    BOOL cacheEnabled = [options[@"cacheEnabled"] boolValue];
-    long long maxCacheBytes = [options[@"maxCacheBytes"] longLongValue];
-    double progressMs = options[@"progressIntervalMs"] ? [options[@"progressIntervalMs"] doubleValue] : 500;
-    BOOL mixWithOthers = [options[@"mixWithOthers"] boolValue];
-    [[self engine] setupCacheEnabled:cacheEnabled maxCacheBytes:maxCacheBytes progressIntervalMs:progressMs
-                      mixWithOthers:mixWithOthers];
-    // TODO(ST3): notification 外观选项（iOS 用 MPNowPlayingInfo，无小图标概念，多为 no-op）
+    double progressMs = options.progressIntervalMs();
+    // notification 选项不适用：锁屏 / 控制中心由 MPNowPlayingInfoCenter 统一呈现
+    [[self engine] setupCacheEnabled:options.cacheEnabled()
+                       maxCacheBytes:(long long)options.maxCacheBytes()
+                  progressIntervalMs:(progressMs > 0 ? progressMs : 500)
+                       mixWithOthers:options.mixWithOthers()];
     resolve(nil);
 }
 
@@ -87,29 +94,44 @@ RCT_EXPORT_MODULE()
     if (isfinite(deliveryId)) [[self engine] acknowledgeProgressDeliveryId:(NSInteger)deliveryId];
 }
 
-- (void)provideSource:(double)requestId source:(NSDictionary *)source {
-    NSString *url = source[@"url"];
-    NSDictionary *headers = [source[@"headers"] isKindOfClass:[NSDictionary class]] ? source[@"headers"] : @{};
-    [[self engine] provideSourceRequestId:(NSInteger)requestId url:url headers:headers];
+- (void)provideSource:(double)requestId source:(JS::NativeAudioEngine::AudioSource &)source {
+    JS::NativeAudioEngine::AudioSource *src = MFNullable(source);
+    if (!src) {
+        [[self engine] provideSourceRequestId:(NSInteger)requestId url:nil headers:@{} cacheByKey:NO];
+        return;
+    }
+    id headers = src->headers();
+    std::optional<bool> cacheByKey = src->cacheByKey();
+    [[self engine] provideSourceRequestId:(NSInteger)requestId
+                                      url:src->url()
+                                  headers:[headers isKindOfClass:[NSDictionary class]] ? headers : @{}
+                               cacheByKey:cacheByKey.value_or(true)];
 }
 
-- (void)setAudio:(NSDictionary *)item
+- (void)setAudio:(JS::NativeAudioEngine::AudioItem &)item
         autoPlay:(BOOL)autoPlay
-            next:(NSDictionary *)next
+            next:(JS::NativeAudioEngine::AudioItem &)next
       keepIntent:(BOOL)keepIntent
          resolve:(RCTPromiseResolveBlock)resolve
           reject:(RCTPromiseRejectBlock)reject {
-    MFSlotItem *slot = MFSlotFromDict(item);
-    if (!slot) { reject(@"E_ARG", @"setAudio: item required", nil); return; }
-    // keepIntent 尚未实现：引擎没有独立的播放意图标志，按未提供处理（JS 在 iOS 上恒传 false、以 autoPlay 为准）
-    [[self engine] setAudio:slot autoPlay:autoPlay next:MFSlotFromDict(next)];
-    resolve(nil);
+    MFSlotItem *slot = MFSlotFromItem(MFNullable(item));
+    if (!slot) { reject(kErrBadItem, @"item requires platform + id", nil); return; }
+    JS::NativeAudioEngine::AudioItem *nextItem = MFNullable(next);
+    MFSlotItem *nextSlot = MFSlotFromItem(nextItem);
+    if (nextItem && !nextSlot) { reject(kErrBadItem, @"next requires platform + id", nil); return; }
+    [[self engine] setAudio:slot autoPlay:autoPlay next:nextSlot keepIntent:keepIntent completion:^(BOOL applied) {
+        if (applied) resolve(nil);
+        else reject(@"E_STOPPED", @"engine is stopped; rebuild skipped", nil);
+    }];
 }
 
-- (void)setNext:(NSDictionary *)next
+- (void)setNext:(JS::NativeAudioEngine::AudioItem &)next
         resolve:(RCTPromiseResolveBlock)resolve
          reject:(RCTPromiseRejectBlock)reject {
-    [[self engine] setNext:MFSlotFromDict(next)];
+    JS::NativeAudioEngine::AudioItem *nextItem = MFNullable(next);
+    MFSlotItem *nextSlot = MFSlotFromItem(nextItem);
+    if (nextItem && !nextSlot) { reject(kErrBadItem, @"next requires platform + id", nil); return; }
+    [[self engine] setNext:nextSlot];  // null 显式清空次曲槽
     resolve(nil);
 }
 
@@ -146,21 +168,19 @@ RCT_EXPORT_MODULE()
     [[self engine] stateWithCompletion:^(NSString *s) { resolve(s); }];
 }
 - (void)getPlayWhenReady:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
-    // 引擎没有独立的播放意图标志，按状态推算在出错 / 暂停载入时会失真：明确不支持，JS 回退用自己的意图
-    reject(@"E_UNSUPPORTED", @"getPlayWhenReady is not supported on iOS yet", nil);
+    [[self engine] playWhenReadyWithCompletion:^(BOOL playWhenReady) { resolve(@(playWhenReady)); }];
 }
 
-- (void)updateMeta:(NSDictionary *)item
+- (void)updateMeta:(JS::NativeAudioEngine::AudioItem &)item
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject {
-    [[self engine] updateMetaPlatform:item[@"platform"] itemId:item[@"id"]
-                                title:item[@"title"] artist:item[@"artist"] artwork:item[@"artwork"]];
+    [[self engine] updateMetaPlatform:item.platform() itemId:item.id_()
+                                title:item.title() artist:item.artist() artwork:item.artwork()];
     resolve(nil);
 }
 
-// TODO 通知栏自定义按钮目前只有 Android 实现；iOS 的对应能力是 MPRemoteCommandCenter 的
-// likeCommand / bookmarkCommand，语义与排布都不同，届时另设计。这里保持 no-op 让协议完整、调用方无需平台分支
-- (void)setCustomNotificationButtons:(NSDictionary *)buttons {}
+// 通知栏自定义按钮只有 Android 实现（iOS 对应的 MPRemoteCommandCenter like / bookmark 语义不同）；no-op 保持协议完整
+- (void)setCustomNotificationButtons:(JS::NativeAudioEngine::CustomNotificationButtons &)buttons {}
 
 #pragma mark - 缓存
 
@@ -170,12 +190,15 @@ RCT_EXPORT_MODULE()
 - (void)clearCache:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
     [[self engine] clearCache:^{ resolve(nil); }];
 }
-- (void)removeCache:(NSDictionary *)item resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
-    MFSlotItem *slot = MFSlotFromDict(item);
-    [[self engine] removeCacheKey:(slot.cacheKey ?: @"") completion:^{ resolve(nil); }];
+- (void)removeCache:(JS::NativeAudioEngine::AudioItem &)item
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject {
+    MFSlotItem *slot = MFSlotFromItem(MFNullable(item));
+    if (!slot) { reject(kErrBadItem, @"item requires platform + id", nil); return; }
+    [[self engine] removeCacheKey:slot.cacheKey completion:^{ resolve(nil); }];
 }
 
-#pragma mark - EQ（iOS 首版 stub 降级：返空/no-op，harness 会优雅处理）
+#pragma mark - EQ（未实现：返空 / no-op，JS 侧按无频段处理）
 
 - (void)eqGetBands:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(@[]); }
 - (void)eqSetBandGain:(double)index millibel:(double)millibel resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
@@ -183,7 +206,7 @@ RCT_EXPORT_MODULE()
 - (void)eqGetPresets:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(@[]); }
 - (void)eqUsePreset:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
 
-#pragma mark - MFAudioEngineListener → emit JS 事件（BLIND: emitOnXxx 名/形态待核对）
+#pragma mark - MFAudioEngineListener → emit JS 事件
 
 - (void)onStateChange:(NSString *)state {
     [self emitOnStateChange:@{@"state": state}];

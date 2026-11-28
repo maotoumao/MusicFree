@@ -29,8 +29,8 @@ const ERROR_SKIP_DELAY_MS = 500;
 const MAX_ERROR_SKIP_DELAY_MS = 4000;
 
 /**
- * 播放意图（JS 侧记账）：由 JS 命令维护，远程控制后按原生实际状态校正（Android，见 #syncIntentFromNative），
- * 不从状态事件回填。重建当前槽要不要出声：Android 交原生沿用此刻意图（见 #commitRebuild），iOS 按它显式传
+ * 播放意图（JS 侧记账）：由 JS 命令维护，远程控制后按原生实际意图校正（见 #syncIntentFromNative），
+ * 不从状态事件回填。重建当前槽要不要出声交原生沿用此刻意图（见 #commitRebuild）
  */
 type Intent = 'playing' | 'paused' | 'stopped';
 
@@ -433,10 +433,8 @@ export class SlotController {
                 this.#onRemoteStop();
                 break;
             case RemoteCommand.Play:
-                this.#syncRemoteIntent('playing');
-                break;
             case RemoteCommand.Pause:
-                this.#syncRemoteIntent('paused');
+                this.#syncRemoteIntent();
                 break;
             // duck：原生不发，JS 只认 onStateChange
         }
@@ -445,25 +443,13 @@ export class SlotController {
     /**
      * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：同步意图，不再命令原生，避免回声
      * 瞬时焦点丢失由系统自动恢复，原生不上报，意图保持不变
-     * 事件与 JS 自身命令的先后无法可靠定序：Android 不信事件内容，改按原生此刻的实际状态校正；
-     * iOS 无可查询的意图，按事件尽力更新。要决定是否出声的重建不依赖这里（见 #commitRebuild）
+     * 事件与 JS 自身命令的先后无法可靠定序：不信事件内容，按原生此刻的实际意图校正。
+     * 要决定是否出声的重建不依赖这里（见 #commitRebuild）
      */
-    #syncRemoteIntent(intent: 'playing' | 'paused'): void {
+    #syncRemoteIntent(): void {
         this.#reconcile(async () => {
             this.#onUserCommand();
-            if (os === 'android') {
-                await this.#syncIntentFromNative();
-                return;
-            }
-            if (intent === 'paused') {
-                // 停止态不降级为暂停：停止后的恢复要重建当前槽
-                if (this.#intent === 'playing') {
-                    this.#intent = 'paused';
-                }
-            } else if (this.#current) {
-                // 原生对停止态也会原地重新 prepare 出声，意图一并转为播放
-                this.#intent = 'playing';
-            }
+            await this.#syncIntentFromNative();
         });
     }
 
@@ -490,13 +476,13 @@ export class SlotController {
     }
 
     /**
-     * Android：按原生此刻的播放意图校正 #intent（远程控制绕过 JS 直接改原生；原生口径已扣除停止态）
+     * 按原生此刻的播放意图校正 #intent（远程控制绕过 JS 直接改原生；原生口径已扣除停止态）
      * 原生在播 → playing，含「JS 记为停止、远程播放已让原生重新出声」；原生不在播且 JS 记为 playing → paused；
      * 停止不由这里判定（不把 paused / stopped 互相改写），远程停止另由 #onRemoteStop 收尾
-     * iOS 无可查询的意图、无当前曲或查询失败时不动
+     * 无当前曲或查询失败时不动
      */
     async #syncIntentFromNative(): Promise<void> {
-        if (os !== 'android' || !this.#current) {
+        if (!this.#current) {
             return;
         }
         let playing: boolean;
@@ -514,8 +500,8 @@ export class SlotController {
 
     /**
      * 用重建好的当前槽替换账本并下发（换音质 / 出错重载 / 流类型重发共用），下发失败回滚账本后抛出
-     * Android 交原生在执行 setAudio 的同一次主线程操作里沿用此刻的播放意图，JS 不先查再下发，杜绝其间远程控制改意图的窗口；
-     * 原生此刻已停止（远程停止先于本次重建生效）会拒绝重建，此时意图一并记为停止。iOS 没有意图标志，按 JS 意图显式传
+     * 交原生在执行 setAudio 的同一次主线程操作里沿用此刻的播放意图，JS 不先查再下发，杜绝其间远程控制改意图的窗口；
+     * 原生此刻已停止（远程停止先于本次重建生效）会拒绝重建，此时意图一并记为停止
      */
     async #commitRebuild(rebuilt: Slot, next: Slot | null): Promise<void> {
         const prevCurrent = this.#current;
@@ -527,7 +513,7 @@ export class SlotController {
                 rebuilt.audioItem,
                 this.#intent === 'playing',
                 this.#nextForNative(),
-                os === 'android',
+                true,
             );
         } catch (e) {
             // 回滚账本：否则旧槽事件因 slotId 不匹配被丢、新槽又从未生效
@@ -570,7 +556,7 @@ export class SlotController {
         keepNativeIntent = false,
     ): Promise<void> {
         if (!item.platform || !item.id) {
-            // 缺可播标识：不下发原生（iOS 不 reject malformed）。是播放意图时上报，别让点击成静默死角
+            // 缺可播标识：不下发原生（原生会 reject E_BAD_ITEM）。是播放意图时上报，别让点击成静默死角
             if (intent === 'playing') {
                 this.#hooks.onError({ code: 'invalidItem', item });
             }
@@ -593,7 +579,7 @@ export class SlotController {
                 current.audioItem,
                 intent === 'playing',
                 this.#nextForNative(),
-                keepNativeIntent && os === 'android',
+                keepNativeIntent,
             );
         } catch (e) {
             // 桥 reject（malformed 等）→ 回滚账本，UI / native 仍指旧曲

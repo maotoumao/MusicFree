@@ -59,5 +59,5 @@ export interface Spec extends TurboModule {
     ): Promise<CoverExtractResult>;
 }
 
-/* iOS 暂无实现（NativeAudioTags.mm 未进 Xcode target）：用 get（非 getEnforcing）使 import 不崩；调用经 infra/audioTags 的 required() 守卫报 unsupported */
+/* 用 get（非 getEnforcing）：原生缺席的平台 import 不崩，调用经 infra/audioTags 的 required() 守卫报 unsupported */
 export default TurboModuleRegistry.get<Spec>('NativeAudioTags');

@@ -8,7 +8,6 @@
 //  开启文件共享会把它们一并暴露给用户并允许删改。要让备份可见，需先把内部状态迁到
 //  Library/Application Support，或改走文档导出器 / 分享面板由用户选位置。此决策待定。
 //  定位方向上 iOS 无 content://，URI 到路径是平凡映射，只需还原并校验可读。
-//  BLIND-WRITE：方法签名与 SpecJSI 名需 Mac 上 pod install 生成 MusicFreeSpecs 后核对（见 .h）。
 //
 
 #import "NativeSharedStorage.h"
