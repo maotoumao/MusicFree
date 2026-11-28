@@ -40,11 +40,12 @@ export function oneOf<T extends string | number>(
 }
 
 /**
- * 数值区间谓词，附带把任意有限数拉回区间的 clamp
- * 判定本身严格（越界即拒）；clamp 供「旧值越界时就近取合法值」的读取方使用
+ * 数值区间谓词，附带把越界值拉回区间的 clamp
+ * 判定本身严格（越界即拒）；clamp 供「旧值越界时就近取合法值」的读取方使用，
+ * 形态本身不对（整数区间遇到小数）时给 undefined，由调用方按非法值处理
  */
 export type RangePredicate = ((value: unknown) => value is number) & {
-    clamp(value: number): number;
+    clamp(value: number): number | undefined;
 };
 
 /** 闭区间 [min, max] 内的有限数 */
@@ -56,7 +57,7 @@ export function numberInRange(min: number, max: number): RangePredicate {
     );
 }
 
-/** 闭区间 [min, max] 内的整数（计数量用；非整数一律拒绝，clamp 先四舍五入） */
+/** 闭区间 [min, max] 内的整数（计数量用；非整数一律拒绝，clamp 也只夹整数） */
 export function integerInRange(min: number, max: number): RangePredicate {
     return Object.assign(
         (value: unknown): value is number =>
@@ -66,7 +67,9 @@ export function integerInRange(min: number, max: number): RangePredicate {
             value <= max,
         {
             clamp: (value: number) =>
-                Math.min(max, Math.max(min, Math.round(value))),
+                Number.isInteger(value)
+                    ? Math.min(max, Math.max(min, value))
+                    : undefined,
         },
     );
 }

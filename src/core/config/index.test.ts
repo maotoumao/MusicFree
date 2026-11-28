@@ -33,6 +33,9 @@ describe('读取边界', () => {
         ['basic.autoUpdatePlugin', 1, false],
         ['lyric.fontSize', 18, 'standard'],
         ['basic.maxDownload', '7', 3],
+        // 区间内的小数不是取整，是非法值：默认 3 与就近取整 1 可区分
+        ['basic.maxDownload', 1.2, 3],
+        ['basic.maxDownload', 7.5, 3],
     ] as const)(
         '存量 %s=%p 不合值域：get 与 useConfig 都回默认 %p',
         (key, stored, fallback) => {
@@ -45,7 +48,7 @@ describe('读取边界', () => {
     it.each([
         ['basic.maxDownload', 7, 5],
         ['basic.maxDownload', 0, 1],
-        ['basic.maxDownload', 2.6, 3],
+        ['basic.maxDownload', 9, 5],
         ['basic.maxHistoryLen', 5000, 1000],
         ['floatingLyric.desktop.backgroundOpacity', 1, 0.9],
         ['sleepTimer.lastCustomMinutes', 1000, 720],

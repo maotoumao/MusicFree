@@ -16,7 +16,8 @@ const configStore = getOrCreateMMKV('App.config');
 
 /**
  * 读边界：存量值不合该 key 的值域（如旧版本存的字符串 "false"）按未设处理，回中央默认
- * 数值区间类的越界有限数（如旧版允许过更大的同时下载数）就近夹回区间，保住用户原本的取向
+ * 数值区间类的越界有限数（如旧版允许过更大的同时下载数）就近夹回区间，保住用户原本的取向；
+ * 整数项遇到小数仍按非法回默认
  * 命令式 get 与 useConfig 共用，保证同一语义
  */
 function validOrDefault<K extends ConfigKey>(
@@ -30,10 +31,13 @@ function validOrDefault<K extends ConfigKey>(
     if (rule(value)) {
         return value as ConfigSchema[K];
     }
-    if (isFiniteNumber(value) && 'clamp' in rule) {
-        return rule.clamp(value) as ConfigSchema[K];
-    }
-    return configDefaults[key];
+    const clamped =
+        isFiniteNumber(value) && 'clamp' in rule
+            ? rule.clamp(value)
+            : undefined;
+    return clamped !== undefined
+        ? (clamped as ConfigSchema[K])
+        : configDefaults[key];
 }
 
 /** 配置读写：MMKV 之上的类型化 KV（真相源即 MMKV，无 jotai 镜像） */
