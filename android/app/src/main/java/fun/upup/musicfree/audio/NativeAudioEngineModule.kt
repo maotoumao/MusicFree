@@ -221,7 +221,10 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
             promise.resolve(null) // NaN/Inf → toInt 会变 0/极值可能误改频段；直接 no-op
             return
         }
-        AudioEngine.eqSetBandGain(index.toInt(), millibel.toInt()) { promise.resolve(null) }
+        // 没写成（不支持 / 序号越界 / 设备抛错）就 reject：JS 据此知道原生曲线可能与界面不一致
+        AudioEngine.eqSetBandGain(index.toInt(), millibel.toInt()) { written ->
+            if (written) promise.resolve(null) else promise.reject(ERR_EQ_WRITE, "equalizer band $index not written")
+        }
     }
 
     override fun eqSetEnabled(enabled: Boolean, promise: Promise) {
@@ -371,5 +374,6 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         private const val ENGINE_NAME = "MusicFreeAudio"
         private const val ENGINE_VERSION = "1.0.0"
         private const val ERR_BAD_ITEM = "E_BAD_ITEM"
+        private const val ERR_EQ_WRITE = "E_EQ_WRITE"
     }
 }

@@ -96,11 +96,9 @@ export class AudioEffect implements IAudioEffect {
             this.#config.set('audioEffect.eqPreset', undefined);
         }
 
-        // 重放到原生（同步 post，保持顺序；桥错误吞掉）
+        // 重放到原生（同步 post，保持顺序；写失败记为待同步，下次单段编辑整条重申）
         for (const m of meta) {
-            audioEngine
-                .eqSetBandGain(m.index, gains[m.index] ?? 0)
-                .catch(() => {});
+            this.#writeBand(m.index, gains[m.index] ?? 0);
         }
         audioEngine.eqSetEnabled(enabled).catch(() => {});
 
@@ -140,7 +138,7 @@ export class AudioEffect implements IAudioEffect {
         if (this.#presetUnsynced) {
             return this.#postAllGains(gains);
         }
-        return audioEngine.eqSetBandGain(index, gain).catch(() => {});
+        return this.#writeBand(index, gain).then(() => {});
     }
 
     async applyEqualizerPreset(name: string): Promise<void> {
@@ -224,17 +222,26 @@ export class AudioEffect implements IAudioEffect {
     async #postAllGains(gains: readonly number[]): Promise<void> {
         const seq = ++this.#syncSeq;
         const results = await Promise.all(
-            atomStore.get(equalizerBandMetaAtom).map(m =>
-                audioEngine.eqSetBandGain(m.index, gains[m.index] ?? 0).then(
-                    () => true,
-                    () => false,
-                ),
-            ),
+            atomStore
+                .get(equalizerBandMetaAtom)
+                .map(m => this.#writeBand(m.index, gains[m.index] ?? 0)),
         );
-        if (!results.every(Boolean)) {
-            this.#presetUnsynced = true;
-        } else if (seq === this.#syncSeq) {
+        if (results.every(Boolean) && seq === this.#syncSeq) {
             this.#presetUnsynced = false;
+        }
+    }
+
+    /**
+     * 写一段到原生，返回是否确认写入：原生没写成会 reject，桥同步抛错也归入失败
+     * 失败即置待同步标记，原生曲线可能与界面不一致，下次单段编辑整条重申
+     */
+    async #writeBand(index: number, gain: number): Promise<boolean> {
+        try {
+            await audioEngine.eqSetBandGain(index, gain);
+            return true;
+        } catch {
+            this.#presetUnsynced = true;
+            return false;
         }
     }
 

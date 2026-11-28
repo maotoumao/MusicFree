@@ -861,20 +861,22 @@ object AudioEngine {
         cb(bands)
     }
 
-    /** 设某频段增益(millibel)；校验 index 合法、按设备范围 clamp 增益(免 toShort 回绕)；不支持/非法静默 no-op。 */
-    fun eqSetBandGain(index: Int, millibel: Int, cb: () -> Unit) = runOnMain {
+    /** 设某频段增益(millibel)；校验 index 合法、按设备范围 clamp 增益(免 toShort 回绕)；回调是否真的写入（不支持 / 越界 / 设备抛错为 false）。 */
+    fun eqSetBandGain(index: Int, millibel: Int, cb: (Boolean) -> Unit) = runOnMain {
         val eq = ensureEqualizer()
+        var written = false
         if (eq != null) {
             try {
                 if (index in 0 until eq.numberOfBands.toInt()) {
                     val range = eq.bandLevelRange // short[2] {min,max} mB
                     val clamped = millibel.coerceIn(range[0].toInt(), range[1].toInt())
                     eq.setBandLevel(index.toShort(), clamped.toShort())
+                    written = true
                 }
             } catch (_: Exception) {
             }
         }
-        cb()
+        cb(written)
     }
 
     /** 开关均衡器；记 eqEnabled 供(重)建时套用；不支持静默 no-op。 */

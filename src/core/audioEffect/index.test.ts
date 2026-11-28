@@ -313,6 +313,36 @@ test('整条重申有段写失败 → 保留待同步，下次单段编辑再整
     ]);
 });
 
+test.each([
+    ['原生没写成（reject）', () => Promise.reject(new Error('E_EQ_WRITE'))],
+    [
+        '桥同步抛错',
+        () => {
+            throw new Error('bridge');
+        },
+    ],
+])(
+    '单段写入失败（%s）→ 不抛给调用方，下次单段编辑整条重申',
+    async (_name, fail) => {
+        engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
+        const fx = new AudioEffect({ config: makeConfig() });
+        await fx.setup();
+        engine.eqSetBandGain.mockClear();
+
+        engine.eqSetBandGain.mockImplementationOnce(
+            fail as () => Promise<void>,
+        );
+        await expect(fx.setEqualizerBandGain(0, 600)).resolves.toBeUndefined();
+        engine.eqSetBandGain.mockClear();
+        await fx.setEqualizerBandGain(1, 300);
+
+        expect(engine.eqSetBandGain.mock.calls).toEqual([
+            [0, 600],
+            [1, 300],
+        ]);
+    },
+);
+
 test('预设写入前开始的整条重申迟到完成，不清掉预设造成的分叉', async () => {
     engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
     engine.eqGetPresets.mockResolvedValueOnce(['Rock']);
