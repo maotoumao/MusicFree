@@ -9,7 +9,12 @@ import { join } from 'path';
 
 import * as webdav from 'webdav';
 
-import { compile, createSandboxEnv, pluginModuleNames } from './sandbox';
+import {
+    compile,
+    createPluginModules,
+    createSandboxEnv,
+    pluginModuleNames,
+} from './sandbox';
 
 jest.mock('@/infra/device', () => ({
     appVersion: '1.0.0-test',
@@ -29,7 +34,7 @@ const LOCKED_VERSIONS: Record<string, string> = {
     webdav: '5.10.0',
 };
 
-/** 经全局变量而非 require 注入的库 */
+/** 经沙箱形参 URL 注入、不走 require 的库 */
 const GLOBAL_INJECTED = ['react-native-url-polyfill'];
 /** require 名单里不对应真实依赖的空实现 */
 const SHIMS = ['@react-native-cookies/cookies'];
@@ -79,6 +84,17 @@ describe('plugin sandbox shared module versions', () => {
             .filter(name => !GLOBAL_INJECTED.includes(name))
             .sort();
         expect(required).toEqual(locked);
+    });
+
+    it('名单与实际 require 表的键集合一致，按插件新建的模块每次编译各一份', () => {
+        const first = createPluginModules();
+        const second = createPluginModules();
+        expect(Object.keys(first).sort()).toEqual(
+            [...pluginModuleNames].sort(),
+        );
+        expect(Object.isFrozen(pluginModuleNames)).toBe(true);
+        expect(first.axios).not.toBe(second.axios);
+        expect(first.webdav).toBe(second.webdav);
     });
 
     it('webdav 的 RN 入口保留插件可见的现有导出', () => {

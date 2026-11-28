@@ -167,7 +167,7 @@ const cookieShim = {
     flush: () => undefined,
 };
 
-/** 生态硬契约：插件 `require` 的库集（全 MIT → AGPL 兼容）；axios 按插件另建，见 createPluginRequire */
+/** 生态硬契约：插件 `require` 的库集（全 MIT → AGPL 兼容）；axios 按插件另建，见 perPluginModuleFactories */
 const sharedModules: Record<string, unknown> = {
     cheerio,
     'crypto-js': CryptoJS,
@@ -179,11 +179,25 @@ const sharedModules: Record<string, unknown> = {
     '@react-native-cookies/cookies': cookieShim,
 };
 
-/** 插件可 `require` 的全部模块名（sharedModules + 按插件另建的 axios），供契约测试核对注入名单 */
-export const pluginModuleNames: readonly string[] = [
+/** 按插件新建的模块：每次编译各调一次工厂，插件改 defaults / 拦截器不会串到别的插件 */
+const perPluginModuleFactories: Record<string, () => unknown> = {
+    axios: createPluginAxios,
+};
+
+/** 装配一次编译的 require 表：共享库 + 按插件新建的模块；名单与 require 都从这里来 */
+export function createPluginModules(): Record<string, unknown> {
+    const modules: Record<string, unknown> = { ...sharedModules };
+    for (const [name, create] of Object.entries(perPluginModuleFactories)) {
+        modules[name] = create();
+    }
+    return modules;
+}
+
+/** 插件可 `require` 的全部模块名，供契约测试核对注入名单 */
+export const pluginModuleNames: readonly string[] = Object.freeze([
     ...Object.keys(sharedModules),
-    'axios',
-];
+    ...Object.keys(perPluginModuleFactories),
+]);
 
 /** 归口方法名：探测 definition 实现了哪些 */
 const METHOD_NAMES: (keyof PluginMethods)[] = [
@@ -208,10 +222,7 @@ const METHOD_NAMES: (keyof PluginMethods)[] = [
  * 插件源码只应 require 注入库集；未知模块直接抛错
  */
 function createPluginRequire(): PluginRequire {
-    const modules: Record<string, unknown> = {
-        ...sharedModules,
-        axios: createPluginAxios(),
-    };
+    const modules = createPluginModules();
     return name => requireFrom(modules, name);
 }
 
