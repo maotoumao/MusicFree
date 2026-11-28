@@ -31,7 +31,14 @@ jest.mock('@/design', () => ({
     useColors: () => ({ surfaceVariant: '#eee' }),
 }));
 
-let renderer!: ReactTestRenderer;
+let renderer: ReactTestRenderer | undefined;
+
+// 每条用例独立：自建 renderer、结束即卸载并清空实例日志，单独运行任意一条都成立
+afterEach(() => {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+    mockImageLifecycle.length = 0;
+});
 
 function render(source: string) {
     act(() => {
@@ -47,8 +54,15 @@ function render(source: string) {
     });
 }
 
+function root() {
+    if (!renderer) {
+        throw new Error('先 render 再取节点');
+    }
+    return renderer.root;
+}
+
 function image() {
-    return renderer.root.findAllByType('Image' as never)[0];
+    return root().findAllByType('Image' as never)[0];
 }
 
 it('换源后上一源迟到的失败被忽略：失败回调按 URL 归属各自的实例', () => {
@@ -58,20 +72,17 @@ it('换源后上一源迟到的失败被忽略：失败回调按 URL 归属各�
     // A 的失败在 B 提交后才到达
     act(() => staleOnError());
     expect(image()?.props.source).toBe('https://b.jpg');
-    expect(renderer.root.findAllByType('Icon' as never)).toHaveLength(0);
+    expect(root().findAllByType('Icon' as never)).toHaveLength(0);
 });
 
 it('当前源自己的失败回退到兜底图标', () => {
     render('https://c.jpg');
     act(() => image()?.props.onError());
-    expect(renderer.root.findAllByType('Image' as never)).toHaveLength(0);
-    expect(renderer.root.findAllByType('Icon' as never)).toHaveLength(1);
+    expect(root().findAllByType('Image' as never)).toHaveLength(0);
+    expect(root().findAllByType('Icon' as never)).toHaveLength(1);
 });
 
 it('换 URI 时旧图片实例卸载、新实例挂载（不复用同一实例跨源）', () => {
-    act(() => renderer.unmount());
-    renderer = undefined as unknown as ReactTestRenderer;
-    mockImageLifecycle.length = 0;
     render('https://d.jpg');
     render('https://e.jpg');
     expect(mockImageLifecycle).toEqual([
