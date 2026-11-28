@@ -56,6 +56,9 @@ const AUTO_SEARCH_STEP_TIMEOUT_MS = 5000;
 /** 一轮自动搜索的总预算 */
 const AUTO_SEARCH_BUDGET_MS = 15000;
 
+/** 单次插件取词的最长等待时间；插件挂起时按临时失败处理，别让歌词一直 loading */
+const LYRIC_FETCH_TIMEOUT_MS = 10000;
+
 /** 标题归一化编辑距离比例超过此值即拒绝，宁缺毋滥 */
 const LYRIC_MATCH_DISTANCE_RATIO = 0.5;
 
@@ -490,8 +493,8 @@ export class Lyric implements ILyric {
     /**
      * 取某首歌的插件词，经文件缓存；命中即不联网
      *
-     * 负缓存**只在**「插件成功返回、但解析不出可显示的行」时记。以下三种一律不记：
-     * 插件不存在、插件不支持取词（装回或换个插件就有了）、getLyric 抛错（网络抖动是暂时的）
+     * 负缓存**只在**「插件成功返回、但解析不出可显示的行」时记。以下几种一律不记：
+     * 插件不存在、插件不支持取词（装回或换个插件就有了）、getLyric 抛错或超时（网络抖动是暂时的）
      * 记错任何一种，都会把「此刻拿不到」变成「一整天都没有」
      */
     async #resolvePluginLyric(item: MusicItem): Promise<LyricText | null> {
@@ -510,9 +513,12 @@ export class Lyric implements ILyric {
         }
         let raw: RawLyric | null;
         try {
-            raw = await plugin.methods.getLyric(item);
+            raw = await withTimeout(
+                plugin.methods.getLyric(item),
+                LYRIC_FETCH_TIMEOUT_MS,
+            );
         } catch {
-            // 网络失败 / 插件出错：暂时性的，不记负缓存
+            // 网络失败 / 插件出错 / 超时：暂时性的，不记负缓存
             return null;
         }
         const text = toStoredText(raw);

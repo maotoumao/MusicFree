@@ -36,11 +36,23 @@ jest.mock('./fileStore', () => ({
     pruneLyricCache: jest.fn(async () => undefined),
 }));
 
-// 自动搜索超时走原生 background timer；单测中的插件 Promise 由各用例显式结算
+// 超时走原生 background timer；单测中由用例调 fireTimeouts 显式触发，不触发则等同直通
+const mockPendingTimeouts: Array<() => void> = [];
 jest.mock('@/infra/timer', () => ({
     delay: () => new Promise<void>(() => {}),
-    withTimeout: <T>(promise: Promise<T>) => promise,
+    withTimeout: <T>(promise: Promise<T>) =>
+        Promise.race([
+            promise,
+            new Promise<never>((_resolve, reject) => {
+                mockPendingTimeouts.push(() => reject(new Error('timeout')));
+            }),
+        ]),
 }));
+
+/** 触发此刻所有在等的超时 */
+function fireTimeouts(): void {
+    mockPendingTimeouts.splice(0).forEach(fire => fire());
+}
 
 const mockReadCache = jest.mocked(readCachedLyric);
 const mockReadCustom = jest.mocked(readCustomLyric);
@@ -51,6 +63,7 @@ const mockDeleteCustom = jest.mocked(deleteCustomLyric);
 const mockPrune = jest.mocked(pruneLyricCache);
 
 beforeEach(() => {
+    mockPendingTimeouts.length = 0;
     mockReadCache.mockClear();
     mockReadCustom.mockClear();
     mockWriteCustom.mockClear();
@@ -677,6 +690,43 @@ describe('歌词自动搜索', () => {
         expect(h.getStored(target)).toBeUndefined();
     });
 
+    it('本源取词挂起超时后，自动搜索接手', async () => {
+        const getLyric = jest.fn(async (item: MusicItem) => ({
+            rawLrc: `[00:01.00]${item.id}`,
+        }));
+        const h = makeHarness(
+            () => new Promise<RawLyric | null>(() => {}),
+            true,
+            {
+                autoSearch: true,
+                searchSources: [
+                    {
+                        platform: 'good',
+                        search: jest.fn(async () => ({
+                            data: [
+                                searchableMusic(
+                                    'good',
+                                    'match',
+                                    '同一首歌',
+                                    '目标歌手',
+                                ),
+                            ],
+                        })),
+                        getLyric,
+                    },
+                ],
+            },
+        );
+
+        h.setCurrent(target);
+        await flush();
+        fireTimeouts();
+        await flush();
+
+        expect(atomStore.get(lyricAtom).lines[0]?.text).toBe('match');
+        expect(mockWriteMiss).not.toHaveBeenCalled();
+    });
+
     it('alias 只有空白时查询与匹配都回落标题', async () => {
         const search = jest.fn(async () => ({
             data: [searchableMusic('foreign', 'match', '同一首歌', '目标歌手')],
@@ -1176,6 +1226,21 @@ describe('歌词文件缓存', () => {
 
         expect(mockWriteMiss).not.toHaveBeenCalled();
         expect(atomStore.get(lyricAtom).status).toBe('unavailable');
+    });
+
+    it('getLyric 挂起 → 超时按临时失败处理：不记负缓存、不卡 loading', async () => {
+        const h = makeHarness(() => new Promise<RawLyric | null>(() => {}));
+
+        h.setCurrent(music('1'));
+        await flush();
+        expect(atomStore.get(lyricAtom).status).toBe('loading');
+
+        fireTimeouts();
+        await flush();
+
+        expect(mockWriteMiss).not.toHaveBeenCalled();
+        expect(atomStore.get(lyricAtom).status).toBe('unavailable');
+        expect(h.pluginGetLyric).toHaveBeenCalledTimes(1);
     });
 
     it('插件不支持取词 → 不记负缓存：换个插件就有了', async () => {
