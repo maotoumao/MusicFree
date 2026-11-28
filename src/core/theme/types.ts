@@ -1,3 +1,5 @@
+import type { IErrorLog } from '@/core/errorLog';
+
 /** 主题继承的内建配色底表方向 */
 type ThemeColorScheme = 'light' | 'dark';
 
@@ -121,6 +123,11 @@ interface ThemePreferences {
     readonly selection: ThemeSelection;
 }
 
+interface ThemeDeps {
+    /** 偏好损坏导致跳过文件清理时只往这里留痕 */
+    errorLog: IErrorLog;
+}
+
 /** 主题偏好端口；UX 经命令修改，禁止直接写持久态 */
 interface ITheme {
     /** 启动文件对账；并发与重复调用共享同一次初始化 */
@@ -166,6 +173,7 @@ interface ITheme {
 
 export type {
     ITheme,
+    ThemeDeps,
     ThemeBackground,
     ThemeBackgroundBake,
     ThemeBackgroundSourceInput,

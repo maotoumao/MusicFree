@@ -34,9 +34,6 @@ export function assembleContainer(): void {
     const config = new Config();
     provideConfig(config);
 
-    // —— 主题：无依赖，同步读取持久偏好；文件对账由 bootstrap 后台启动 ——
-    provideTheme(new Theme());
-
     // —— mediaMeta：无依赖，仅读取 MMKV ——
     const mediaMeta = new MediaMeta();
     provideMediaMeta(mediaMeta);
@@ -59,6 +56,9 @@ export function assembleContainer(): void {
         },
     });
     provideErrorLog(errorLog);
+
+    // —— 主题：依赖 errorLog（偏好损坏时跳过文件清理并留痕）；同步读取持久偏好，文件对账由 bootstrap 后台启动 ——
+    provideTheme(new Theme({ errorLog }));
 
     // —— player：依赖 pluginManager、config 和 mediaMeta ——
     const player = new Player({ pluginManager, config, mediaMeta });

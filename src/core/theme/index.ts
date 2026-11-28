@@ -22,6 +22,7 @@ import type {
     ITheme,
     ThemeBackground,
     ThemeBackgroundBake,
+    ThemeDeps,
     ThemeColorOverrides,
     ThemeColorRole,
     ThemeColorScheme,
@@ -180,8 +181,10 @@ function subscribeCacheInvalidation(): void {
 /** 主题偏好：同步持久化；内存只持有当前已落库的不可变快照 */
 class Theme implements ITheme {
     #setupPromise: Promise<void> | null = null;
+    readonly #errorLog: ThemeDeps['errorLog'];
 
-    constructor() {
+    constructor(deps: ThemeDeps) {
+        this.#errorLog = deps.errorLog;
         preferencesCache = null;
         const version = getStoreVersion(themeStore);
         if (version === 0 && themeStore.getAllKeys().length === 0) {
@@ -482,6 +485,19 @@ class Theme implements ITheme {
             const referenced = collectBackgroundFileNames(
                 this.getPreferences(),
             );
+            // 解析会把损坏的偏好回落成空集合；此时按它清理会把仍被引用的原图当孤儿删掉。
+            // 只有原文里提到的文件全都被解析结果认领，引用集才可信
+            const mentioned = readMentionedBackgroundFileNames();
+            if (
+                mentioned === null ||
+                [...mentioned].some(name => !referenced.has(name))
+            ) {
+                this.#errorLog.capture({
+                    source: 'localData',
+                    error: new Error('主题偏好无法完整解析，已跳过背景文件清理'),
+                });
+                return;
+            }
             const plan = await scanBackgroundImages(referenced);
             if (!plan.readable) {
                 return;
@@ -671,6 +687,33 @@ function collectBackgroundFileNames(
         }
     }
     return fileNames;
+}
+
+/**
+ * 偏好原文里出现的全部背景文件名（不经规范化）；原文存在却不成形（解析失败 / 非对象 / packs 非数组）返回 null
+ * 未写过偏好返回空集合
+ */
+function readMentionedBackgroundFileNames(): Set<string> | null {
+    const names = new Set<string>();
+    if (themeStore.getString(PREFERENCES_KEY) === undefined) {
+        return names;
+    }
+    const stored = getObject<unknown>(themeStore, PREFERENCES_KEY);
+    if (!isRecord(stored) || !Array.isArray(stored.packs)) {
+        return null;
+    }
+    for (const pack of stored.packs) {
+        const background = isRecord(pack) ? pack.background : undefined;
+        if (!isRecord(background)) {
+            continue;
+        }
+        for (const name of [background.fileName, background.sourceFileName]) {
+            if (typeof name === 'string') {
+                names.add(name);
+            }
+        }
+    }
+    return names;
 }
 
 function sameFileNames(

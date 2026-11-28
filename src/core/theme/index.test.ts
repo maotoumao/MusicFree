@@ -21,6 +21,9 @@ import {
 } from '.';
 
 import type { ThemeBackgroundBake } from '.';
+import type { IErrorLog } from '@/core/errorLog';
+
+const errorLog = { capture: jest.fn() } as unknown as IErrorLog;
 
 let mockStored: unknown;
 let mockStoreVersion = 0;
@@ -39,6 +42,8 @@ const mockSetStoreVersion = jest.fn((_store: unknown, version: number) => {
 
 jest.mock('@/infra/storage', () => ({
     getOrCreateMMKV: jest.fn(() => ({
+        getString: () =>
+            mockStored === undefined ? undefined : JSON.stringify(mockStored),
         getAllKeys: () => [
             ...(mockStoreVersion === 0 ? [] : ['$version']),
             ...(mockStored === undefined ? [] : ['preferences']),
@@ -196,14 +201,14 @@ describe('主题存储版本', () => {
     it('使用冻结的 MMKV store id 与版本，空 store 直接标记当前版本', () => {
         expect(mockGetOrCreateMMKV).toHaveBeenCalledWith('App.theme');
 
-        new Theme();
+        new Theme({ errorLog });
 
         expect(mockSetStoreVersion).toHaveBeenCalledWith(mockThemeStore, 2);
         expect(mockSetObject).not.toHaveBeenCalled();
     });
 
     it('首次运行使用中央默认值', () => {
-        expect(new Theme().getPreferences()).toEqual({
+        expect(new Theme({ errorLog }).getPreferences()).toEqual({
             packs: [],
             selection: DEFAULT_SELECTION,
         });
@@ -213,7 +218,7 @@ describe('主题存储版本', () => {
         mockStoreVersion = 1;
         mockStored = { mode: 'dark', colors: {}, backgroundImage: null };
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
 
         expect(mockSetObject).toHaveBeenCalledWith(
             mockThemeStore,
@@ -231,7 +236,7 @@ describe('主题存储版本', () => {
         mockStoreVersion = 99;
         mockStored = { packs: [storedPack()], selection: DEFAULT_SELECTION };
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
 
         expect(mockSetStoreVersion).not.toHaveBeenCalled();
         expect(theme.getPreferences()).toEqual({
@@ -248,7 +253,7 @@ describe('主题存储版本', () => {
         mockStoreVersion = 0;
         mockStored = { packs: [], selection: DEFAULT_SELECTION };
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
 
         expect(mockSetStoreVersion).not.toHaveBeenCalled();
         expect(() => theme.selectPack(BUILTIN_LIGHT_PACK_ID)).toThrow(
@@ -259,7 +264,7 @@ describe('主题存储版本', () => {
 
 describe('主题选择', () => {
     it('固定选择与跟随系统互相切换，且校验主题存在', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
 
         theme.selectPack(BUILTIN_DARK_PACK_ID);
         expect(theme.getPreferences().selection).toEqual({
@@ -281,7 +286,7 @@ describe('主题选择', () => {
     });
 
     it('相同选择不重复写入或通知', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const listener = jest.fn();
         const unsubscribe = theme.subscribe(listener);
 
@@ -300,7 +305,7 @@ describe('主题选择', () => {
 
 describe('用户主题', () => {
     it('从内置主题复制出用户主题，继承 base 与配色但不共享背景', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         theme.selectPack(BUILTIN_DARK_PACK_ID);
 
         const id = theme.createPack(BUILTIN_DARK_PACK_ID, '  夜色  ');
@@ -318,7 +323,7 @@ describe('用户主题', () => {
     });
 
     it('拒绝空名、超长名与不存在的源主题', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
 
         expect(() => theme.createPack(BUILTIN_LIGHT_PACK_ID, '   ')).toThrow(
             RangeError,
@@ -331,7 +336,7 @@ describe('用户主题', () => {
     });
 
     it('主题数量达到上限后拒绝新建', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         for (let index = 0; index < 20; index += 1) {
             theme.createPack(BUILTIN_LIGHT_PACK_ID, `主题${index}`);
         }
@@ -343,7 +348,7 @@ describe('用户主题', () => {
     });
 
     it('颜色覆盖规范为大写 HEX 并保留 alpha，null 恢复继承', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         theme.setPackColor(id, 'primary', '#f2600a80');
@@ -363,7 +368,7 @@ describe('用户主题', () => {
     });
 
     it('非法角色、非法颜色与内置主题写入一律抛错且不落库', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
         mockSetObject.mockClear();
 
@@ -386,7 +391,7 @@ describe('用户主题', () => {
     });
 
     it('重命名与文字自适配开关按值去重', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
         mockSetObject.mockClear();
 
@@ -403,7 +408,7 @@ describe('用户主题', () => {
     });
 
     it('删除主题时回收其背景文件，并把选择回落到同 base 的内置主题', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
         theme.selectSystemPacks(BUILTIN_LIGHT_PACK_ID, id);
 
@@ -426,7 +431,7 @@ describe('用户主题', () => {
     });
 
     it('删除主题只在被选中时改写选择', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const kept = theme.createPack(BUILTIN_LIGHT_PACK_ID, '保留');
         const removed = theme.createPack(BUILTIN_LIGHT_PACK_ID, '删除');
         theme.selectPack(kept);
@@ -465,7 +470,7 @@ describe('损坏数据回退', () => {
             selection: { kind: 'fixed', packId: 'gone' },
         };
 
-        expect(new Theme().getPreferences()).toEqual({
+        expect(new Theme({ errorLog }).getPreferences()).toEqual({
             packs: [
                 {
                     id: 'ok',
@@ -506,7 +511,7 @@ describe('损坏数据回退', () => {
             selection: DEFAULT_SELECTION,
         };
 
-        const packs = new Theme().getPreferences().packs;
+        const packs = new Theme({ errorLog }).getPreferences().packs;
         expect(packs).toHaveLength(2);
         expect(packs[0]!.background).toBeNull();
         expect(packs[1]!.background).toBeNull();
@@ -524,7 +529,7 @@ describe('损坏数据回退', () => {
             },
         };
 
-        expect(new Theme().getPreferences().selection).toEqual({
+        expect(new Theme({ errorLog }).getPreferences().selection).toEqual({
             kind: 'system',
             dayPackId: 'kept',
             nightPackId: BUILTIN_DARK_PACK_ID,
@@ -534,8 +539,8 @@ describe('损坏数据回退', () => {
 
 describe('并发与生命周期', () => {
     it('多个实例始终基于 MMKV 当前值提交，不覆盖彼此字段', () => {
-        const first = new Theme();
-        const second = new Theme();
+        const first = new Theme({ errorLog });
+        const second = new Theme({ errorLog });
         const id = first.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         second.selectPack(BUILTIN_DARK_PACK_ID);
@@ -550,7 +555,7 @@ describe('并发与生命周期', () => {
     });
 
     it('持久化失败时不发布尚未落库的状态', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         mockSetObject.mockReturnValueOnce(false);
 
         expect(() => theme.selectPack(BUILTIN_DARK_PACK_ID)).toThrow(
@@ -560,7 +565,7 @@ describe('并发与生命周期', () => {
     });
 
     it('provideTheme 更新公开 live-binding', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         provideTheme(theme);
 
         expect(providedTheme).toBe(theme);
@@ -575,7 +580,7 @@ describe('并发与生命周期', () => {
 
 describe('主题背景事务', () => {
     it('先落原图与位图再提交偏好，替换时删除被顶掉的旧文件', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
 
         await theme.setPackBackground(id, backgroundBake());
@@ -594,7 +599,7 @@ describe('主题背景事务', () => {
     });
 
     it('主色调随烘焙落库并规范为大写；载荷缺省即 null', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id } = await createPackWithBackground(theme);
 
         await theme.setPackBackground(
@@ -615,7 +620,7 @@ describe('主题背景事务', () => {
     });
 
     it('复用原图时不复制图片，只换渲染位图', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
 
         await theme.setPackBackground(
@@ -634,7 +639,7 @@ describe('主题背景事务', () => {
     });
 
     it('无原图可复用时拒绝，且不触碰文件', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         await expect(
@@ -647,7 +652,7 @@ describe('主题背景事务', () => {
     });
 
     it('位图写入失败时删除刚落盘的原图并保留旧背景', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
         mockWriteFile.mockRejectedValueOnce(new Error('disk full'));
 
@@ -663,7 +668,7 @@ describe('主题背景事务', () => {
     });
 
     it('偏好落库失败时删除两个新文件并保留旧背景', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
         mockSetObject.mockReturnValueOnce(false);
 
@@ -678,7 +683,7 @@ describe('主题背景事务', () => {
     });
 
     it('非法参数在文件操作前拒绝', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         await expect(
@@ -713,7 +718,7 @@ describe('主题背景事务', () => {
     });
 
     it('图层参数就地更新，不复制文件；相同值不重复落库', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id } = await createPackWithBackground(theme);
 
         theme.setPackBackgroundLayers(id, 0.6, 0.5);
@@ -728,7 +733,7 @@ describe('主题背景事务', () => {
     });
 
     it('无背景时调整图层参数静默跳过，非法取值仍然抛错', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
         mockSetObject.mockClear();
 
@@ -742,7 +747,7 @@ describe('主题背景事务', () => {
     });
 
     it('清除时先发布无背景状态，再 best-effort 删除两个文件', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const { id, background } = await createPackWithBackground(theme);
 
         await theme.clearPackBackground(id);
@@ -764,7 +769,7 @@ describe('主题背景事务', () => {
     });
 
     it('失败操作不阻塞队列中的后续操作', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
         mockCopyFile.mockRejectedValueOnce(new Error('copy failed'));
 
@@ -779,7 +784,7 @@ describe('主题背景事务', () => {
 
 describe('主题背景启动对账', () => {
     it('并发与重复 setup 共享同一次对账', async () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const first = theme.setup();
         const second = theme.setup();
 
@@ -814,7 +819,7 @@ describe('主题背景启动对账', () => {
             dirEntry('source-gone.jpg'),
         ]);
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         await theme.setup();
 
         const packs = theme.getPreferences().packs;
@@ -837,11 +842,46 @@ describe('主题背景启动对账', () => {
         };
         mockReadDir.mockResolvedValue([dirEntry('background-here.jpg')]);
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         await theme.setup();
 
         expect(theme.getPreferences().packs[0]!.background).not.toBeNull();
         expect(mockSetObject).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['解析不成对象', 'not-json'],
+        ['packs 不是数组', { packs: 'x', selection: DEFAULT_SELECTION }],
+        [
+            '某条背景字段损坏、被规范化丢掉',
+            {
+                packs: [
+                    storedPack({
+                        background: storedBackground({
+                            fileName: 'background-here.jpg',
+                            sourceFileName: '../escape.jpg',
+                        }),
+                    }),
+                ],
+                selection: DEFAULT_SELECTION,
+            },
+        ],
+    ])('偏好%s时跳过孤儿清理并留痕，不删用户原图', async (_name, stored) => {
+        mockStoreVersion = 2;
+        mockStored = stored;
+        mockReadDir.mockResolvedValue([
+            dirEntry('background-here.jpg'),
+            dirEntry('source-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg'),
+        ]);
+        (errorLog.capture as jest.Mock).mockClear();
+
+        await new Theme({ errorLog }).setup();
+
+        expect(mockUnlink).not.toHaveBeenCalled();
+        expect(mockSetObject).not.toHaveBeenCalled();
+        expect(errorLog.capture).toHaveBeenCalledWith(
+            expect.objectContaining({ source: 'localData' }),
+        );
     });
 
     it('清理目录中无主的托管与临时文件', async () => {
@@ -853,7 +893,7 @@ describe('主题背景启动对账', () => {
             dirEntry('unrelated.txt'),
         ]);
 
-        await new Theme().setup();
+        await new Theme({ errorLog }).setup();
 
         expect(mockUnlink).toHaveBeenCalledTimes(2);
         expect(mockUnlink).not.toHaveBeenCalledWith(
@@ -869,7 +909,7 @@ describe('主题背景启动对账', () => {
         };
         mockReadDir.mockRejectedValue(new Error('read failed'));
 
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         await theme.setup();
 
         expect(theme.getPreferences().packs[0]!.background).not.toBeNull();
@@ -881,7 +921,7 @@ describe('主题背景启动对账', () => {
         mockStoreVersion = 99;
         mockStored = { packs: [], selection: DEFAULT_SELECTION };
 
-        await new Theme().setup();
+        await new Theme({ errorLog }).setup();
 
         expect(mockReadDir).not.toHaveBeenCalled();
         expect(mockSetObject).not.toHaveBeenCalled();
@@ -902,7 +942,7 @@ describe('主题背景启动对账', () => {
             }) as ReturnType<typeof readDir>,
         );
 
-        const setup = new Theme().setup();
+        const setup = new Theme({ errorLog }).setup();
         mockStoreVersion = 3;
         releaseScan();
         await setup;
@@ -913,7 +953,7 @@ describe('主题背景启动对账', () => {
 
 describe('页面底色必须不透明，其余角色可带 alpha', () => {
     it('页面底色拒绝半透明，卡片与文字照常接受', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         // 页面底是整个合成链的基准面：半透明会让「用户看到什么颜色」失去参照
@@ -947,14 +987,14 @@ describe('页面底色必须不透明，其余角色可带 alpha', () => {
             selection: DEFAULT_SELECTION,
         };
 
-        expect(new Theme().getPreferences().packs[0]!.colors).toEqual({
+        expect(new Theme({ errorLog }).getPreferences().packs[0]!.colors).toEqual({
             surface: '#44556680',
             primary: '#ABCDEF80',
         });
     });
 
     it('命令侧与存储侧同一口径：#RRGGBBFF 截断收下而非抛错', () => {
-        const theme = new Theme();
+        const theme = new Theme({ errorLog });
         const id = theme.createPack(BUILTIN_LIGHT_PACK_ID, '主题');
 
         // 语义上就是不透明，两侧口径不一会出现「存进去能读、当场设却报错」
@@ -973,7 +1013,7 @@ describe('页面底色必须不透明，其余角色可带 alpha', () => {
             selection: DEFAULT_SELECTION,
         };
 
-        expect(new Theme().getPreferences().packs[0]!.colors).toEqual({
+        expect(new Theme({ errorLog }).getPreferences().packs[0]!.colors).toEqual({
             background: '#112233',
         });
     });
