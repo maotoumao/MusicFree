@@ -8,7 +8,7 @@ import { ContentUnavailable } from '@/components/ui/ContentUnavailable';
 import { Loading } from '@/components/ui/Loading';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { Text } from '@/components/ui/Text';
-import { useCurrentMusic } from '@/core/player';
+import { useHasCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useEmptyPageContinuation } from '@/hooks/useEmptyPageContinuation';
@@ -74,7 +74,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
     const t = useT();
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
-    const current = useCurrentMusic();
+    const hasCurrent = useHasCurrentMusic();
 
     const tagsQuery = useRecommendTags(plugin);
     const tags = tagsQuery.data;
@@ -164,10 +164,10 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
     const contentStyle = useMemo(
         () => ({
             paddingTop: space.md,
-            paddingBottom: space.lg + (current ? 0 : insets.bottom),
+            paddingBottom: space.lg + (hasCurrent ? 0 : insets.bottom),
             ...gutterExtra,
         }),
-        [current, insets.bottom, gutterExtra],
+        [hasCurrent, insets.bottom, gutterExtra],
     );
 
     // tags 是分类与列表的前提：首屏 loading / 失败 / 无可选分类都走全屏面板（不在分类带位置放小 loading / 重试）

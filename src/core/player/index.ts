@@ -843,8 +843,11 @@ export type {
     PlayOptions,
 } from './types';
 export {
+    useCanSkipInQueue,
     useCurrentMusic,
     useDuration,
+    useHasCurrentMusic,
+    useIsCurrentMusic,
     usePlaybackRate,
     usePlaybackState,
     usePreferredQuality,

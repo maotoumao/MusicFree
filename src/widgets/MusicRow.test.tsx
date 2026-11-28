@@ -31,7 +31,7 @@ jest.mock('@/components/ui/Text', () => ({ Text: 'Text' }));
 jest.mock('@/core/mediaMeta', () => ({ useHasLocalFile: () => false }));
 jest.mock('@/core/player', () => ({
     player: { play: jest.fn(() => Promise.resolve()) },
-    useCurrentMusic: () => null,
+    useIsCurrentMusic: () => false,
 }));
 jest.mock('@/design', () => ({ space: { xl: 24, lg: 16 } }));
 jest.mock('@/i18n', () => ({

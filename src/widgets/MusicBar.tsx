@@ -26,10 +26,10 @@ import { Text } from '@/components/ui/Text';
 import {
     PlaybackState,
     player,
+    useCanSkipInQueue,
     useCurrentMusic,
     usePlaybackState,
     useProgress,
-    useQueue,
 } from '@/core/player';
 import { layout, space, useColors } from '@/design';
 import { useCompactHeight } from '@/hooks/useCompactHeight';
@@ -98,10 +98,8 @@ export function MusicBar() {
     // 矮窗（手机横屏）换矮档行高：封面 40 与图标按钮 44 都仍放得下，命中区不变
     const rowBase = useCompactHeight() ? styles.rowCompact : styles.row;
     const state = usePlaybackState();
-    const queue = useQueue();
-
     // 队列多于一首才有可切；shuffle / 单曲下的精确「下一首」由引擎兜，UI 只判有无
-    const canSkip = queue.length > 1;
+    const canSkip = useCanSkipInQueue();
 
     const translateX = useSharedValue(0);
     const mainWidth = useSharedValue(0);

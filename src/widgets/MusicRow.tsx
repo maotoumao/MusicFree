@@ -7,7 +7,7 @@ import { ListItem } from '@/components/ui/ListItem';
 import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
 import { useHasLocalFile } from '@/core/mediaMeta';
-import { player, useCurrentMusic } from '@/core/player';
+import { player, useIsCurrentMusic } from '@/core/player';
 import { space } from '@/design';
 import { useT } from '@/i18n';
 import { isLocalPlatform } from '@/utils/media';
@@ -26,14 +26,12 @@ interface MusicRowProps {
 }
 
 /**
- * player-aware 的单曲行：包裹 ListItem，按 useCurrentMusic 把当前曲标为 selected
+ * player-aware 的单曲行：包裹 ListItem，按 useIsCurrentMusic 把当前曲标为 selected
  * 平台走 Tag，无封面；尾部「更多」委托 onMore，点按缺省播放该曲
  */
 export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
     const t = useT();
-    const current = useCurrentMusic();
-    const isCurrent =
-        current?.platform === item.platform && current?.id === item.id;
+    const isCurrent = useIsCurrentMusic(item);
     /**
      * 「已下载」标志：**非本地来源** + 设备上有文件
      *

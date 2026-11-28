@@ -8,7 +8,7 @@ import { ContentUnavailable } from '@/components/ui/ContentUnavailable';
 import { Loading } from '@/components/ui/Loading';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { Text } from '@/components/ui/Text';
-import { useCurrentMusic } from '@/core/player';
+import { useHasCurrentMusic } from '@/core/player';
 import { space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useT } from '@/i18n';
@@ -50,7 +50,7 @@ export function TopListSourceView({ plugin }: { plugin: Plugin }) {
     const t = useT();
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
-    const current = useCurrentMusic();
+    const hasCurrent = useHasCurrentMusic();
     const { data, isLoading, isLoadingError, refetch } = useTopLists(plugin);
     const rows = useMemo(() => flattenGroups(data), [data]);
 
@@ -59,10 +59,10 @@ export function TopListSourceView({ plugin }: { plugin: Plugin }) {
     const gutterExtra = useGutterExtra();
     const contentStyle = useMemo(
         () => ({
-            paddingBottom: space.lg + (current ? 0 : insets.bottom),
+            paddingBottom: space.lg + (hasCurrent ? 0 : insets.bottom),
             ...gutterExtra,
         }),
-        [current, insets.bottom, gutterExtra],
+        [hasCurrent, insets.bottom, gutterExtra],
     );
 
     const openTopList = useCallback(

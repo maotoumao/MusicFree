@@ -7,7 +7,7 @@ import { PaperPane } from '@/components/layout/PaperPane';
 import { Screen } from '@/components/layout/Screen';
 import { ChipRow } from '@/components/ui/ChipRow';
 import { useDownloadedCount, useDownloadSummary } from '@/core/download';
-import { useCurrentMusic } from '@/core/player';
+import { useHasCurrentMusic } from '@/core/player';
 import { useBackAction } from '@/hooks/useBackAction';
 import { useT } from '@/i18n';
 import { MusicBar } from '@/widgets/MusicBar';
@@ -28,7 +28,7 @@ export default function DownloadManagerScreen() {
     const t = useT();
     const back = useBackAction();
     const insets = useSafeAreaInsets();
-    const current = useCurrentMusic();
+    const hasCurrent = useHasCurrentMusic();
 
     const summary = useDownloadSummary();
     const completedCount = useDownloadedCount();
@@ -83,8 +83,8 @@ export default function DownloadManagerScreen() {
 
     // MusicBar 在场时它承接底部安全区；缺席时列表自让出，避免最后一条落进系统手势区
     const listContentStyle = useMemo(
-        () => ({ paddingBottom: current ? 0 : insets.bottom }),
-        [current, insets.bottom],
+        () => ({ paddingBottom: hasCurrent ? 0 : insets.bottom }),
+        [hasCurrent, insets.bottom],
     );
 
     // 一条任务都没时三个全局动作全不适用，此时连 `⋮` 一并不给，不摆一个点开是空的菜单

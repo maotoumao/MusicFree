@@ -9,7 +9,7 @@ import { PaperPane } from '@/components/layout/PaperPane';
 import { Screen } from '@/components/layout/Screen';
 import { ContentUnavailable } from '@/components/ui/ContentUnavailable';
 import { history, useHistory } from '@/core/history';
-import { useCurrentMusic } from '@/core/player';
+import { useHasCurrentMusic } from '@/core/player';
 import { useBackAction } from '@/hooks/useBackAction';
 import { useContentColumn } from '@/hooks/useContentColumn';
 import { useT } from '@/i18n';
@@ -29,13 +29,13 @@ export default function HistoryScreen() {
     const back = useBackAction();
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
-    const current = useCurrentMusic();
+    const hasCurrent = useHasCurrentMusic();
     const items = useHistory();
 
     // MusicBar 在场时它承接底部安全区；缺席时列表自让出，避免最后一条落进系统手势区
     const listContentStyle = useMemo(
-        () => ({ paddingBottom: current ? 0 : insets.bottom }),
-        [current, insets.bottom],
+        () => ({ paddingBottom: hasCurrent ? 0 : insets.bottom }),
+        [hasCurrent, insets.bottom],
     );
     // 平板：行收进媒体行内容列（手机 undefined，contentContainerStyle 原样）
     const column = useContentColumn('list');
