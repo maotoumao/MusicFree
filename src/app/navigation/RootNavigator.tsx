@@ -58,6 +58,7 @@ export function RootNavigator() {
                 animation: 'slide_from_right',
                 // 被压在栈下的页不再响应状态变化重渲（每页都有播放条，进度一拍就是一整栈重渲）；
                 // 转场开始即解冻，回到该页时一次补齐。没有页面依赖失焦期间的渲染
+                // 约束：解冻会重跑 layout effect，其中有副作用的（如复位滚动）须自行判断依赖是否真变
                 freezeOnBlur: true,
             }}
         >

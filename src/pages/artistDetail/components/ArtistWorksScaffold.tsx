@@ -1,5 +1,5 @@
 import { useAtomValue } from 'jotai';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     StatusBar,
     StyleSheet,
@@ -100,7 +100,13 @@ export function ArtistWorksScaffold({
     });
 
     // 切 tab / 来源自动修正 activeType 后都归零滚动（回封面态）：放 effect 里，在旧列表卸载、解绑 onScroll 之后执行，避免惯性滚动写回旧偏移
+    // 只在 activeType 真变化时归零：页面被压栈冻结、解冻时 layout effect 会重跑，那时列表仍停在原位，归零会让头部与列表错位
+    const lastActiveType = useRef(activeType);
     useLayoutEffect(() => {
+        if (lastActiveType.current === activeType) {
+            return;
+        }
+        lastActiveType.current = activeType;
         scrollY.value = 0;
     }, [activeType, scrollY]);
 
