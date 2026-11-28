@@ -1,6 +1,11 @@
-import { mediaHash, mediaKey } from './media';
+import {
+    mediaHash,
+    mediaKey,
+    pickSimilarMusic,
+    similarSearchTitle,
+} from './media';
 
-import type { MediaRef } from '@/types';
+import type { MediaRef, MusicItem } from '@/types';
 
 describe('mediaHash', () => {
     /**
@@ -39,5 +44,38 @@ describe('mediaHash', () => {
         expect(mediaHash({ platform: 'a', id: 'b:c' })).not.toBe(
             mediaHash({ platform: 'a:b', id: 'c' }),
         );
+    });
+});
+
+describe('pickSimilarMusic', () => {
+    const song = (title: string, artist = '歌手', alias?: string): MusicItem =>
+        ({ platform: 'p', id: title, title, artist, alias } as MusicItem);
+
+    it('有 alias 时按 alias 比对，与搜索用的标题一致', () => {
+        const target = song('原名（Live）', '歌手', '原名');
+        const hit = song('原名');
+
+        expect(similarSearchTitle(target)).toBe('原名');
+        expect(pickSimilarMusic(target, [hit])).toBe(hit);
+    });
+
+    it('标题不像就拒绝，即使歌手相同', () => {
+        expect(pickSimilarMusic(song('甲乙丙'), [song('丁戊己')])).toBeNull();
+    });
+
+    it('同标题候选里按歌手择优', () => {
+        const other = song('同一首', '别人');
+        const best = song('同一首', '歌手');
+
+        expect(pickSimilarMusic(song('同一首'), [other, best])).toBe(best);
+    });
+
+    it('超长标题只接受完整相等，不跑编辑距离', () => {
+        const long = 'a'.repeat(300);
+        const nearly = song(`${long}b`);
+        const exact = song(long);
+
+        expect(pickSimilarMusic(song(long), [nearly])).toBeNull();
+        expect(pickSimilarMusic(song(long), [nearly, exact])).toBe(exact);
     });
 });

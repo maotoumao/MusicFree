@@ -1,6 +1,14 @@
 import CryptoJS from 'crypto-js';
 
+import { minDistance } from '@/utils/text';
+
 import type { MediaRef, MusicItem, QualityKey } from '@/types';
+
+/** 相似曲目匹配：标题归一化编辑距离比例超过此值即拒绝，宁缺毋滥 */
+const SIMILAR_MATCH_DISTANCE_RATIO = 0.5;
+
+/** 编辑距离是 O(mn)，超过此长度的文本仅接受完整相等，避免不可信字段阻塞 JS */
+const MATCH_TEXT_MAX_LENGTH = 256;
 
 /** 本地媒体的 platform wire 值；legacy 数据与插件路由依赖此值，禁止修改 */
 export const LOCAL_MEDIA_PLATFORM = '本地';
@@ -116,4 +124,72 @@ export function uriToLocalPath(uri: string): string {
         .split('/')
         .map(decodeURIComponent)
         .join('/');
+}
+
+/** 去空白并转小写，用于模糊匹配；插件返回的畸形字段按空串处理 */
+export function normalizeMatchText(value: unknown): string {
+    return (typeof value === 'string' ? value : '')
+        .toLowerCase()
+        .replace(/\s+/g, '');
+}
+
+/** 跨插件搜同一首歌时用的标题：非空 alias 优先，否则回落 title；查询和匹配必须共用这一规则 */
+export function similarSearchTitle(item: MusicItem): string {
+    const alias = typeof item.alias === 'string' ? item.alias.trim() : '';
+    if (alias) {
+        return alias;
+    }
+    return typeof item.title === 'string' ? item.title.trim() : '';
+}
+
+/** 归一化编辑距离比例：0=相同、1=完全不同；两边都空按最差处理，超长文本只认完整相等 */
+function matchDistanceRatio(a: string, b: string): number {
+    const maxLength = Math.max(a.length, b.length);
+    if (maxLength === 0) {
+        return 1;
+    }
+    if (a === b) {
+        return 0;
+    }
+    if (maxLength > MATCH_TEXT_MAX_LENGTH) {
+        return 1;
+    }
+    return minDistance(a, b) / maxLength;
+}
+
+/**
+ * 从别的插件的搜索候选里挑与目标最像的一首：标题（按 similarSearchTitle）是门槛，歌手只负责择优
+ * 标题分开算比例，避免「同歌手不同歌」被稀释接受；目标无标题或候选标题都不像则无匹配
+ */
+export function pickSimilarMusic(
+    target: MusicItem,
+    candidates: readonly MusicItem[],
+): MusicItem | null {
+    const targetTitle = normalizeMatchText(similarSearchTitle(target));
+    if (!targetTitle) {
+        return null;
+    }
+    const targetArtist = normalizeMatchText(target.artist);
+    let best: MusicItem | null = null;
+    let bestScore = Infinity;
+    for (const candidate of candidates) {
+        const titleRatio = matchDistanceRatio(
+            normalizeMatchText(candidate.title),
+            targetTitle,
+        );
+        if (titleRatio > SIMILAR_MATCH_DISTANCE_RATIO) {
+            continue;
+        }
+        const score =
+            titleRatio +
+            matchDistanceRatio(
+                normalizeMatchText(candidate.artist),
+                targetArtist,
+            );
+        if (score < bestScore) {
+            best = candidate;
+            bestScore = score;
+        }
+    }
+    return best;
 }

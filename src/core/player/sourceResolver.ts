@@ -5,8 +5,13 @@ import { URL as WhatwgURL } from 'react-native-url-polyfill';
 import { getNetworkClass, onNetworkClassChange } from '@/infra/network';
 import { delay, TimeoutError, withTimeout } from '@/infra/timer';
 import { StreamType, type AudioSource } from '@/native/audioEngine';
-import { localPathToUri, isLocalPlatform, QUALITY_KEYS } from '@/utils/media';
-import { minDistance } from '@/utils/text';
+import {
+    localPathToUri,
+    isLocalPlatform,
+    pickSimilarMusic,
+    QUALITY_KEYS,
+    similarSearchTitle,
+} from '@/utils/media';
 
 import {
     SourceCache,
@@ -26,9 +31,6 @@ const SIMILAR_CANDIDATES = 2;
 /** 单次跨插件搜索的超时（毫秒） */
 const SEARCH_TIMEOUT_MS = 8000;
 
-/** 标题匹配阈值：归一化编辑距离比例超过它就认为不是同一首，宁缺毋滥 */
-const MATCH_DISTANCE_RATIO = 0.5;
-
 /** 单次 getMediaSource 超时（毫秒） */
 const GETMEDIASOURCE_TIMEOUT_MS = 10000;
 
@@ -45,7 +47,11 @@ const NETWORK_PROBE_TIMEOUT_MS = 1500;
 const RETRY_DELAY_MS = 150;
 
 /** 一个候选解析结果：可播音源 + 用于定缓存 TTL 的 maxAge + 是否来自相似歌兜底 */
-type Candidate = { resolved: ResolvedSource; maxAge?: number; similar?: boolean };
+type Candidate = {
+    resolved: ResolvedSource;
+    maxAge?: number;
+    similar?: boolean;
+};
 
 /**
  * 一次 getMediaSource 调用的结果：拿到源 / 这一档没有源（插件正常返回空）/ 插件抛错 / 超时或预算耗尽
@@ -170,47 +176,6 @@ function buildAudioSource(ms: MediaSource): AudioSource | null {
         url,
         headers: Object.keys(headers).length > 0 ? headers : undefined,
     };
-}
-
-/** 去掉空白并转小写，用于模糊匹配；非字符串字段按空串处理（防插件返回畸形数据抛错） */
-function normalize(s: unknown): string {
-    return (typeof s === 'string' ? s : '').toLowerCase().replace(/\s+/g, '');
-}
-
-/** 归一化编辑距离比例：0=完全相同、1=完全不同；两边都空返 1（最差） */
-function distanceRatio(a: string, b: string): number {
-    const maxLen = Math.max(a.length, b.length);
-    return maxLen === 0 ? 1 : minDistance(a, b) / maxLen;
-}
-
-/**
- * 从候选里挑与目标最像的一首：标题必须足够像（主判据），歌手作次判据
- * 标题分开算比例，避免“同歌手不同歌”被稀释接受；目标无标题或候选标题都不像则无匹配
- */
-function pickBestMatch(
-    item: MusicItem,
-    candidates: MusicItem[],
-): MusicItem | null {
-    const targetTitle = normalize(item.title);
-    if (targetTitle.length === 0) {
-        return null;
-    }
-    const targetArtist = normalize(item.artist);
-    let best: MusicItem | null = null;
-    let bestScore = Infinity;
-    for (const c of candidates) {
-        const titleRatio = distanceRatio(normalize(c.title), targetTitle);
-        if (titleRatio > MATCH_DISTANCE_RATIO) {
-            continue; // 标题都不像，直接跳过
-        }
-        const score =
-            titleRatio + distanceRatio(normalize(c.artist), targetArtist);
-        if (score < bestScore) {
-            bestScore = score;
-            best = c;
-        }
-    }
-    return best;
 }
 
 export interface SourceResolverDeps {
@@ -580,7 +545,7 @@ export class SourceResolver {
         ) {
             return null;
         }
-        const query = item.alias || item.title;
+        const query = similarSearchTitle(item);
         if (!query) {
             return null;
         }
@@ -598,7 +563,7 @@ export class SourceResolver {
         } catch {
             return null;
         }
-        const match = pickBestMatch(item, candidates);
+        const match = pickSimilarMusic(item, candidates);
         if (!match) {
             return null;
         }

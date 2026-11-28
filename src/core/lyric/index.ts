@@ -4,8 +4,13 @@
  * 插件词经 fileStore 的文件缓存，命中即不联网——离线仍有词，插件失效后听过的歌也还留着
  */
 import { withTimeout } from '@/infra/timer';
-import { isSameMediaRef } from '@/utils/media';
-import { clampToMaxLength, minDistance } from '@/utils/text';
+import {
+    isSameMediaRef,
+    normalizeMatchText,
+    pickSimilarMusic,
+    similarSearchTitle,
+} from '@/utils/media';
+import { clampToMaxLength } from '@/utils/text';
 
 import {
     deleteCustomLyric,
@@ -58,12 +63,6 @@ const AUTO_SEARCH_BUDGET_MS = 15000;
 
 /** 单次插件取词的最长等待时间；插件挂起时按临时失败处理，别让歌词一直 loading */
 const LYRIC_FETCH_TIMEOUT_MS = 10000;
-
-/** 标题归一化编辑距离比例超过此值即拒绝，宁缺毋滥 */
-const LYRIC_MATCH_DISTANCE_RATIO = 0.5;
-
-/** 编辑距离是 O(mn)，超过此长度的文本仅接受完整相等，避免不可信字段阻塞 JS */
-const MATCH_TEXT_MAX_LENGTH = 256;
 
 /**
  * 单份歌词文本的长度上限（UTF-16 码元），正文与译文各自计算
@@ -121,82 +120,17 @@ function originOf(override: LyricOverride | undefined): LyricOrigin {
     return PLUGIN_ORIGIN;
 }
 
-/** 去空白并转小写；插件返回的畸形字段按空串处理 */
-function normalizeMatchText(value: unknown): string {
-    return (typeof value === 'string' ? value : '')
-        .toLowerCase()
-        .replace(/\s+/g, '');
-}
-
-/** 搜索标题：非空 alias 优先，否则回落 title；查询和 matcher 必须共用同一选择规则 */
-function searchTitleOf(item: MusicItem): string {
-    const alias = typeof item.alias === 'string' ? item.alias.trim() : '';
-    if (alias) {
-        return alias;
-    }
-    return typeof item.title === 'string' ? item.title.trim() : '';
-}
-
-/** 归一化编辑距离比例：0=相同、1=完全不同；两边都空按最差处理 */
-function matchDistanceRatio(a: string, b: string): number {
-    const maxLength = Math.max(a.length, b.length);
-    if (maxLength === 0) {
-        return 1;
-    }
-    if (a === b) {
-        return 0;
-    }
-    if (maxLength > MATCH_TEXT_MAX_LENGTH) {
-        return 1;
-    }
-    return minDistance(a, b) / maxLength;
-}
-
 /** 自动搜索依赖的匹配字段是否发生了实质变化 */
 function searchMetadataChanged(
     previous: MusicItem,
     current: MusicItem,
 ): boolean {
     return (
-        normalizeMatchText(searchTitleOf(previous)) !==
-            normalizeMatchText(searchTitleOf(current)) ||
+        normalizeMatchText(similarSearchTitle(previous)) !==
+            normalizeMatchText(similarSearchTitle(current)) ||
         normalizeMatchText(previous.artist) !==
             normalizeMatchText(current.artist)
     );
-}
-
-/** 从单个歌词源的候选中选最接近目标的一首；标题是门槛，歌手只负责择优 */
-function pickBestLyricMatch(
-    target: MusicItem,
-    candidates: readonly MusicItem[],
-): MusicItem | null {
-    const targetTitle = normalizeMatchText(searchTitleOf(target));
-    if (!targetTitle) {
-        return null;
-    }
-    const targetArtist = normalizeMatchText(target.artist);
-    let best: MusicItem | null = null;
-    let bestScore = Infinity;
-    for (const candidate of candidates) {
-        const titleRatio = matchDistanceRatio(
-            normalizeMatchText(candidate.title),
-            targetTitle,
-        );
-        if (titleRatio > LYRIC_MATCH_DISTANCE_RATIO) {
-            continue;
-        }
-        const score =
-            titleRatio +
-            matchDistanceRatio(
-                normalizeMatchText(candidate.artist),
-                targetArtist,
-            );
-        if (score < bestScore) {
-            best = candidate;
-            bestScore = score;
-        }
-    }
-    return best;
 }
 
 export class Lyric implements ILyric {
@@ -367,7 +301,7 @@ export class Lyric implements ILyric {
         item: MusicItem,
         generation: number,
     ): Promise<LyricText | null> {
-        const query = searchTitleOf(item);
+        const query = similarSearchTitle(item);
         if (!query) {
             return null;
         }
@@ -403,7 +337,7 @@ export class Lyric implements ILyric {
             if (!this.#canContinueAutoSearch(generation)) {
                 return null;
             }
-            const match = pickBestLyricMatch(item, candidates);
+            const match = pickSimilarMusic(item, candidates);
             if (!match) {
                 continue;
             }
