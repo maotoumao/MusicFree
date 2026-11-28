@@ -2589,7 +2589,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'native',
         name: 'Skia',
-        version: '150.0.0',
+        version: '154.0.0',
         license: 'BSD-3-Clause',
         copyrights: ['Copyright (c) 2011 Google Inc. All rights reserved.'],
         textIndex: 26,

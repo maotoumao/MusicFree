@@ -165,7 +165,7 @@
     "native": [
         {
             "name": "Skia",
-            "version": "150.0.0",
+            "versionFromPackage": "react-native-skia-android",
             "text": "skia"
         },
         {

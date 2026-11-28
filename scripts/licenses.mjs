@@ -186,12 +186,16 @@ for (const artifact of androidArtifacts) {
 }
 
 // 仓库内 vendored 的 C/C++ 由 CMake 编译进 .so，Gradle 的依赖图里看不到，只能手工登记
+// versionFromPackage：版本随 npm 预编译包走（如 Skia 的 react-native-skia-android），从其 package.json 读，免得手填漂移
 for (const item of overrides.native ?? []) {
     const text = overrides.texts[item.text];
+    const version = item.versionFromPackage
+        ? JSON.parse(readFileSync(join(repoRoot, 'node_modules', item.versionFromPackage, 'package.json'), 'utf8')).version
+        : item.version;
     addEntry({
         platform: 'native',
         name: item.name,
-        version: item.version,
+        version,
         license: text?.spdx ?? '',
         parts: text
             ? splitLicenseText(text.text, { keepIntact: text.keepIntact })
