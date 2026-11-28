@@ -12,7 +12,12 @@ import { safeParse, safeStringify } from '@/utils/json';
 import { isLocalPlatform, LOCAL_MEDIA_PLATFORM, mediaKey } from '@/utils/media';
 import { clampToMaxLength } from '@/utils/text';
 
-import { persistArtwork, removeArtwork } from './artworkStore';
+import {
+    locateLegacyArtwork,
+    persistArtwork,
+    persistLegacyArtwork,
+    removeArtwork,
+} from './artworkStore';
 import { readLegacyArtworkSources } from './legacyImport';
 import { playlistMigrations, runMigrations } from './migrations';
 import { MusicCollection } from './musicCollection';
@@ -97,8 +102,11 @@ function detach(task: Promise<unknown>): void {
     task.catch(noop);
 }
 
-/** Playlist.index 内的标记：legacy 自定义封面已补迁过，不再重跑 */
-const LEGACY_ARTWORK_IMPORTED_KEY = '$legacyArtworkImported';
+/**
+ * Playlist.index 内的 legacy 封面补迁待办：尚未了结的歌单 id 数组（JSON）
+ * 缺失 = 还没盘点过；空数组 = 全部了结
+ */
+const LEGACY_ARTWORK_PENDING_KEY = '$legacyArtworkPending';
 
 /** 新歌单 id 的进程内计数器，配合时钟保证唯一 */
 let idCounter = 0;
@@ -123,6 +131,11 @@ export class Playlist
     readonly #index: MMKV = getOrCreateMMKV(PLAYLIST_INDEX_STORE_ID);
     #status: PlaylistStatus = 'ready';
     #summaries: readonly StoredPlaylistSummary[] = [];
+    /**
+     * legacy 封面补迁的待办集合；也是在途补迁的有效凭据：
+     * 显式设置 / 恢复自动封面移除对应 id，覆盖恢复清空，补迁提交前须仍在集合里
+     */
+    #legacyArtworkPending = new Set<string>();
     /** 常驻 favorite 曲目，换 O(1) isFavorite；setup eager 载 */
     #favorite: MusicCollection = MusicCollection.empty(
         PlaylistMusicSortMode.Manual,
@@ -195,31 +208,56 @@ export class Playlist
     }
 
     /**
-     * legacy 自定义歌单封面的一次性补迁，不阻塞启动
+     * legacy 自定义歌单封面的补迁，不阻塞启动
      * 迁移步骤只导摘要（必须同步，做不了文件 I/O），封面文件在此复制进托管目录后回写摘要
-     * 只补当前仍为自动封面的同 id 歌单；复制或写索引失败静默保留自动封面
-     * 跑完打标不再重跑；打标前中断则下次重跑，已有自定义封面的歌单会被跳过，故可重放
+     * 每个候选的结局：成功、或确定无法补（歌单已不在 / 已有封面 / 副本找不到）即了结；
+     * 复制或写索引这类可能是暂时的失败不了结，下次启动重试
      */
     async #importLegacyArtwork(): Promise<void> {
-        if (this.#index.getNumber(LEGACY_ARTWORK_IMPORTED_KEY) === 1) {
-            return;
-        }
         const sources = readLegacyArtworkSources(getOrCreateMMKV);
-        for (const [id, source] of sources) {
-            if (!this.#needsArtwork(id)) {
+        const stored = safeParse<unknown>(
+            this.#index.getString(LEGACY_ARTWORK_PENDING_KEY),
+        );
+        if (Array.isArray(stored)) {
+            for (const id of stored) {
+                if (typeof id === 'string') {
+                    this.#legacyArtworkPending.add(id);
+                }
+            }
+        } else {
+            for (const id of sources.keys()) {
+                if (this.#needsArtwork(id)) {
+                    this.#legacyArtworkPending.add(id);
+                }
+            }
+            this.#persistLegacyArtworkPending();
+        }
+        for (const id of [...this.#legacyArtworkPending]) {
+            const source = sources.get(id);
+            if (!source || !this.#needsArtwork(id)) {
+                this.#settleLegacyArtwork(id);
                 continue;
             }
             let managed: string;
             try {
-                managed = await persistArtwork(id, source);
+                const path = await locateLegacyArtwork(id, source);
+                if (path === null) {
+                    this.#settleLegacyArtwork(id);
+                    continue;
+                }
+                // 复制期间可能已被显式设置或覆盖恢复了结：不再白复制
+                if (!this.#legacyArtworkPending.has(id)) {
+                    continue;
+                }
+                managed = await persistLegacyArtwork(id, path);
             } catch {
                 continue;
             }
             await this.#enqueue(() => {
-                // 复制期间用户可能已删歌单或自己设了封面：以当时的摘要为准
                 const index = this.#summaries.findIndex(s => s.id === id);
                 const summary = this.#summaries[index];
                 if (
+                    !this.#legacyArtworkPending.has(id) ||
                     this.#status !== 'ready' ||
                     !summary ||
                     summary.hasCustomArtwork
@@ -234,13 +272,32 @@ export class Playlist
                         artwork: managed,
                     }),
                 );
+                this.#settleLegacyArtwork(id);
                 this.#refreshDetail(id);
             }).catch(() => {
-                // 写索引失败：清掉刚复制的托管文件，保留自动封面
+                // 写索引失败：清掉刚复制的托管文件、保留自动封面，留待下次启动重试
                 detach(removeArtwork(managed));
             });
         }
-        this.#index.set(LEGACY_ARTWORK_IMPORTED_KEY, 1);
+    }
+
+    /** 了结一个 legacy 封面候选：不再补迁它 */
+    #settleLegacyArtwork(id: string): void {
+        if (this.#legacyArtworkPending.delete(id)) {
+            this.#persistLegacyArtworkPending();
+        }
+    }
+
+    /** 待办落盘；写不进只影响下次启动会多盘点一遍（已有封面的会被跳过） */
+    #persistLegacyArtworkPending(): void {
+        try {
+            this.#index.set(
+                LEGACY_ARTWORK_PENDING_KEY,
+                JSON.stringify([...this.#legacyArtworkPending]),
+            );
+        } catch {
+            // 见上
+        }
     }
 
     /** 该歌单是否存在且仍为自动封面 */
@@ -416,6 +473,8 @@ export class Playlist
         return this.#enqueue(async () => {
             this.#assertWritable();
             const { index, summary } = this.#locate(id);
+            // 用户显式设置或恢复自动封面：legacy 补迁不得再覆盖它
+            this.#settleLegacyArtwork(id);
             // 摘要（artwork + hasCustomArtwork）是自定义封面的单一权威值，单次 index 写即原子提交
             const oldPath = summary.hasCustomArtwork
                 ? summary.artwork
@@ -1019,6 +1078,11 @@ export class Playlist
         // 6. 提交成功：overwrite 清掉被替换掉的旧普通歌单 store/详情，及旧 favorite 自定义封面文件
         const removedIds: string[] = [];
         if (mode === 'overwrite') {
+            // 整体替换后旧歌单的 legacy 封面不再适用：在途补迁一并作废
+            if (this.#legacyArtworkPending.size > 0) {
+                this.#legacyArtworkPending.clear();
+                this.#persistLegacyArtworkPending();
+            }
             const kept = new Set(nextSummaries.map(summary => summary.id));
             for (const old of this.#summaries) {
                 if (old.kind === 'user' && !kept.has(old.id)) {

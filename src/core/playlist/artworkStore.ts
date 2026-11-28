@@ -41,6 +41,49 @@ export async function persistArtwork(
         sourceUri,
         fileName,
     )}`;
+    return publish(source, name);
+}
+
+/**
+ * 定位 legacy 自定义封面的持久副本：先按记录的路径找，找不到再按 legacy 命名规则
+ * `${basePath}/data/sheet<id><扩展名>` 在当前根目录下重建（iOS 容器路径随安装变化）
+ * 都不存在（或为空）返回 null；查询本身出错时抛出，由调用方当作可重试
+ */
+export async function locateLegacyArtwork(
+    playlistId: string,
+    sourceUri: string,
+): Promise<string | null> {
+    const recorded = toFsPath(sourceUri);
+    const rebuilt = `${basePath}/data/sheet${playlistId}${extensionOf(
+        baseName(recorded),
+    )}`;
+    for (const candidate of [recorded, rebuilt]) {
+        if ((await exists(candidate)) && (await stat(candidate)).size > 0) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+/**
+ * 把 legacy 封面副本发布成托管封面：文件名对每个歌单固定（<id>-legacy.<ext>），
+ * 重放时覆盖上次可能遗留的未认领副本，而不是越积越多
+ * 调用方须保证该歌单当前未引用这个文件
+ */
+export async function persistLegacyArtwork(
+    playlistId: string,
+    sourcePath: string,
+): Promise<string> {
+    await ensureDir();
+    const name = `${sanitizeStem(playlistId)}-legacy${extensionOf(
+        baseName(sourcePath),
+    )}`;
+    await unlink(`${ARTWORK_DIR}/${name}`).catch(() => undefined);
+    return publish(sourcePath, name);
+}
+
+/** 复制到临时文件后 move 成目标名；失败清掉临时文件再抛 */
+async function publish(source: string, name: string): Promise<string> {
     const dest = `${ARTWORK_DIR}/${name}`;
     const temp = `${ARTWORK_DIR}/.tmp-${name}`;
     try {

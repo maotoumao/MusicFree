@@ -7,7 +7,12 @@ import {
     unlink,
 } from '@dr.pogodin/react-native-fs';
 
-import { persistArtwork, removeArtwork } from './artworkStore';
+import {
+    locateLegacyArtwork,
+    persistArtwork,
+    persistLegacyArtwork,
+    removeArtwork,
+} from './artworkStore';
 
 jest.mock('../../infra/paths', () => ({ basePath: '/base' }));
 jest.mock('@dr.pogodin/react-native-fs', () => ({
@@ -259,5 +264,46 @@ describe('removeArtwork', () => {
             removeArtwork(`file://${ART_DIR}/x.jpg`),
         ).resolves.toBeUndefined();
         expect(mockUnlink).not.toHaveBeenCalled();
+    });
+});
+
+describe('locateLegacyArtwork', () => {
+    it('记录的路径存在就用它（剥掉 #时间戳与 file://）', async () => {
+        await expect(
+            locateLegacyArtwork('7', 'file:///old/data/sheet7.png#1700'),
+        ).resolves.toBe('/old/data/sheet7.png');
+    });
+
+    it('记录的路径失效时按 sheet<id><扩展名> 在当前根目录下重建', async () => {
+        mockExists.mockImplementation(
+            async path => path === '/base/data/sheet7.png',
+        );
+        await expect(
+            locateLegacyArtwork(
+                '7',
+                'file:///var/Containers/OLD-UUID/Documents/data/sheet7.png#1',
+            ),
+        ).resolves.toBe('/base/data/sheet7.png');
+    });
+
+    it('两处都没有或为空时返回 null', async () => {
+        mockStat.mockResolvedValue(resolvedStat(0));
+        await expect(
+            locateLegacyArtwork('7', 'file:///old/data/sheet7.png'),
+        ).resolves.toBeNull();
+    });
+});
+
+describe('persistLegacyArtwork', () => {
+    it('每个歌单固定文件名，发布前先清掉上次遗留的同名副本', async () => {
+        const result = await persistLegacyArtwork('7', '/base/data/sheet7.png');
+
+        expect(result).toBe('file:///base/playlist-artwork/7-legacy.png');
+        expect(mockUnlink).toHaveBeenCalledWith(
+            '/base/playlist-artwork/7-legacy.png',
+        );
+        expect(mockUnlink.mock.invocationCallOrder[0]).toBeLessThan(
+            mockCopyFile.mock.invocationCallOrder[0]!,
+        );
     });
 });
