@@ -1,6 +1,6 @@
 /**
  * overlay 状态：jotai atoms（内部真相源）；命令式读写走 controller.ts / opener.ts
- * dialog 单例 lane + toast 队列；panels 抽屉栈待 1a-3
+ * dialog 单例 lane + panel 栈（panel / fullscreen 同栈）+ toast 队列
  */
 import { atom } from 'jotai';
 

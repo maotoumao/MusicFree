@@ -1,6 +1,6 @@
 /**
  * overlay 命令式 API（React-free，经 atomStore；任意 event handler / 非 React 处可调）
- * 1a-1 仅 toast；两 lane 的 definePanel / defineDialog 待 1a-2
+ * toast 增删、关 dialog / 弹栈顶 panel、presence 卸载与清场；打开 panel / dialog 走 opener.ts
  */
 import { atomStore } from '@/utils/atomStore';
 

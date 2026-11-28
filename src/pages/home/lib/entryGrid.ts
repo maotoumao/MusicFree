@@ -32,10 +32,8 @@ export function entryGridKeyFor(
 /**
  * 网格容器的外框宽：优先用实测，但**实测只在量它时那一档里有效**
  *
- * 不作废旧实测会出一个只有一帧的错列数：竖屏量到 360，转横屏后容器立刻变成 780 宽、
- * 却仍按 360 算出 2 列，等新的 onLayout 到达才跳成 4 列——它是 FlashList 的 header，
- * 这一跳就是可见的高度抖动。改动前这个缺陷是隐形的（360 与 640 都算 2 列，前后一致），
- * 取消限宽后才显形，所以要在这里堵住
+ * 档位一变旧实测即作废、先用估算：否则旋转后会按旧宽算出一帧错列数，
+ * 等新的 onLayout 才跳回正确列数——它是 FlashList 的 header，这一跳就是可见的高度抖动
  */
 export function entryGridWidthFor(
     availableWidth: number,

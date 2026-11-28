@@ -33,7 +33,7 @@ const SORT_BYS: readonly LocalSortBy[] = [
 /**
  * 「全部」曲目视图：PlayAllBar（全部播放·N首 + 排序 + 多选）+ 曲目列表
  * 扫描进度不在此内嵌——重扫走全屏进度覆盖（LocalMusicLibrary 编排），本视图只管列表浏览
- * TODO 加入歌单将由单曲菜单(M4e) 承载；播放模式（顺序/随机）由用户在播放器页 toggle
+ * 加入歌单走单曲菜单；播放模式（顺序 / 随机）由用户在播放器页切换
  */
 export function LocalMusicAllView() {
     const currentKey = useCurrentMusicKey();

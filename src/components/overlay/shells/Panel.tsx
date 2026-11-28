@@ -73,7 +73,7 @@ export const Panel = memo(function PanelShell({
         layoutClass === 'phone'
             ? orientation === 'landscape'
             : layoutClass === 'tabletLandscape';
-    // 平板竖屏：底部 sheet 限宽居中（原则五：一张 800dp 宽的动作列表，每一行只用到左边三分之一）
+    // 平板竖屏：底部 sheet 限宽居中（一张 800dp 宽的动作列表，每一行只用到左边三分之一）
     // 手机恒 false → 静态样式原样；横屏走右侧全高侧栏，与此无关
     const narrowSheet = layoutClass === 'tabletPortrait';
     // active 已由 host 收窄为「物理栈顶 + 无 dialog + 未退场」= 真正可交互那一个，直接用
@@ -210,45 +210,15 @@ export const Panel = memo(function PanelShell({
         backgroundColor: colors.overlaySurface,
         shadowColor: colors.shadow,
         /*
-         * 横屏是贴右边缘的全高侧栏，顶边与屏幕顶边重合——和它底下那页的 AppBar 同一条顶边。
-         * AppBar 是「insets.top + 内容行」、不额外留呼吸区，故内容中线落在行高的一半处：
-         * 平板横屏 56 → insets.top + 28，手机横屏（矮窗档）48 → insets.top + 24
-         * （见 layout/appBarLayout.appBarHeightFor）。
-         * 面板若也补 lg，头部行会比底下那页低一档，同一屏上两条标题线错开。补 sm 收回来。
-         *
-         * 这个「齐平」是按**头部是一行 sm 档按钮**的面板算的（如 PlayQueuePanel：xl 标题 +
-         * 两个 sm ghost Button，行高 36 → 中线 insets.top + 8 + 18 = insets.top + 26）。
-         * 相对 AppBar 中线差 2dp（y 向下增长，26 比 28 小即面板中线更靠上）：
-         * 平板横屏面板高 2dp、手机横屏面板低 2dp，量级一样、方向相反，都在视觉齐平范围内。
-         * 这里刻意**不**跟着矮窗档走——上面那个 landscape 是复合判据
-         * （手机看 useOrientation，平板看 layoutClass === 'tabletLandscape'），
-         * 平板横屏恒不是矮窗，为 2dp 再引一个第二判据不划算。
-         * 头部不是按钮行的面板（ActionSheetPanel 无 title 时第一件东西就是列表行）
-         * 拿不到这个对齐，只是横屏顶部一并收紧了 8dp
-         *
-         * 竖屏底部 sheet 反过来：没有状态栏要让、自己还有个圆角上沿，留 lg 呼吸区
+         * 横屏侧栏顶边与底下那页的 AppBar 同一条顶边：AppBar 不留呼吸区，补 sm 让头部按钮行
+         * 与 AppBar 标题线视觉齐平（差 2dp 以内）；竖屏底部 sheet 自带圆角上沿，留 lg 呼吸区
          */
         paddingTop: landscape ? insets.top + space.sm : space.lg,
         paddingBottom: insets.bottom + space.xl,
         /*
-         * 左安全区按**面板左边缘与它的实际交叠**补，不恒补也不恒不补
-         *
-         * 侧栏是 `width: '100%'` + `maxWidth: panelSideWidth`，故它的左边缘距屏幕左边
-         * `max(0, 窗口宽 − 420)`。常规横屏（窗口远宽于 420）这个距离足够大，`insets.left`
-         * 记的是**对侧**挖孔的账，补进来就是一段无来由的左留白（横屏挖孔在左时能有 30dp）。
-         * 但 useOrientation 判横屏只要「宽 ≥ 高」，不要求宽远大于高——`400 × 300` 这类
-         * 多窗口/自由窗口里面板会铺满整个窗口宽，左边缘**就是**屏幕左边缘，那时必须补。
-         * 两种情形由下面这个交叠式统一覆盖
-         *
-         * 前提：面板总是停在右边。`rootRight` 是 `row + flex-end`，Yoga 在 RTL 下会翻到左边。
-         * 这个前提**不是靠「触发不到」成立的**：manifest 开了 `android:supportsRtl="true"`，
-         * Android 按**设备 locale** 定 `Configuration.getLayoutDirection()`（RN 原生的 I18nUtil
-         * 读 manifest 与系统偏好，不读我们那份三语的 JS 语言表），用户把手机设成阿拉伯语就会
-         * 拿到 RTL、文案 fallback 到 en-US——路径是可达的。
-         *
-         * 它成立是因为**本 App 整体没做 RTL 适配**（全仓只有 ReorderableList 读 I18nManager）：
-         * 真到 RTL locale，每一处 `flexDirection: 'row'` 与物理内距都会一起翻，不是本壳独有的问题。
-         * 真要支持时，这里、`rootRight` 的 flex-end 与 `sheetRight` 的物理圆角要一并改
+         * 左安全区按面板左边缘与它的实际交叠补：侧栏左边缘距屏幕左边 max(0, 窗口宽 − panelSideWidth)，
+         * 常规横屏不补（insets.left 是对侧挖孔的账），窄的多窗口里面板铺满窗口宽时才补
+         * 前提：面板恒停在右边——本 App 未做 RTL 适配，真要支持时此处、rootRight 与 sheetRight 的物理圆角一并改
          */
         paddingLeft: landscape
             ? Math.max(

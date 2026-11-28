@@ -49,7 +49,7 @@ import type { DevStackParamList } from './routes';
 // dev 诊断路由并入导航类型，运行时仅 __DEV__ 注册（见下）
 const Stack = createNativeStackNavigator<DevStackParamList>();
 
-/** 根导航：生产屏 + __DEV__ 诊断路由；各轮在此注册新屏 */
+/** 根导航：生产屏 + __DEV__ 诊断路由 */
 export function RootNavigator() {
     return (
         <Stack.Navigator

@@ -195,7 +195,6 @@ function DevSection({ go }: { go: (route: DrawerRoute) => void }) {
 /**
  * Home 抽屉：一列导航目的地 + 一个全局动作（定时关闭）+ 一个终止动作（退出应用）
  * 分组只靠间距、不加分组标题；唯一的分割线用来隔开贴底的部分（开发工具 / 退出应用）
- * 设计稿：docs/design/drawer.html
  */
 export function DrawerContent(props: DrawerContentComponentProps) {
     const colors = useColors();

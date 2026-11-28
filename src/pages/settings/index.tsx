@@ -30,7 +30,7 @@ export type SettingsParams = {
 
 /**
  * 设置页：手机 / 平板竖屏一列到底（分区顺序见 lib/sections）；
- * 平板横屏左栏分区目录 + 右栏当前分区（与 iPad 设置一致，见 docs/交接-轮13平板适配.md S3）
+ * 平板横屏左栏分区目录 + 右栏当前分区（与 iPad 设置同构：分区多、单列太长，左栏常驻目录省去来回滚动）
  */
 export default function SettingsScreen() {
     const t = useT();

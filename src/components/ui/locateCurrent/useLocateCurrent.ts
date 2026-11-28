@@ -59,12 +59,8 @@ export interface LocateCurrentHandle<T> {
  * 判定本身在 ./locateRules 里（纯函数、可断言），这里只负责把输入喂给它。
  *
  * **可视区间存在 ref 里、只有布尔进 state**，这是硬性要求不是优化：
- * FlashList 每个 scroll 事件都会重算可视性（RecyclerView 的 computeItemViewability），
- * 可视集合一变就回调。若把区间放进 state，滚动期每跨一行就是一趟列表重渲染，
- * 而 ViewHolder 的 memo 比较 `renderItem` 引用——MediaList 一渲染，
- * 所有已挂载的行都会跟着重渲染（每行还各带两个 jotai 订阅）。
- * 改动前 MediaList 在滚动中重渲染次数是 0（onScroll 走 reanimated UI 线程），
- * 这条要守住。改成布尔后 React 在值相同时自行 bail out，一次手势最多翻一两次
+ * FlashList 每个 scroll 事件都会重算可视性，区间进 state 就是滚动期每跨一行整表重渲染。
+ * 不变量：MediaList 滚动中重渲染次数为 0；布尔在值相同时 React 自行 bail out，一次手势最多翻一两次
  *
  * 「当前曲是谁」由调用方以 key 传进来、不在这里读播放器：components 是纯 UI 层，
  * 不能 import core（depcruise 的 components-no-business 会拦）

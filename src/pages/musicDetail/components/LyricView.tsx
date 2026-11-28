@@ -55,7 +55,7 @@ const SEEK_SETTLE_MS = 1200;
  * 当前行的放大幅度
  *
  * 不进 design token：只此一处在用，而 `pressScale` 那两档是「按压反馈」的语义、方向相反
- * （0.97 / 0.9 是缩小）。按前端架构规范 4.7「组件几何不进 token」留在组件内
+ * （0.97 / 0.9 是缩小）。组件自有的几何量不进 token，留在组件内
  */
 const ACTIVE_LINE_SCALE = 1.05;
 
@@ -106,7 +106,7 @@ const LyricLine = memo(function LyricLineBase({
      * （见 resolveThemeColors 的 adjustForContrast），所以它**不承诺有色相**——
      * 用户把主色设成灰或近白，accent 就是灰或近白（实测 #e0e0e0 原样派生成 #e0e0e0），
      * 而全部歌词行共用同一个 fontWeight：只靠颜色的话，那一档连「哪一行在放」都指不出来
-     * （具体到多弱要看封面与位置，数值见 docs/design/music-detail.md）
+     * （区分度弱到什么程度随封面与位置而变）
      *
      * 缩放是 paint-time 的，跑 UI 线程、不参与 Yoga 布局，故 onLayout 量到的高度与
      * 居中滚动 / 拖拽定位那套坐标都不受影响——换来的是「色相**或**尺寸」二者必有其一生效

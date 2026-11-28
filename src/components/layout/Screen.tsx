@@ -34,11 +34,8 @@ const DEFAULT_EDGES: readonly ('top' | 'bottom')[] = ['top', 'bottom'];
 /**
  * 左右安全区**恒缩**，不交给 `edges` 控制
  *
- * 上下要能被关掉是有理由的：沉浸式页要让封面顶到状态栏后面。左右没有这种诉求——
- * 横屏时刘海 / 挖孔在侧边，把正文推进去只是让人读不到，没有任何观感收益。
- * 此前全仓 34 处 `edges` 全是 `[]` 或 `['bottom']`，等于左右一律不缩，
- * iPhone 横屏刘海侧的内容直接进不可见区。
- * 全屏背景层（SubstrateLayer / Backdrop）绝对定位在 SafeAreaView 之外，照常出血
+ * 上下可关（沉浸式页要让封面顶到状态栏后面）；左右没有这种诉求——横屏刘海 / 挖孔在侧边，
+ * 正文进去只会读不到。全屏背景层（SubstrateLayer / Backdrop）绝对定位在 SafeAreaView 之外，照常出血
  */
 const HORIZONTAL_EDGES: readonly Edge[] = ['left', 'right'];
 

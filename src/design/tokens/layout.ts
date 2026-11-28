@@ -3,10 +3,7 @@ import { space } from './space';
 /** 无障碍最小命中目标（dp）：IconButton 壳尺寸 + Button hitSlop 补偿基准 */
 const hitTarget = 44;
 
-/**
- * App 级布局尺寸（高度 appBar / tabBar / 迷你播放条… + 若干语义宽度）
- * 高度值依赖导航层，待骨架导航 / 轮 3 播放条落地后填；先占位避免硬编码散落到各组件
- */
+/** App 级布局尺寸：AppBar / 迷你播放条等 chrome 高度 + 若干语义宽度，集中定义免得硬编码散落到各组件 */
 export const layout = {
     /** toast 横向封顶宽（dp）：小屏走屏宽、横屏/平板封顶 */
     toastMaxWidth: 480,
@@ -35,8 +32,7 @@ export const layout = {
         tablet: space['2xl'],
     },
     /**
-     * 手机横屏沿用的旧封顶宽（dp）：适配第一步已上线「宽 > 640 的单列列表收窄居中」，
-     * 手机横屏（如 915 × 412）今天就是这个行为，轮 13 不改手机、故保留；首页也在用（首页由独立专项负责）。
+     * 手机横屏单列列表的封顶宽（dp）：宽 > 640 的单列列表收窄居中（如 915 × 412），首页也用它
      * 平板不用它——平板走下方 reading / list 两档
      */
     listContentMaxWidth: 640,
@@ -50,7 +46,7 @@ export const layout = {
     navPaneWidth: 280,
     /** 横屏分栏：详情侧栏（集合详情头部 / 插件详情）宽（dp） */
     detailPaneWidth: 400,
-    /** 横屏分栏：搜索来源目录宽（dp），见 docs/design/search-tablet.md */
+    /** 横屏分栏：搜索来源目录宽（dp） */
     sourceDirectoryWidth: 288,
     /** 横屏正在播放页左栏（封面 + 控件）宽（dp）；窄折叠屏按可用宽收窄 */
     playerLeadWidth: 520,
@@ -77,12 +73,9 @@ export const layout = {
     appBarCompactHeight: 48,
     /** 媒体行封面缩略图边长（dp）：MediaRow 方 / 圆封面 */
     mediaThumbnail: 44,
-    // tabBarHeight: 56,
     /**
      * 迷你播放条（MusicBar）内容高度（dp，不含底部安全区）
-     *
-     * 只有 MusicBar 自己消费：它是常规流内元素、自带 paddingBottom: insets.bottom，
-     * 没有页面按这个数去垫底距（原注释说「页面底部 inset = 该值 + 安全区」，与现实不符，故订正）
+     * 只有 MusicBar 自己消费：它是常规流内元素、自带 paddingBottom: insets.bottom，页面不按这个数垫底距
      */
     miniPlayerHeight: 64,
     /**

@@ -127,7 +127,7 @@ export function SearchResultsPane({ query }: { query: string }) {
         />
     );
 
-    // 平板横屏 + 多来源：来源目录常驻左栏（方案 B），右栏 = 类型 Tab + 当前来源的结果；
+    // 平板横屏 + 多来源：来源目录常驻左栏，右栏 = 类型 Tab + 当前来源的结果；
     // 单来源退化为竖屏形态（目录没有可比较的对象）。手机 / 竖屏平板走下方 pager
     const activeKey = routes[index]?.key;
     const activeSource = sourceByPlatform.get(activeKey ?? '');

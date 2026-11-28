@@ -1,7 +1,7 @@
 /**
  * ReorderableMediaList：Skia 自绘的虚拟化媒体列表（拖拽重排 + 让位 + 落定握手）
  *
- * 结构（spike 已验）：隐形真 ScrollView（itemCount×行高的空占位）供原生滚动物理 → onScroll → offsetY；
+ * 结构：隐形真 ScrollView（itemCount×行高的空占位）供原生滚动物理 → onScroll → offsetY；
  * Skia 画布盖上（pointerEvents none），固定 slot 池按 offsetY 在 UI 线程回收重画，节点数恒定≈视口行数
  * 数据通路：JS 把 data 经 getItemContent 投影成轻量不可变快照数组（primitive）放进 shared value，
  * slot 的 paragraph 在 UI 线程按 snapshot[行号] 构建（reanimated 对相同派生值不通知下游 → 仅跨行/变化时重建）

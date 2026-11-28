@@ -1,5 +1,5 @@
 /**
- * SkiaListItem：单行媒体行的 Skia 自绘（track 变体，固定行高 64）
+ * SkiaListItem：单行曲目行的 Skia 自绘（固定行高 64）
  * 纯绘制器——收已建 paragraph + 几何（静态或 reanimated 派生皆可），画 底 + 序号 + 标题 + 副标题 + 平台 Tag
  * paragraph 由调用方经 buildRowParagraph 构建；Tag 的 pill 宽/右对齐平移/标题让宽由调用方按测量算好传入
  * 视觉对齐 MusicRow：横 padding 16、序号列 24 居中溢出、leading gap 16、标题 md/副标题 sm、Tag=xs pill
