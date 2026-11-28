@@ -1354,7 +1354,7 @@
             },
             "overReadLimit": {
                 "title": "Backup finished",
-                "message": "Your backup was saved to the default download folder. It exceeds 64 MiB, so this version of MusicFree can’t restore it, even on this device. Select fewer items in “What to back up,” then choose “Save to Downloads” again."
+                "message": "Your backup was saved. It exceeds 64 MiB, so this version of MusicFree can’t restore it, even on this device. Select fewer items in “What to back up,” then choose “Save to Downloads” again."
             }
         },
         "webdav": {
