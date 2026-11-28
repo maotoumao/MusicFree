@@ -299,13 +299,7 @@ export const configRules = {
     ): value is ConfigSchema['audioEffect.eqCustomGains'] =>
         Array.isArray(value) && value.every(isFiniteNumber),
     'sleepTimer.waitForCurrentEnd': isBoolean,
-    'sleepTimer.lastCustomMinutes': (
-        value: unknown,
-    ): value is ConfigSchema['sleepTimer.lastCustomMinutes'] =>
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        value >= 1 &&
-        value <= 720,
+    'sleepTimer.lastCustomMinutes': integerInRange(1, 720),
     // 凭据只求「是字符串」：URL 形态由连接时的真实请求判定，用户名密码本就无从校验
     'webdav.url': isNonEmptyString,
     'webdav.username': isString,

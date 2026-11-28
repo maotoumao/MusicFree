@@ -16,9 +16,9 @@ import type { IConfig } from '@/core/config';
  * 也不能把一个拼不出合法路径的值递给原生
  */
 export function resolveDownloadDir(config: IConfig): string {
-    // 先判类型再 trim：config.get 不过 configRules（那套规则只喂 isValid），
-    // MMKV 里存着非字符串时这里会抛，而调用方（scheduler 每次发起、设置页 render）
-    // 都不是能接住异常的地方——「非法即回退默认」这条契约必须在这里就成立
+    // config.get 已按 configRules 把非字符串回落成默认空串；这里仍先判类型再 trim，
+    // 因为调用方（scheduler 每次发起、设置页 render）都接不住异常，且规则只挡明显不成形的值，
+    // 「形态非法即回退默认目录」这条契约要在这里自己成立
     const raw = config.get('basic.downloadPath');
     const configured = typeof raw === 'string' ? raw.trim() : '';
     return isUsableDownloadDir(configured)

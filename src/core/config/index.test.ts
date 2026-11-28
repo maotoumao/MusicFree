@@ -32,13 +32,31 @@ describe('读取边界', () => {
         ['basic.useCelluarNetworkDownload', 'false', false],
         ['basic.autoUpdatePlugin', 1, false],
         ['lyric.fontSize', 18, 'standard'],
-        ['basic.maxDownload', 99, 3],
+        ['basic.maxDownload', '7', 3],
     ] as const)(
         '存量 %s=%p 不合值域：get 与 useConfig 都回默认 %p',
         (key, stored, fallback) => {
             mockStored.set(key, stored);
             expect(config.get(key)).toBe(fallback);
             expect(readConfigHook(key)).toBe(fallback);
+        },
+    );
+
+    it.each([
+        ['basic.maxDownload', 7, 5],
+        ['basic.maxDownload', 0, 1],
+        ['basic.maxDownload', 2.6, 3],
+        ['basic.maxHistoryLen', 5000, 1000],
+        ['floatingLyric.desktop.backgroundOpacity', 1, 0.9],
+        ['sleepTimer.lastCustomMinutes', 1000, 720],
+    ] as const)(
+        '数值越界的存量 %s=%p 就近夹回区间得 %p（命令式与 Hook 一致）',
+        (key, stored, clamped) => {
+            mockStored.set(key, stored);
+            expect(config.get(key)).toBe(clamped);
+            expect(readConfigHook(key)).toBe(clamped);
+            // 写入侧的校验仍然严格
+            expect(config.isValid(key, stored)).toBe(false);
         },
     );
 

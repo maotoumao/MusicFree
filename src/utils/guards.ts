@@ -39,25 +39,36 @@ export function oneOf<T extends string | number>(
     return (value): value is T => allowed.includes(value as T);
 }
 
+/**
+ * 数值区间谓词，附带把任意有限数拉回区间的 clamp
+ * 判定本身严格（越界即拒）；clamp 供「旧值越界时就近取合法值」的读取方使用
+ */
+export type RangePredicate = ((value: unknown) => value is number) & {
+    clamp(value: number): number;
+};
+
 /** 闭区间 [min, max] 内的有限数 */
-export function numberInRange(
-    min: number,
-    max: number,
-): (value: unknown) => value is number {
-    return (value): value is number =>
-        isFiniteNumber(value) && value >= min && value <= max;
+export function numberInRange(min: number, max: number): RangePredicate {
+    return Object.assign(
+        (value: unknown): value is number =>
+            isFiniteNumber(value) && value >= min && value <= max,
+        { clamp: (value: number) => Math.min(max, Math.max(min, value)) },
+    );
 }
 
-/** 闭区间 [min, max] 内的整数（计数量用；非整数一律拒绝） */
-export function integerInRange(
-    min: number,
-    max: number,
-): (value: unknown) => value is number {
-    return (value): value is number =>
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        value >= min &&
-        value <= max;
+/** 闭区间 [min, max] 内的整数（计数量用；非整数一律拒绝，clamp 先四舍五入） */
+export function integerInRange(min: number, max: number): RangePredicate {
+    return Object.assign(
+        (value: unknown): value is number =>
+            typeof value === 'number' &&
+            Number.isInteger(value) &&
+            value >= min &&
+            value <= max,
+        {
+            clamp: (value: number) =>
+                Math.min(max, Math.max(min, Math.round(value))),
+        },
+    );
 }
 
 /**
