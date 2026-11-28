@@ -714,8 +714,8 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     }
 
     getSubscriptions(): SubscribeSource[] {
-        // config.get 类型是 SubscribeSource[]，但升级用户存的是 legacy 字符串——用 unknown 兜住迁移期
-        const raw: unknown = this.#config.get('plugin.subscribeUrl');
+        // 升级用户存的是 legacy 字符串，get 会按值域把它当未设；读原始值兜住迁移期
+        const raw: unknown = this.#config.getStored('plugin.subscribeUrl');
         if (Array.isArray(raw)) {
             return raw as SubscribeSource[];
         }

@@ -2,19 +2,58 @@ import { SUPPORTED_LOCALES } from '@/i18n';
 
 import { configDefaults, configRules } from './types';
 
-import { Config } from '.';
+import { Config, useConfig } from '.';
 
 import type { ConfigKey } from './types';
 
-// config/index.ts 模块级会建 MMKV store，且 hooks 依赖 useMMKVObject —— 这里只测值域规则，给最小替身
-jest.mock('react-native-mmkv', () => ({ useMMKVObject: () => [undefined] }));
+/** 假 MMKV 里的存量值；get 与 useConfig 读同一份 */
+const mockStored = new Map<string, unknown>();
+
+// config/index.ts 模块级会建 MMKV store，且 hooks 依赖 useMMKVObject —— 给最小替身
+jest.mock('react-native-mmkv', () => ({
+    useMMKVObject: (key: string) => [mockStored.get(key)],
+}));
 jest.mock('@/infra/storage', () => ({
     getOrCreateMMKV: () => ({ addOnValueChangedListener: () => ({}) }),
-    getObject: () => undefined,
+    getObject: (_store: unknown, key: string) => mockStored.get(key),
     setObject: () => true,
 }));
 
 const config = new Config();
+/** 替身下的 useConfig 只是普通函数，可在组件外直接调用 */
+const readConfigHook = useConfig;
+
+beforeEach(() => {
+    mockStored.clear();
+});
+
+describe('读取边界', () => {
+    it.each([
+        ['basic.useCelluarNetworkDownload', 'false', false],
+        ['basic.autoUpdatePlugin', 1, false],
+        ['lyric.fontSize', 18, 'standard'],
+        ['basic.maxDownload', 99, 3],
+    ] as const)(
+        '存量 %s=%p 不合值域：get 与 useConfig 都回默认 %p',
+        (key, stored, fallback) => {
+            mockStored.set(key, stored);
+            expect(config.get(key)).toBe(fallback);
+            expect(readConfigHook(key)).toBe(fallback);
+        },
+    );
+
+    it('合值域的存量值原样返回；getStored 不校验', () => {
+        mockStored.set('lyric.fontSize', 'large');
+        expect(config.get('lyric.fontSize')).toBe('large');
+        expect(readConfigHook('lyric.fontSize')).toBe('large');
+
+        mockStored.set('plugin.subscribeUrl', '[{"name":"a","url":"b"}]');
+        expect(config.get('plugin.subscribeUrl')).toBeUndefined();
+        expect(config.getStored('plugin.subscribeUrl')).toBe(
+            '[{"name":"a","url":"b"}]',
+        );
+    });
+});
 
 describe('配置值域校验', () => {
     it('布尔项只认真正的布尔值', () => {

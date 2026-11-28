@@ -143,9 +143,15 @@ export type ConfigKey = keyof ConfigSchema;
 
 /** 配置端口：UX / 其他 core 经此读写（DI 注入 IConfig） */
 export interface IConfig {
-    /** 读配置；未设时回中央默认（configDefaults），仍无则 undefined */
+    /**
+     * 读配置；未设或存量值不合值域（旧版本遗留、误写）时回中央默认（configDefaults），仍无则 undefined
+     * 与 useConfig 同一语义
+     */
     get<K extends ConfigKey>(key: K): ConfigSchema[K] | undefined;
-    /** 读原始持久值，不回落默认；未设即 undefined（用于判定用户是否显式设过该项） */
+    /**
+     * 读原始持久值，不回落默认、不校验值域；未设即 undefined
+     * 用于判定用户是否显式设过该项，以及需要自行兼容旧格式的读取方
+     */
     getStored<K extends ConfigKey>(key: K): ConfigSchema[K] | undefined;
     /** 写配置；value 为 undefined 时清除该项 */
     set<K extends ConfigKey>(key: K, value?: ConfigSchema[K]): void;

@@ -13,12 +13,23 @@ import {
 /** App 配置 MMKV store（id 是持久化契约，沿用 legacy，勿改） */
 const configStore = getOrCreateMMKV('App.config');
 
+/**
+ * 读边界：存量值不合该 key 的值域（如旧版本存的字符串 "false"）按未设处理，回中央默认
+ * 命令式 get 与 useConfig 共用，保证同一语义
+ */
+function validOrDefault<K extends ConfigKey>(
+    key: K,
+    value: unknown,
+): ConfigSchema[K] | undefined {
+    return value !== undefined && configRules[key](value)
+        ? (value as ConfigSchema[K])
+        : configDefaults[key];
+}
+
 /** 配置读写：MMKV 之上的类型化 KV（真相源即 MMKV，无 jotai 镜像） */
 export class Config implements IConfig {
     get<K extends ConfigKey>(key: K): ConfigSchema[K] | undefined {
-        return (
-            getObject<ConfigSchema[K]>(configStore, key) ?? configDefaults[key]
-        );
+        return validOrDefault(key, getObject<unknown>(configStore, key));
     }
 
     getStored<K extends ConfigKey>(key: K): ConfigSchema[K] | undefined {
@@ -56,14 +67,11 @@ export function provideConfig(instance: IConfig): void {
     config = instance;
 }
 
-/** 响应式读配置：MMKV 变更（含原生/其他进程写）时重渲染；未设回中央默认 */
+/** 响应式读配置：MMKV 变更（含原生/其他进程写）时重渲染；未设或值不合值域回中央默认 */
 export function useConfig<K extends ConfigKey>(
     key: K,
 ): ConfigSchema[K] | undefined {
-    return (
-        useMMKVObject<ConfigSchema[K]>(key, configStore)[0] ??
-        configDefaults[key]
-    );
+    return validOrDefault(key, useMMKVObject<unknown>(key, configStore)[0]);
 }
 
 export type { IConfig, ConfigKey, ConfigSchema } from './types';

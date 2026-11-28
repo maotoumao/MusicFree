@@ -158,6 +158,9 @@ const config = {
     get: jest.fn((key: string) =>
         key === 'plugin.subscribeUrl' ? subscriptions : configValues.get(key),
     ),
+    getStored: jest.fn((key: string) =>
+        key === 'plugin.subscribeUrl' ? subscriptions : configValues.get(key),
+    ),
     set: jest.fn(),
     subscribe: jest.fn((keys: readonly string[], cb: () => void) => {
         const entry = { keys, cb };
