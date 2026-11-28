@@ -144,18 +144,18 @@ jobs:
             ($0 == h1 || index($0, h1 " ") == 1 || $0 == h2 || index($0, h2 " ") == 1) { capture = 1; next }
             capture && /^## / { exit }
             capture { print }
-          ' CHANGELOG.md | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
+          ' changelog.md | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
 
           if [ -n "$notes" ]; then
             printf '%s\n' "$notes" > release-notes.md
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Extracted release notes for ${version} from CHANGELOG.md:"
+            echo "Extracted release notes for ${version} from changelog.md:"
             echo "----"
             cat release-notes.md
             echo "----"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No CHANGELOG.md section found for ${version}; will fall back to auto-generated notes."
+            echo "No changelog.md section found for ${version}; will fall back to auto-generated notes."
           fi
 
       - name: Create or update GitHub Release
