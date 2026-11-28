@@ -1175,7 +1175,7 @@ function MediaRowDemo() {
                         title: '晚潮',
                         artist: '林栋',
                         artwork:
-                            'https://raw.githubusercontent.com/maotoumao/MusicFree/master/src/assets/imgs/logo.png',
+                            'https://raw.githubusercontent.com/maotoumao/MusicFree/master/src/assets/images/app-icon.png',
                         worksNum: 10,
                     }}
                     onPress={() => showToast('专辑：晚潮')}
