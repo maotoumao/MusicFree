@@ -44,7 +44,7 @@ Thanks for helping make MusicFree better.
 
 **This repository accepts issues only — pull requests are closed automatically.** Architecture, dependencies and releases are maintained in one place, so a well-described issue is the most effective way to contribute. If you have already found the cause or written a fix, feel free to paste the analysis, code locations or a patch snippet into the issue.
 
-- **Bug reports**: use the *Bug report* template and include the app version, device, steps to reproduce, and the report copied from *About → Error log* (you may remove the device identifier line before posting).
+- **Bug reports**: use the *Bug report* template and include the app version, device, steps to reproduce, and the report copied from *About → Error log* (you may remove the 「设备标识」 (device identifier) line before posting).
 - **Feature requests**: use the *Feature request* template and focus on the use case.
 - **Plugin problems** (missing search results, a source that will not play, blocked accounts or IPs) belong to the plugin author. The app ships no built-in sources.
 - **Questions and chat** go to [Discussions](https://github.com/maotoumao/MusicFree/discussions).

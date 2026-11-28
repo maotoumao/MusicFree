@@ -59,7 +59,7 @@ body:
     id: logs
     attributes:
       label: 错误报告 / Error report
-      description: 「关于 → 错误日志」可复制完整报告；公开前可删去「设备标识」一行 / Copy the report from About → Error log; you may remove the device identifier line before posting
+      description: 「关于 → 错误日志」可复制完整报告；公开前可删去「设备标识」一行 / Copy the report from About → Error log; you may remove the 「设备标识」 (device identifier) line before posting
       render: text
     validations:
       required: false
