@@ -417,7 +417,7 @@ describe('自定义歌词覆盖保存（内存文件系统）', () => {
         expect(mockMoveFile).not.toHaveBeenCalled();
     });
 
-    it('读到备份后、写回前歌词被删除：迟到的写回不把旧稿找回来', async () => {
+    it('读备份期间歌词被删除：读取不会把旧稿写回磁盘', async () => {
         files.delete(DEST);
         files.set(BAK, lrc('old'));
         heldReads.set(BAK, () => undefined);
