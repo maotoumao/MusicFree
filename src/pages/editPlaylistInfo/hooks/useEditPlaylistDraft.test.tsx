@@ -1,0 +1,143 @@
+/**
+ * 保存是「先写后离页」：写失败留在本页、草稿完好；写入中防重入
+ * 名称 / 简介写成而封面失败时提示要区分，页面只剩封面待保存
+ */
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import { showToast } from '@/components/overlay';
+import { playlist } from '@/core/playlist';
+
+import { useEditPlaylistDraft } from './useEditPlaylistDraft';
+
+import type { EditPlaylistDraft } from './useEditPlaylistDraft';
+
+const mockNavigation = {
+    goBack: jest.fn(),
+    dispatch: jest.fn(),
+    isFocused: jest.fn(() => true),
+};
+
+jest.mock('@react-navigation/native', () => ({
+    useNavigation: () => mockNavigation,
+    usePreventRemove: jest.fn(),
+}));
+jest.mock('@/components/overlay', () => ({ showToast: jest.fn() }));
+jest.mock('@/core/playlist', () => ({
+    playlist: {
+        updateLocalPlaylist: jest.fn(),
+        setLocalPlaylistArtwork: jest.fn(),
+    },
+    useLoadedPlaylistDetail: () => ({
+        id: 'p1',
+        kind: 'user',
+        title: '旧名',
+        description: '',
+        hasCustomArtwork: false,
+    }),
+    usePlaylistStatus: () => 'ready',
+}));
+jest.mock('@/i18n', () => ({ t: (key: string) => key }));
+jest.mock('@/infra/documentPicker', () => ({ pickFile: jest.fn() }));
+jest.mock('@/widgets/overlays/ConfirmDialog', () => ({
+    showConfirmDialog: jest.fn(),
+}));
+
+const mockUpdate = jest.mocked(playlist.updateLocalPlaylist);
+const mockArtwork = jest.mocked(playlist.setLocalPlaylistArtwork);
+
+let draft!: EditPlaylistDraft;
+
+function Probe() {
+    draft = useEditPlaylistDraft('p1');
+    return null;
+}
+
+function deferred() {
+    let resolve!: () => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<void>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve, reject };
+}
+
+let renderer: ReactTestRenderer | undefined;
+
+afterEach(() => {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+});
+
+async function flush() {
+    await act(async () => {
+        await Promise.resolve();
+    });
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    act(() => {
+        renderer = create(<Probe />);
+    });
+    act(() => draft.setTitle('新名'));
+});
+
+it('写入成功后才离页', async () => {
+    const write = deferred();
+    mockUpdate.mockReturnValue(write.promise);
+    act(() => draft.save());
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(draft.canSave).toBe(false);
+    await act(async () => write.resolve());
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+});
+
+it('写入中重复点保存只写一次', async () => {
+    const write = deferred();
+    mockUpdate.mockReturnValue(write.promise);
+    act(() => draft.save());
+    act(() => draft.save());
+    await act(async () => write.resolve());
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('写入失败留在本页、草稿完好且可重试', async () => {
+    mockUpdate.mockRejectedValue(new Error('io'));
+    act(() => draft.save());
+    await flush();
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith('editPlaylistInfo.saveFailed', {
+        type: 'error',
+    });
+    expect(draft.title).toBe('新名');
+    expect(draft.canSave).toBe(true);
+});
+
+it('名称写成、封面失败：如实提示，只剩封面待保存', async () => {
+    mockUpdate.mockResolvedValue();
+    mockArtwork.mockRejectedValue(new Error('io'));
+    const { pickFile } = jest.requireMock('@/infra/documentPicker');
+    pickFile.mockResolvedValue({ uri: 'file:///a.jpg' });
+    act(() => draft.changeArtwork());
+    await flush();
+    expect(draft.artworkState).toBe('pendingImage');
+
+    act(() => draft.save());
+    await flush();
+    await flush();
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+        'editPlaylistInfo.artworkSaveFailed',
+        { type: 'error' },
+    );
+    expect(draft.canSave).toBe(true);
+
+    // 重试只补写封面，不重写已保存的名称
+    mockArtwork.mockResolvedValue();
+    act(() => draft.save());
+    await flush();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockArtwork).toHaveBeenCalledTimes(2);
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+});

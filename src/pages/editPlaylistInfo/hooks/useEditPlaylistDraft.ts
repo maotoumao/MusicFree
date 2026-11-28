@@ -51,8 +51,8 @@ export interface EditPlaylistDraft {
 }
 
 /**
- * 歌单信息编辑草稿：读 detail → 锁基线 → 本地草稿（名称 / 简介 / 封面）→ 乐观保存 + 放弃确认
- * 变更判定对进入时的基线比较（非响应式 detail，避免外部更新期间误覆盖）；保存先返回再后台写（避开卸载期重渲），失败以 toast 提示
+ * 歌单信息编辑草稿：读 detail → 锁基线 → 本地草稿（名称 / 简介 / 封面）→ 先写后离页 + 放弃确认
+ * 变更判定对进入时的基线比较（非响应式 detail，避免外部更新期间误覆盖）；写失败留在本页并以 toast 提示
  */
 export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
     const navigation = useNavigation();
@@ -63,6 +63,9 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [artworkDraft, setArtworkDraft] = useState<ArtworkDraft>(undefined);
+    // 写入进行中：防重入，并在此期间挡住返回（本地写入，很快结算）
+    const savingRef = useRef(false);
+    const [saving, setSaving] = useState(false);
 
     // 进入时锁定初始基线（仅一次）：变更判定对基线比较；响应式 detail 仅用于渲染持久化结果
     const baselineRef = useRef<Baseline | null>(null);
@@ -90,7 +93,7 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
     const artworkChanged = artworkDraft !== undefined;
     const hasChanges = titleChanged || descriptionChanged || artworkChanged;
     const titleError = !isFavorite && titleTrimmed === '';
-    const canSave = hasChanges && !titleError && !degraded;
+    const canSave = hasChanges && !titleError && !degraded && !saving;
 
     // 封面呈现：未改用 detail 当前派生值（响应式）；草稿态按 artworkDraft
     const artworkState: ArtworkState =
@@ -141,18 +144,19 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
         setArtworkDraft(detail?.hasCustomArtwork ? null : undefined);
     }, [detail?.hasCustomArtwork]);
 
-    // 保存后主动离开的放行标记
+    // 写入成功后主动离开的放行标记
     const leavingAfterSaveRef = useRef(false);
 
-    // 乐观保存：先返回卸载本页，再后台写库——避免写后 detail 重渲与 pop 卸载在 New Arch 下的挂载冲突（addViewAt）
-    // 校验已由 canSave 拦截；写失败（罕见）以全局 toast 提示
+    // 先写后离页：写失败留在本页、草稿完好，可直接重试
+    // 名称 / 简介写成而封面失败时，基线前移到已写入的值，页面只剩封面待保存，提示也如实区分
     const save = useCallback(() => {
-        if (!detail || !canSave) {
+        if (!detail || !canSave || savingRef.current) {
             return;
         }
-        leavingAfterSaveRef.current = true;
-        navigation.goBack();
+        savingRef.current = true;
+        setSaving(true);
         const write = async () => {
+            let infoSaved = false;
             try {
                 if (titleChanged || descriptionChanged) {
                     await playlist.updateLocalPlaylist(id, {
@@ -161,12 +165,36 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
                             ? descriptionTrimmed || null
                             : undefined,
                     });
+                    infoSaved = true;
+                    const prev = baselineRef.current;
+                    if (prev) {
+                        baselineRef.current = {
+                            title: titleChanged ? titleTrimmed : prev.title,
+                            description: descriptionChanged
+                                ? descriptionTrimmed
+                                : prev.description,
+                        };
+                    }
                 }
                 if (artworkChanged) {
                     await playlist.setLocalPlaylistArtwork(id, artworkDraft);
                 }
             } catch {
-                showToast(t('editPlaylistInfo.saveFailed'), { type: 'error' });
+                savingRef.current = false;
+                setSaving(false);
+                showToast(
+                    t(
+                        infoSaved
+                            ? 'editPlaylistInfo.artworkSaveFailed'
+                            : 'editPlaylistInfo.saveFailed',
+                    ),
+                    { type: 'error' },
+                );
+                return;
+            }
+            leavingAfterSaveRef.current = true;
+            if (navigation.isFocused()) {
+                navigation.goBack();
             }
         };
         write().catch(() => {});
@@ -183,10 +211,13 @@ export function useEditPlaylistDraft(id: string): EditPlaylistDraft {
         navigation,
     ]);
 
-    // 拦截返回：保存主动离开放行；保存中吞掉（等完成、不确认）；否则确认放弃
+    // 拦截返回：写入成功后主动离开放行；写入中吞掉（等完成、不确认）；否则确认放弃
     usePreventRemove(hasChanges, ({ data }) => {
         if (leavingAfterSaveRef.current) {
             navigation.dispatch(data.action);
+            return;
+        }
+        if (savingRef.current) {
             return;
         }
         showConfirmDialog({

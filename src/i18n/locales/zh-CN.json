@@ -467,6 +467,7 @@
         "continueEditing": "继续编辑",
         "discardChanges": "放弃更改",
         "saveFailed": "保存失败，请稍后重试",
+        "artworkSaveFailed": "其他更改已保存，封面保存失败",
         "pickArtworkFailed": "无法使用这张图片，请换一张试试",
         "a11y": {
             "artwork": "当前歌单封面",

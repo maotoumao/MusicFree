@@ -68,7 +68,7 @@ export interface EditLyricDraft {
 }
 
 /**
- * 歌词编辑草稿：预填当前生效的词 → 本地草稿 → 乐观保存 + 放弃确认
+ * 歌词编辑草稿：预填当前生效的词 → 本地草稿 → 先写后离页 + 放弃确认
  *
  * 文本存在 ref 里、只有去抖后才进 state：几百行的 multiline 每键一次完整重渲会掉帧。
  * 保存读的是 ref（最新值），状态条读的是 state（可以落后）
@@ -328,10 +328,37 @@ export function useEditLyricDraft(
             });
     }, [segment, replaceSegmentText]);
 
-    // 保存后主动离开的放行标记
+    // 写入成功后主动离开的放行标记
     const leavingRef = useRef(false);
+    // 写入进行中：防重入，并在此期间挡住返回（写的是本地文件，很快结算）
+    const savingRef = useRef(false);
+    const [saving, setSaving] = useState(false);
 
-    // 乐观保存：先返回卸载本页，再后台写；写失败以全局 toast 提示，不回本页重试
+    // 先写后离页：写失败留在本页、草稿完好，可直接重试
+    const commit = useCallback(
+        (write: () => Promise<void>) => {
+            if (savingRef.current) {
+                return;
+            }
+            savingRef.current = true;
+            setSaving(true);
+            write().then(
+                () => {
+                    leavingRef.current = true;
+                    if (navigation.isFocused()) {
+                        navigation.goBack();
+                    }
+                },
+                () => {
+                    savingRef.current = false;
+                    setSaving(false);
+                    showToast(t('editLyric.saveFailed'), { type: 'error' });
+                },
+            );
+        },
+        [navigation],
+    );
+
     const save = useCallback(() => {
         // 按 ref 重算而非用 dirty：写盘的是 ref 里的最新值，判据就该和它同源
         if (!target || !computeDirty()) {
@@ -341,12 +368,8 @@ export function useEditLyricDraft(
             rawLrc: lyricRef.current,
             translation: translationRef.current,
         };
-        leavingRef.current = true;
-        navigation.goBack();
-        lyricCore.setCustomLyric(target, text).catch(() => {
-            showToast(t('editLyric.saveFailed'), { type: 'error' });
-        });
-    }, [target, computeDirty, navigation]);
+        commit(() => lyricCore.setCustomLyric(target, text));
+    }, [target, computeDirty, commit]);
 
     const restoreDefault = useCallback(() => {
         if (!target) {
@@ -363,19 +386,18 @@ export function useEditLyricDraft(
             if (!ok) {
                 return;
             }
-            leavingRef.current = true;
-            navigation.goBack();
-            await lyricCore.resetLyric(target).catch(() => {
-                showToast(t('editLyric.saveFailed'), { type: 'error' });
-            });
+            commit(() => lyricCore.resetLyric(target));
         };
         confirm().catch(() => {});
-    }, [target, navigation]);
+    }, [target, commit]);
 
-    // 拦截返回：保存 / 恢复默认主动离开放行；否则确认放弃
+    // 拦截返回：写入成功后主动离开放行；写入中吞掉；否则确认放弃
     usePreventRemove(dirty, ({ data }) => {
         if (leavingRef.current) {
             navigation.dispatch(data.action);
+            return;
+        }
+        if (savingRef.current) {
             return;
         }
         showConfirmDialog({
@@ -406,7 +428,7 @@ export function useEditLyricDraft(
         translationText,
         onChangeLyric,
         onChangeTranslation,
-        canSave: dirty,
+        canSave: dirty && !saving,
         save,
         addTranslation,
         removeTranslation,
