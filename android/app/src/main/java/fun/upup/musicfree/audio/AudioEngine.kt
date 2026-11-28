@@ -497,9 +497,14 @@ object AudioEngine {
         progressIntervalMs = ms.coerceAtLeast(MIN_PROGRESS_MS)
     }
 
-    /** 只存 meta，占位 URI 惰性解析；next 非空则同时预取次曲（两槽无缝）。 */
-    fun setAudio(item: SlotItem, autoPlay: Boolean, next: SlotItem?) = runOnMain {
+    /**
+     * 只存 meta，占位 URI 惰性解析；next 非空则同时预取次曲（两槽无缝）。
+     * keepIntent=true 时忽略 autoPlay，沿用此刻的播放意图（见 [currentPlayIntent]）：读取与应用在同一次主线程操作里，
+     * 远程控制（耳机 / 通知）在 JS 决策与下发之间改了意图也不会被覆盖
+     */
+    fun setAudio(item: SlotItem, autoPlay: Boolean, next: SlotItem?, keepIntent: Boolean = false) = runOnMain {
         val p = player ?: return@runOnMain
+        val play = if (keepIntent) currentPlayIntent(p) else autoPlay
         ensureServiceBound() // 划掉任务解绑后进程尚存时的自愈：激活播放前重新确保绑定，保证前台通知托管
         stopped = false
         errored = false
@@ -511,7 +516,7 @@ object AudioEngine {
             slots[1].slotId == item.slotId &&
             p.currentMediaItemIndex == 0 && p.mediaItemCount >= 2
         ) {
-            advanceToPrefetched(p, item, autoPlay, next)
+            advanceToPrefetched(p, item, play, next)
             return@runOnMain
         }
         // 整体重建两槽：先建 curr source（不碰 slots）；不支持的 streamType 直接失败，别发布无法播的槽
@@ -544,8 +549,11 @@ object AudioEngine {
         cancelStalePending()
         p.setMediaSources(sources)
         p.prepare()
-        p.playWhenReady = autoPlay
+        p.playWhenReady = play
     }
+
+    /** 此刻的播放意图：停止后 ExoPlayer 仍保留 playWhenReady，故要扣除停止态 */
+    private fun currentPlayIntent(p: ExoPlayer): Boolean = p.playWhenReady && !stopped
 
     /**
      * 快路径：传入 item 命中已预取的 slot1，直接 seek 过去复用其暖缓冲，免重跑 resolver
@@ -696,8 +704,8 @@ object AudioEngine {
 
     fun getState(cb: (String) -> Unit) = runOnMain { cb(currentState()) }
 
-    /** 当前播放意图（playWhenReady）；主线程读，与先前的命令同序。远程控制会直接改它，JS 重建槽前据此定 autoPlay */
-    fun getPlayWhenReady(cb: (Boolean) -> Unit) = runOnMain { cb(player?.playWhenReady ?: false) }
+    /** 当前播放意图（见 [currentPlayIntent]）；主线程读，与先前的命令同序。远程控制会绕过 JS 直接改它 */
+    fun getPlayWhenReady(cb: (Boolean) -> Unit) = runOnMain { cb(player?.let(::currentPlayIntent) ?: false) }
 
     fun getRate(cb: (Float) -> Unit) = runOnMain { cb(player?.playbackParameters?.speed ?: 1f) }
 

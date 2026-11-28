@@ -28,8 +28,8 @@ const ERROR_SKIP_DELAY_MS = 500;
 const MAX_ERROR_SKIP_DELAY_MS = 4000;
 
 /**
- * 播放意图（JS 侧记账）：stopped 只认它；playing / paused 由 JS 命令、原生上报的远程播放 / 暂停尽力维护，
- * 不从状态事件回填。重建 / 重载当前槽决定是否出声时以原生查询为准（#playWhenReady），并据此校正
+ * 播放意图（JS 侧记账）：由 JS 命令维护，远程控制后按原生实际状态校正（Android，见 #syncIntentFromNative），
+ * 不从状态事件回填。重建当前槽要不要出声：Android 交原生沿用此刻意图（见 #rebuildAudio），iOS 按它显式传
  */
 type Intent = 'playing' | 'paused' | 'stopped';
 
@@ -166,6 +166,8 @@ export class SlotController {
     resume(): Promise<void> {
         return this.#reconcile(async () => {
             this.#onUserCommand();
+            // 远程播放可能已让原生在停止后重新出声：先校正，免得把正在播的歌从头重建
+            await this.#syncIntentFromNative();
             const wasStopped = this.#intent === 'stopped';
             this.#intent = 'playing';
             // 停止后恢复：stop 已释放解码缓冲 + position 归零，重建当前槽（应用最新首选音质）从头起播；
@@ -237,12 +239,17 @@ export class SlotController {
             }
             // 试探性赋值：#nextForNative 要据它算该不该把 next 交给原生
             this.#pauseAfterCurrent = enabled;
+            const prevNext = this.#next;
+            if (!enabled) {
+                this.#renewNext(); // 补发即重新加载：换新身份，旧加载的事件（含流量拦截记录）留给旧身份
+            }
             try {
                 await audioEngine.setNext(this.#nextForNative());
             } catch (e) {
                 // 桥失败静默回滚：全程不广播，消费方不会看到「置位又撤销」这对假变更
                 // （二者与「被曲终消费」同样是 true→false，无从分辨）
                 this.#pauseAfterCurrent = prev;
+                this.#next = prevNext;
                 throw e;
             }
             // 只有确实落到原生才广播
@@ -280,6 +287,7 @@ export class SlotController {
      */
     reloadCurrentWithPreferredQuality(resumePosition = 0): Promise<void> {
         return this.#reconcile(async () => {
+            await this.#syncIntentFromNative();
             const cur = this.#current;
             if (!cur || this.#intent === 'stopped') {
                 return;
@@ -289,7 +297,6 @@ export class SlotController {
                 return;
             }
             this.#onUserCommand();
-            const autoPlay = await this.#playWhenReady();
             const prevCurrent = this.#current;
             const prevNext = this.#next;
             const rebuilt = this.#makeSlot(
@@ -300,11 +307,7 @@ export class SlotController {
             this.#current = rebuilt;
             this.#next = this.#nextSlotFor(cur.item);
             try {
-                await audioEngine.setAudio(
-                    rebuilt.audioItem,
-                    autoPlay,
-                    this.#nextForNative(),
-                );
+                await this.#rebuildAudio(rebuilt.audioItem);
             } catch (e) {
                 // 下发失败回滚账本：否则旧槽事件因 slotId 不匹配被丢、新槽又从未生效
                 this.#current = prevCurrent;
@@ -448,13 +451,18 @@ export class SlotController {
     };
 
     /**
-     * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：尽力同步意图，不再命令原生，避免回声
+     * 原生已自行执行的播放 / 暂停（耳机、通知、拔耳机、音频焦点永久丢失）：同步意图，不再命令原生，避免回声
      * 瞬时焦点丢失由系统自动恢复，原生不上报，意图保持不变
-     * 事件与 JS 自身命令的先后无法可靠定序，这里只服务一般判断；要决定是否出声的重建点另向原生查询（#playWhenReady）
+     * 事件与 JS 自身命令的先后无法可靠定序：Android 不信事件内容，改按原生此刻的实际状态校正；
+     * iOS 无可查询的意图，按事件尽力更新。要决定是否出声的重建不依赖这里（见 #rebuildAudio）
      */
     #syncRemoteIntent(intent: 'playing' | 'paused'): void {
-        this.#reconcile(() => {
+        this.#reconcile(async () => {
             this.#onUserCommand();
+            if (os === 'android') {
+                await this.#syncIntentFromNative();
+                return;
+            }
             if (intent === 'paused') {
                 // 停止态不降级为暂停：停止后的恢复要重建当前槽
                 if (this.#intent === 'playing') {
@@ -464,7 +472,6 @@ export class SlotController {
                 // 原生对停止态也会原地重新 prepare 出声，意图一并转为播放
                 this.#intent = 'playing';
             }
-            return Promise.resolve();
         });
     }
 
@@ -491,10 +498,9 @@ export class SlotController {
     }
 
     /**
-     * 重建 / 重载当前槽时该不该出声：以原生此刻的播放意图为准，并据此校正 #intent
-     * 耳机、通知等远程控制绕过 JS 直接改原生，远程事件与 JS 命令的先后无法可靠定序；
-     * 在 reconciler op 内查询，与之前下发的命令同序。查询失败回退 JS 的 #intent
-     * 调用方须先排除停止态：原生停止后仍保留 playWhenReady，停止只认 JS 意图
+     * 出错自动跳歌前判断「此刻是否在播」：Android 查原生意图（停止态为 false），并据此校正非停止态的 #intent；
+     * iOS 不支持查询（reject）或查询失败时回退 JS 的 #intent
+     * 只用于判断要不要跳；跳过去的那一首出不出声仍交原生沿用意图（#setCurrent 的 keepNativeIntent）
      */
     async #playWhenReady(): Promise<boolean> {
         let playing: boolean;
@@ -507,6 +513,45 @@ export class SlotController {
             this.#intent = playing ? 'playing' : 'paused';
         }
         return playing;
+    }
+
+    /**
+     * Android：按原生实际状态校正 #intent（远程控制绕过 JS 直接改原生）
+     * 原生不在停止 / 空闲态 → 按其播放意图取 playing / paused，含「JS 记为停止、远程播放已让原生重新出声」；
+     * 原生在停止 / 空闲态 → 不动：停止由 JS 记账，远程停止另由 #onRemoteStop 收尾
+     * iOS 无可查询的意图、无当前曲或查询失败时不动
+     */
+    async #syncIntentFromNative(): Promise<void> {
+        if (os !== 'android' || !this.#current) {
+            return;
+        }
+        let state: PlaybackState;
+        let playing: boolean;
+        try {
+            [state, playing] = await Promise.all([
+                audioEngine.getState(),
+                audioEngine.getPlayWhenReady(),
+            ]);
+        } catch {
+            return;
+        }
+        if (state === PlaybackState.Stopped || state === PlaybackState.Idle) {
+            return;
+        }
+        this.#intent = playing ? 'playing' : 'paused';
+    }
+
+    /**
+     * 重建当前槽（换音质 / 出错重载 / 流类型重发）的下发：Android 交原生在执行 setAudio 的同一次主线程操作里
+     * 沿用此刻的播放意图，JS 不先查再下发，杜绝其间远程控制改意图的窗口；iOS 引擎没有意图标志，按 JS 意图显式传
+     */
+    #rebuildAudio(item: AudioItem): Promise<void> {
+        return audioEngine.setAudio(
+            item,
+            this.#intent === 'playing',
+            this.#nextForNative(),
+            os === 'android',
+        );
     }
 
     #onStateChange = (state: PlaybackState): void => {
@@ -536,6 +581,7 @@ export class SlotController {
         item: MusicItem,
         intent: 'playing' | 'paused',
         preferredLocalPath?: string,
+        keepNativeIntent = false,
     ): Promise<void> {
         if (!item.platform || !item.id) {
             // 缺可播标识：不下发原生（iOS 不 reject malformed）。是播放意图时上报，别让点击成静默死角
@@ -561,6 +607,7 @@ export class SlotController {
                 current.audioItem,
                 intent === 'playing',
                 this.#nextForNative(),
+                keepNativeIntent && os === 'android',
             );
         } catch {
             // 桥 reject（malformed 等）→ 回滚账本，UI / native 仍指旧曲
@@ -655,6 +702,8 @@ export class SlotController {
         const prevCurrent = this.#current;
         const prevNext = this.#next;
         const prevIntent = this.#intent;
+        // 用户主动切到它：原生会按这个身份重新加载（被拦时撤过暖槽），此前的流量拦截记录作废
+        this.#cellularBlockedSlots.delete(promoted.slotId);
         this.#current = promoted;
         this.#intent = 'playing';
         this.#next = this.#nextSlotFor(promoted.item);
@@ -675,6 +724,7 @@ export class SlotController {
 
     /** 当前曲失败恢复：按错误码最多重解析一次，否则读策略停 / 跳 */
     async #recoverCurrent(slot: Slot, code: AudioErrorCode): Promise<void> {
+        await this.#syncIntentFromNative();
         if (
             this.#current !== slot ||
             this.#intent === 'stopped' ||
@@ -705,18 +755,14 @@ export class SlotController {
         if (this.#current !== slot || this.#intent === 'stopped') {
             return;
         }
-        const autoPlay = await this.#playWhenReady();
         const rebuilt = this.#makeSlot(
             slot.item,
             slot.quality,
             slot.preferredLocalPath,
         );
         this.#current = rebuilt;
-        await audioEngine.setAudio(
-            rebuilt.audioItem,
-            autoPlay,
-            this.#nextForNative(),
-        );
+        this.#renewNext();
+        await this.#rebuildAudio(rebuilt.audioItem);
     }
 
     /** 出错策略：停在本曲，或尝试本轮尚未失败的歌曲 */
@@ -784,7 +830,8 @@ export class SlotController {
             await audioEngine.stop();
             return;
         }
-        await this.#setCurrent(target, 'playing');
+        // 跳过去的那一首出不出声交原生沿用此刻意图：判断之后用户才暂停也不会被这次下发顶掉
+        await this.#setCurrent(target, 'playing', undefined, true);
     }
 
     #autoSkipTarget(current: MusicItem): MusicItem | null {
@@ -813,16 +860,19 @@ export class SlotController {
         await audioEngine.setNext(this.#nextForNative());
     }
 
-    /**
-     * 该下发给原生的 next：置位「播完当前曲即停」时压成 null，让本曲播完无处可晋升
-     * 只在下发时调用：同一 next 重新下发后原生会重新拉源，此前的流量拦截结论随之作废
-     */
+    /** 该下发给原生的 next：置位「播完当前曲即停」时压成 null，让本曲播完无处可晋升 */
     #nextForNative(): AudioItem | null {
-        if (this.#pauseAfterCurrent || !this.#next) {
-            return null;
+        return this.#pauseAfterCurrent ? null : this.#next?.audioItem ?? null;
+    }
+
+    /**
+     * 同一首 next 要重新下发给原生时换新的加载身份（新 slotId）：原生会重新加载它，
+     * 而旧身份可能已被原生晋升、事件还没对账——旧加载的事件与流量拦截记录仍按旧身份处理，不能被新加载顶掉
+     */
+    #renewNext(): void {
+        if (this.#next) {
+            this.#next = this.#makeSlot(this.#next.item, this.#next.quality);
         }
-        this.#cellularBlockedSlots.delete(this.#next.slotId);
-        return this.#next.audioItem;
     }
 
     /**
@@ -853,23 +903,22 @@ export class SlotController {
     /** streamType 主动纠正：确认该槽还是那次 load，用正确类型重建（新 slotId） */
     #reissueStreamType(which: 'current' | 'next', slotId: number): void {
         this.#reconcile(async () => {
+            if (which === 'current') {
+                await this.#syncIntentFromNative();
+            }
             if (
                 which === 'current' &&
                 this.#current?.slotId === slotId &&
                 this.#intent !== 'stopped'
             ) {
-                const autoPlay = await this.#playWhenReady();
                 const rebuilt = this.#makeSlot(
                     this.#current.item,
                     this.#current.quality,
                     this.#current.preferredLocalPath,
                 );
                 this.#current = rebuilt;
-                await audioEngine.setAudio(
-                    rebuilt.audioItem,
-                    autoPlay,
-                    this.#nextForNative(),
-                );
+                this.#renewNext();
+                await this.#rebuildAudio(rebuilt.audioItem);
             } else if (which === 'next' && this.#next?.slotId === slotId) {
                 const rebuilt = this.#makeSlot(
                     this.#next.item,

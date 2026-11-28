@@ -96,10 +96,12 @@ RCT_EXPORT_MODULE()
 - (void)setAudio:(NSDictionary *)item
         autoPlay:(BOOL)autoPlay
             next:(NSDictionary *)next
+      keepIntent:(BOOL)keepIntent
          resolve:(RCTPromiseResolveBlock)resolve
           reject:(RCTPromiseRejectBlock)reject {
     MFSlotItem *slot = MFSlotFromDict(item);
     if (!slot) { reject(@"E_ARG", @"setAudio: item required", nil); return; }
+    // keepIntent 尚未实现：引擎没有独立的播放意图标志，按未提供处理（JS 在 iOS 上恒传 false、以 autoPlay 为准）
     [[self engine] setAudio:slot autoPlay:autoPlay next:MFSlotFromDict(next)];
     resolve(nil);
 }
@@ -144,10 +146,8 @@ RCT_EXPORT_MODULE()
     [[self engine] stateWithCompletion:^(NSString *s) { resolve(s); }];
 }
 - (void)getPlayWhenReady:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
-    // 引擎不单独记播放意图：按状态取，播放中或加载 / 缓冲中视为意图播放（与 JS isPlaybackActive 同口径）
-    [[self engine] stateWithCompletion:^(NSString *s) {
-        resolve(@([s isEqualToString:@"playing"] || [s isEqualToString:@"loading"] || [s isEqualToString:@"buffering"]));
-    }];
+    // 引擎没有独立的播放意图标志，按状态推算在出错 / 暂停载入时会失真：明确不支持，JS 回退用自己的意图
+    reject(@"E_UNSUPPORTED", @"getPlayWhenReady is not supported on iOS yet", nil);
 }
 
 - (void)updateMeta:(NSDictionary *)item

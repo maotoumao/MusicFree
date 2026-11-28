@@ -61,6 +61,7 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         item: ReadableMap,
         autoPlay: Boolean,
         next: ReadableMap?,
+        keepIntent: Boolean,
         promise: Promise,
     ) {
         val slot = toSlotItem(item)
@@ -76,7 +77,7 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         } else {
             null
         }
-        AudioEngine.setAudio(slot, autoPlay, nextSlot)
+        AudioEngine.setAudio(slot, autoPlay, nextSlot, keepIntent)
         promise.resolve(null)
     }
 

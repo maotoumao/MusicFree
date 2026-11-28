@@ -4,10 +4,11 @@
  * 原生桥 @/native/audioEngine 被 mock；resolver / cache / queue / hooks 用最小 fake
  */
 /**
- * 假原生：只模拟播放意图（playWhenReady）与状态，供 getPlayWhenReady / getState 回读
- * 远程控制在真机上绕过 JS 直接改原生，用例里直接改这里来模拟
+ * 假原生：只模拟播放意图（playWhenReady）、停止标记与状态，供 getPlayWhenReady / getState 回读
+ * 远程控制在真机上绕过 JS 直接改原生，用例里直接改这里来模拟；setAudio 的 keepIntent 按 Android 语义沿用此刻意图
+ * iOS（mockDevice.os='ios'）下 getPlayWhenReady 与真机一致地 reject
  */
-const mockNative = { playWhenReady: false, state: 'idle' };
+const mockNative = { playWhenReady: false, stopped: false, state: 'idle' };
 const mockDevice = { os: 'android' };
 jest.mock('@/infra/device', () => ({
     get os() {
@@ -17,16 +18,28 @@ jest.mock('@/infra/device', () => ({
 jest.mock('@/native/audioEngine', () => ({
     audioEngine: {
         setup: jest.fn(async () => undefined),
-        setAudio: jest.fn(async (_item: unknown, autoPlay: boolean) => {
-            mockNative.playWhenReady = autoPlay;
-            mockNative.state = autoPlay ? 'playing' : 'paused';
-        }),
+        setAudio: jest.fn(
+            async (
+                _item: unknown,
+                autoPlay: boolean,
+                _next: unknown,
+                keepIntent?: boolean,
+            ) => {
+                const play = keepIntent
+                    ? mockNative.playWhenReady && !mockNative.stopped
+                    : autoPlay;
+                mockNative.playWhenReady = play;
+                mockNative.stopped = false;
+                mockNative.state = play ? 'playing' : 'paused';
+            },
+        ),
         setNext: jest.fn(async () => undefined),
         reset: jest.fn(async () => {
             mockNative.state = 'idle';
         }),
         play: jest.fn(async () => {
             mockNative.playWhenReady = true;
+            mockNative.stopped = false;
             mockNative.state = 'playing';
         }),
         pause: jest.fn(async () => {
@@ -34,9 +47,15 @@ jest.mock('@/native/audioEngine', () => ({
             mockNative.state = 'paused';
         }),
         stop: jest.fn(async () => {
+            mockNative.stopped = true;
             mockNative.state = 'stopped';
         }),
-        getPlayWhenReady: jest.fn(async () => mockNative.playWhenReady),
+        getPlayWhenReady: jest.fn(async () => {
+            if (mockDevice.os !== 'android') {
+                throw new Error('unsupported');
+            }
+            return mockNative.playWhenReady && !mockNative.stopped;
+        }),
         getState: jest.fn(async () => mockNative.state),
         seekTo: jest.fn(async () => undefined),
         setRate: jest.fn(async () => undefined),
@@ -238,7 +257,12 @@ function capturedRemote(): (action: { command: string }) => void {
 /** 模拟原生先自行执行了远程播放 / 暂停，再把事件发给 JS */
 function remotePlayPause(command: 'play' | 'pause'): void {
     mockNative.playWhenReady = command === 'play';
-    mockNative.state = command === 'play' ? 'playing' : 'paused';
+    if (command === 'play') {
+        mockNative.stopped = false;
+        mockNative.state = 'playing';
+    } else if (!mockNative.stopped) {
+        mockNative.state = 'paused'; // 停止态下暂停：原生仍是停止态
+    }
     capturedRemote()({ command });
 }
 
@@ -257,6 +281,7 @@ async function finishAutoSkip(): Promise<void> {
 beforeEach(() => {
     jest.clearAllMocks();
     mockNative.playWhenReady = false;
+    mockNative.stopped = false;
     mockNative.state = 'idle';
     mockDevice.os = 'android';
     mockDelays.length = 0;
@@ -636,6 +661,12 @@ describe('SlotController · 连续失败的节奏', () => {
     });
 });
 
+const okSource = {
+    source: { url: 'https://cdn/x.mp3' },
+    streamType: 'progressive',
+    quality: 'standard',
+};
+
 describe('SlotController · 流量闸拦下', () => {
     const blocked = {
         resolve: async () => ({ ok: false, reason: 'cellularBlocked' }),
@@ -723,50 +754,91 @@ describe('SlotController · 流量闸拦下', () => {
         expect(engine.setAudio).not.toHaveBeenCalled();
     });
 
-    it.each([
-        [
-            '该槽随后真正开播过',
-            (next: AudioItem) => capturedStarted()(next),
-            async (_controller: SlotController) => undefined,
-        ],
-        [
-            '同一 next 被重新下发给原生',
-            (_next: AudioItem) => undefined,
-            async (controller: SlotController) => {
-                await controller.setPauseAfterCurrent(true);
-                await controller.setPauseAfterCurrent(false);
-            },
-        ],
-    ])(
-        '拦截标记在%s后清除：之后的错误按普通恢复处理',
-        async (_name, afterPromote, beforePromote) => {
-            const { controller, hooks } = makeController(
-                RepeatMode.Queue,
-                blocked,
-                makeQueue([A, B, track('c')]),
-            );
-            await controller.setup();
-            await controller.play(A);
-            const current = lastSetAudio().item;
-            const next = lastSetAudio().next as AudioItem;
-            await capturedResolveSource()(next);
-            await flush();
+    it('拦截标记在该槽随后真正开播过后清除：之后的错误按普通恢复处理', async () => {
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            blocked,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const current = lastSetAudio().item;
+        const next = lastSetAudio().next as AudioItem;
+        await capturedResolveSource()(next);
+        await flush();
 
-            await beforePromote(controller);
-            capturedAudioEnd()(current, next);
-            await flush();
-            afterPromote(next);
-            await flush();
-            engine.setAudio.mockClear();
-            capturedError()({ code: 'E_SOURCE', item: next });
-            await flush();
+        capturedAudioEnd()(current, next);
+        await flush();
+        capturedStarted()(next);
+        await flush();
+        engine.setAudio.mockClear();
+        capturedError()({ code: 'E_SOURCE', item: next });
+        await flush();
 
-            // 普通恢复：可重试码先按新 slotId 重载本曲，不按流量策略停播
-            expect(hooks.onError).not.toHaveBeenCalled();
-            expect(engine.setAudio).toHaveBeenCalledTimes(1);
-            expect(lastSetAudio().item.id).toBe(B.id);
-        },
-    );
+        // 普通恢复：可重试码先按新 slotId 重载本曲，不按流量策略停播
+        expect(hooks.onError).not.toHaveBeenCalled();
+        expect(engine.setAudio).toHaveBeenCalledTimes(1);
+        expect(lastSetAudio().item.id).toBe(B.id);
+    });
+
+    it('用户切到被拦过的预取槽：原生按该身份重新加载，之后的错误按普通恢复处理', async () => {
+        const resolve = jest
+            .fn()
+            .mockResolvedValueOnce({ ok: true, source: okSource })
+            .mockResolvedValueOnce({ ok: false, reason: 'cellularBlocked' })
+            .mockResolvedValue({ ok: true, source: okSource });
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            { resolve } as unknown as Partial<SourceResolver>,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        await capturedResolveSource()(lastSetAudio().item);
+        const next = lastSetAudio().next as AudioItem;
+        await capturedResolveSource()(next); // 被拦
+        await flush();
+
+        await controller.skipToNext(); // 复用该 slotId 下发
+        expect(lastSetAudio().item.slotId).toBe(next.slotId);
+        engine.setAudio.mockClear();
+        capturedError()({ code: 'E_SOURCE', item: next });
+        await flush();
+
+        expect(hooks.onError).not.toHaveBeenCalled();
+        expect(engine.setAudio).toHaveBeenCalledTimes(1);
+    });
+
+    it('同一 next 重新下发时换新身份：原生已晋升的旧加载仍按流量策略处理', async () => {
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            blocked,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const current = lastSetAudio().item;
+        const next = lastSetAudio().next as AudioItem;
+        await capturedResolveSource()(next); // 被拦，记在旧身份上
+        await flush();
+
+        await controller.setPauseAfterCurrent(true);
+        await controller.setPauseAfterCurrent(false); // 补发 next
+        const resent = engine.setNext.mock.calls.at(-1)?.[0] as AudioItem;
+        expect(resent.id).toBe(B.id);
+        expect(resent.slotId).not.toBe(next.slotId);
+
+        // 原生在补发前已晋升了旧加载，事件此刻才到
+        capturedAudioEnd()(current, next);
+        capturedError()({ code: 'E_RESOLVE', item: next });
+        await flush();
+
+        expect(hooks.onError).toHaveBeenCalledWith({
+            code: 'cellularBlocked',
+            item: expect.objectContaining({ id: B.id }),
+        });
+        expect(mockPendingDelays).toHaveLength(0);
+    });
 
     it('迟到的拦截结果不撤掉切歌后新的预取槽', async () => {
         const C = track('c');
@@ -1409,19 +1481,29 @@ describe('SlotController · 原生侧的播放 / 暂停', () => {
     });
 });
 
-describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
-    /** 换音质重建当前槽，返回下发的 autoPlay */
-    async function reloadAutoPlay(
+describe('SlotController · 重建当前槽沿用原生实际意图（Android）', () => {
+    /** 换音质重建当前槽，返回原生最终是否在出声 */
+    async function reloadSounding(
         controller: SlotController,
         hooks: SlotHooks,
         quality: QualityKey,
     ): Promise<boolean> {
         hooks.getPreferredQuality = () => quality;
         await controller.reloadCurrentWithPreferredQuality();
-        return lastSetAudio().autoPlay;
+        return mockNative.playWhenReady && !mockNative.stopped;
     }
 
-    it('暂停命令在桥上同步抛错（原生仍在播）：按原生继续出声；随后远程暂停则不出声', async () => {
+    it('重建交给原生沿用意图（keepIntent）', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        await reloadSounding(controller, hooks, 'high');
+
+        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(true);
+    });
+
+    it('暂停命令在桥上同步抛错（原生仍在播）：继续出声；随后远程暂停则不出声', async () => {
         const { controller, hooks } = makeController();
         await controller.setup();
         await controller.play(A);
@@ -1430,14 +1512,14 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         });
         await controller.pause();
 
-        expect(await reloadAutoPlay(controller, hooks, 'high')).toBe(true);
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(true);
 
         remotePlayPause('pause');
         await flush();
-        expect(await reloadAutoPlay(controller, hooks, 'super')).toBe(false);
+        expect(await reloadSounding(controller, hooks, 'super')).toBe(false);
     });
 
-    it('远程暂停先在原生执行、App 内恢复在后、暂停事件迟到：以原生为准继续出声', async () => {
+    it('远程暂停先在原生执行、App 内恢复在后、暂停事件迟到：继续出声', async () => {
         const { controller, hooks } = makeController();
         await controller.setup();
         await controller.play(A);
@@ -1447,7 +1529,7 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         capturedRemote()({ command: 'pause' }); // 迟到的事件
         await flush();
 
-        expect(await reloadAutoPlay(controller, hooks, 'high')).toBe(true);
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(true);
     });
 
     it('App 内恢复在前、远程暂停在后：不出声', async () => {
@@ -1460,10 +1542,23 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         remotePlayPause('pause');
         await flush();
 
-        expect(await reloadAutoPlay(controller, hooks, 'high')).toBe(false);
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(false);
     });
 
-    it('切歌的 setAudio 被拒、账本回滚：重建仍取原生实际意图', async () => {
+    it('远程暂停插在 JS 决定重建之后、原生执行 setAudio 之前：不出声', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        const apply = engine.setAudio.getMockImplementation();
+        engine.setAudio.mockImplementationOnce(async (...args) => {
+            mockNative.playWhenReady = false; // 耳机暂停先在原生生效
+            await apply?.(...args);
+        });
+
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(false);
+    });
+
+    it('切歌的 setAudio 被拒、账本回滚：重建仍沿用原生实际意图', async () => {
         const { controller, hooks } = makeController();
         await controller.setup();
         await controller.play(A);
@@ -1471,19 +1566,52 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         engine.setAudio.mockRejectedValueOnce(new Error('rejected'));
         await controller.skipToNext();
 
-        expect(await reloadAutoPlay(controller, hooks, 'high')).toBe(false);
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(false);
     });
 
-    it('查询失败回退 JS 的意图', async () => {
+    it('原生已远程停止、停止事件到达前执行的出错重载：不出声', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        mockNative.stopped = true; // 原生已自行停止，事件尚未送达
+        mockNative.state = 'stopped';
+
+        capturedError()({ code: 'E_SOURCE', item: lastSetAudio().item });
+        await flush();
+
+        expect(mockNative.playWhenReady && !mockNative.stopped).toBe(false);
+    });
+
+    it('JS 停止后迟到的远程播放事件：换音质不自响', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.play(A); // 远程播放早已在原生生效（本就在播）
+        await controller.stop();
+        engine.setAudio.mockClear();
+
+        capturedRemote()({ command: 'play' }); // 迟到
+        await flush();
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(false);
+    });
+
+    it('JS 记为停止、远程播放已让原生重新出声（事件丢失）：按原生纠偏，恢复不从头重建', async () => {
         const { controller, hooks } = makeController();
         await controller.setup();
         await controller.play(A);
-        engine.getPlayWhenReady.mockRejectedValueOnce(new Error('bridge'));
+        await controller.stop();
+        mockNative.playWhenReady = true;
+        mockNative.stopped = false;
+        mockNative.state = 'playing';
+        engine.setAudio.mockClear();
 
-        expect(await reloadAutoPlay(controller, hooks, 'high')).toBe(true);
+        await controller.resume();
+        expect(engine.setAudio).not.toHaveBeenCalled();
+
+        expect(await reloadSounding(controller, hooks, 'high')).toBe(true);
+        expect(engine.setAudio).toHaveBeenCalledTimes(1);
     });
 
-    it('出错重载当前槽：按原生意图', async () => {
+    it('出错重载当前槽：沿用原生意图', async () => {
         const { controller } = makeController();
         await controller.setup();
         await controller.play(A);
@@ -1492,10 +1620,11 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         capturedError()({ code: 'E_SOURCE', item: lastSetAudio().item });
         await flush();
 
-        expect(lastSetAudio().autoPlay).toBe(false);
+        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(true);
+        expect(mockNative.playWhenReady).toBe(false);
     });
 
-    it('流类型纠正重发当前槽：按原生意图', async () => {
+    it('流类型纠正重发当前槽：沿用原生意图', async () => {
         const resolve = jest.fn(async () => ({
             ok: true as const,
             source: {
@@ -1507,27 +1636,109 @@ describe('SlotController · 重建时以原生实际意图定 autoPlay', () => {
         const { controller } = makeController(RepeatMode.Queue, { resolve });
         await controller.setup();
         await controller.play(A);
+        const first = lastSetAudio().item;
         mockNative.playWhenReady = false;
 
-        await capturedResolveSource()(lastSetAudio().item);
+        await capturedResolveSource()(first);
         await flush();
 
-        expect(lastSetAudio().item.slotId).not.toBe(1);
-        expect(lastSetAudio().autoPlay).toBe(false);
+        expect(lastSetAudio().item.slotId).not.toBe(first.slotId);
+        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(true);
+        expect(mockNative.playWhenReady).toBe(false);
     });
 
     it('出错待跳期间远程暂停（事件丢失）：不自动跳歌', async () => {
         const { controller } = makeController();
         await controller.setup();
         await controller.play(A);
-        const failed = lastSetAudio().item;
 
-        capturedError()({ code: 'E_RESOLVE', item: failed });
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
         await flush();
         mockNative.playWhenReady = false;
         await finishAutoSkip();
 
         expect(lastSetAudio().item.id).toBe(A.id);
+    });
+
+    it('自动跳歌判断在播之后用户才暂停：跳过去的那首不出声', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
+        await flush();
+        const apply = engine.setAudio.getMockImplementation();
+        engine.setAudio.mockImplementationOnce(async (...args) => {
+            mockNative.playWhenReady = false;
+            await apply?.(...args);
+        });
+
+        await finishAutoSkip();
+
+        expect(lastSetAudio().item.id).toBe(B.id);
+        expect(mockNative.playWhenReady).toBe(false);
+    });
+
+    it('自动跳歌前查询失败：回退 JS 意图照常跳', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
+        await flush();
+        engine.getPlayWhenReady.mockRejectedValueOnce(new Error('bridge'));
+
+        await finishAutoSkip();
+
+        expect(lastSetAudio().item.id).toBe(B.id);
+    });
+});
+
+describe('SlotController · iOS 语义（无原生意图查询，按 JS 意图显式传）', () => {
+    beforeEach(() => {
+        mockDevice.os = 'ios';
+    });
+
+    it('出错重载不静音', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        capturedError()({ code: 'E_SOURCE', item: lastSetAudio().item });
+        await flush();
+
+        expect(lastSetAudio()).toMatchObject({
+            item: { id: A.id },
+            autoPlay: true,
+        });
+        expect(engine.setAudio.mock.calls.at(-1)?.[3]).toBe(false);
+    });
+
+    it('出错自动跳歌照常', async () => {
+        const { controller } = makeController();
+        await controller.setup();
+        await controller.play(A);
+
+        capturedError()({ code: 'E_RESOLVE', item: lastSetAudio().item });
+        await flush();
+        await finishAutoSkip();
+
+        expect(lastSetAudio()).toMatchObject({
+            item: { id: B.id },
+            autoPlay: true,
+        });
+    });
+
+    it('暂停载入后出错重载、换音质都不自响', async () => {
+        const { controller, hooks } = makeController();
+        await controller.setup();
+        await controller.load(A);
+
+        capturedError()({ code: 'E_SOURCE', item: lastSetAudio().item });
+        await flush();
+        expect(lastSetAudio().autoPlay).toBe(false);
+
+        hooks.getPreferredQuality = () => 'high';
+        await controller.reloadCurrentWithPreferredQuality();
+        expect(lastSetAudio().autoPlay).toBe(false);
     });
 });
 
@@ -1536,7 +1747,8 @@ describe('SlotController · 远程停止', () => {
         const { controller } = makeController();
         await controller.setup();
         await controller.play(A);
-        mockNative.state = 'stopped'; // 原生已自行停止
+        mockNative.stopped = true; // 原生已自行停止
+        mockNative.state = 'stopped';
         engine.stop.mockClear();
 
         capturedRemote()({ command: 'stop' });
@@ -1552,6 +1764,7 @@ describe('SlotController · 远程停止', () => {
         const { controller, hooks } = makeController();
         await controller.setup();
         await controller.play(A);
+        mockNative.stopped = true;
         mockNative.state = 'stopped';
         await controller.resume(); // 原生恢复
         engine.stop.mockClear();

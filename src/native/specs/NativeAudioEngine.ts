@@ -241,11 +241,16 @@ export interface Spec extends TurboModule {
     /** resolver 回填：JS 解析完把结果按 requestId 交回；source=null 视为失败。 */
     provideSource(requestId: number, source: AudioSource | null): void;
 
-    /** 原子设两槽（current + next）；next 必填、可为 null=清空。 */
+    /**
+     * 原子设两槽（current + next）；next 必填、可为 null=清空。
+     * keepIntent=true 时忽略 autoPlay，由原生在执行时沿用此刻的播放意图（重建当前槽用，远程控制改了意图也不覆盖）；
+     * 目前仅 Android 支持，iOS 按 false 处理
+     */
     setAudio(
         item: AudioItem,
         autoPlay: boolean,
         next: AudioItem | null,
+        keepIntent: boolean,
     ): Promise<void>;
     setNext(next: AudioItem | null): Promise<void>;
 
@@ -266,7 +271,10 @@ export interface Spec extends TurboModule {
     getProgress(): Promise<Progress>;
     /** 返回 PlaybackState */
     getState(): Promise<string>;
-    /** 当前播放意图：远程控制（耳机 / 通知）会绕过 JS 直接改它；与先前的命令同序读取 */
+    /**
+     * 当前播放意图（停止态为 false）：远程控制（耳机 / 通知）会绕过 JS 直接改它；与先前的命令同序读取
+     * 目前仅 Android 支持；iOS 引擎没有独立的意图标志，暂时 reject，调用方回退用自己的意图（语义待补）
+     */
     getPlayWhenReady(): Promise<boolean>;
 
     updateMeta(item: AudioItem): Promise<void>;
