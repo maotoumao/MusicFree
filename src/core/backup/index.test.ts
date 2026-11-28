@@ -2855,8 +2855,14 @@ describe('WebDAV 备份', () => {
         await expect(backup.exportBackupToWebdav()).rejects.toThrow('连接中断');
         await flushMicrotasks();
         const [leftover] = webdavStore.writeFile.mock.calls[0]!;
+        // 上传因网络中断失败：服务端结果未知
         expect(pendingTemps()).toEqual([
-            { url: 'https://ex/dav', path: leftover },
+            {
+                url: 'https://ex/dav',
+                username: 'u',
+                path: leftover,
+                uncertain: true,
+            },
         ]);
 
         webdavStore.remove.mockClear();
@@ -2872,18 +2878,91 @@ describe('WebDAV 备份', () => {
         expect(pendingTemps()).toEqual([]);
     });
 
-    it('别的服务器地址留下的残留不在当前服务器上删', async () => {
+    it.each([
+        ['服务器地址不同', { url: 'https://old/dav', username: 'u' }],
+        ['用户名不同', { url: 'https://ex/dav', username: 'other' }],
+    ])('%s的残留不在当前账号上删', async (_name, account) => {
         configureWebdav();
-        mockKv.set(
-            'webdavPendingTemps',
-            JSON.stringify([{ url: 'https://old/dav', path: '/x.part' }]),
-        );
+        const entry = { ...account, path: '/x.part' };
+        mockKv.set('webdavPendingTemps', JSON.stringify([entry]));
 
         await makeBackup().exportBackupToWebdav();
 
         expect(webdavStore.remove).not.toHaveBeenCalled();
+        expect(pendingTemps()).toEqual([entry]);
+    });
+
+    it('结果确定的残留 DELETE 回 404 即移出记录', async () => {
+        configureWebdav();
+        mockKv.set(
+            'webdavPendingTemps',
+            JSON.stringify([
+                { url: 'https://ex/dav', username: 'u', path: '/x.part' },
+            ]),
+        );
+        webdavStore.remove.mockRejectedValueOnce(
+            Object.assign(new Error('WebDAV DELETE: HTTP 404'), {
+                status: 404,
+            }),
+        );
+
+        await makeBackup().exportBackupToWebdav();
+
+        expect(pendingTemps()).toEqual([]);
+    });
+
+    it('结果未知的残留要连续 404 三次才淘汰，期间每次导出都复查', async () => {
+        configureWebdav();
+        mockKv.set(
+            'webdavPendingTemps',
+            JSON.stringify([
+                {
+                    url: 'https://ex/dav',
+                    username: 'u',
+                    path: '/x.part',
+                    uncertain: true,
+                },
+            ]),
+        );
+        webdavStore.remove.mockImplementation(async (path: string) => {
+            if (path === '/x.part') {
+                throw Object.assign(new Error('WebDAV DELETE: HTTP 404'), {
+                    status: 404,
+                });
+            }
+        });
+        const backup = makeBackup();
+        const leftover = () =>
+            (pendingTemps() as { path: string; misses?: number }[]).find(
+                entry => entry.path === '/x.part',
+            );
+
+        await backup.exportBackupToWebdav();
+        expect(leftover()?.misses).toBe(1);
+        await backup.exportBackupToWebdav();
+        expect(leftover()?.misses).toBe(2);
+        await backup.exportBackupToWebdav();
+        expect(leftover()).toBeUndefined();
+        expect(
+            webdavStore.remove.mock.calls.filter(
+                ([path]) => path === '/x.part',
+            ),
+        ).toHaveLength(3);
+    });
+
+    it('上传被服务端明确拒绝的临时文件不标结果未知', async () => {
+        configureWebdav();
+        webdavStore.writeFile.mockRejectedValueOnce(
+            Object.assign(new Error('WebDAV PUT: HTTP 409'), { status: 409 }),
+        );
+        webdavStore.remove.mockReturnValueOnce(new Promise(() => undefined));
+
+        await expect(makeBackup().exportBackupToWebdav()).rejects.toThrow(
+            'HTTP 409',
+        );
+
         expect(pendingTemps()).toEqual([
-            { url: 'https://old/dav', path: '/x.part' },
+            expect.not.objectContaining({ uncertain: true }),
         ]);
     });
 
@@ -2891,7 +2970,9 @@ describe('WebDAV 备份', () => {
         configureWebdav();
         mockKv.set(
             'webdavPendingTemps',
-            JSON.stringify([{ url: 'https://ex/dav', path: '/x.part' }]),
+            JSON.stringify([
+                { url: 'https://ex/dav', username: 'u', path: '/x.part' },
+            ]),
         );
         webdavStore.remove.mockReturnValue(new Promise(() => undefined));
         const controller = new AbortController();

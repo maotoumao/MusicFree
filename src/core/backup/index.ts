@@ -83,11 +83,21 @@ const PENDING_TEMPS_KEY = 'webdavPendingTemps';
 /** 待清理记录的上限：换过服务器的旧记录不该无限留着 */
 const MAX_PENDING_TEMPS = 20;
 
-/** 一条待清理的临时文件：只在同一服务器地址下清理 */
+/**
+ * 一条待清理的临时文件：只在同一服务器地址 + 用户名下清理（不存密码）
+ * uncertain：上传结果未知（取消 / 超时 / 网络中断）——服务端可能还在落盘，DELETE 回 404 不代表它不会再出现，
+ * 要连续 404 满 UNCERTAIN_MISS_LIMIT 次才淘汰；misses 记已见到的 404 次数
+ */
 interface PendingTemp {
     url: string;
+    username: string;
     path: string;
+    uncertain?: boolean;
+    misses?: number;
 }
+
+/** 上传结果未知的残留，DELETE 连续 404 这么多次才确认它不会再出现 */
+const UNCERTAIN_MISS_LIMIT = 3;
 
 function readPendingTemps(): PendingTemp[] {
     const stored = getObject<unknown>(
@@ -99,6 +109,7 @@ function readPendingTemps(): PendingTemp[] {
               (entry): entry is PendingTemp =>
                   isRecord(entry) &&
                   typeof entry.url === 'string' &&
+                  typeof entry.username === 'string' &&
                   typeof entry.path === 'string',
           )
         : [];
@@ -117,6 +128,69 @@ function updatePendingTemps(
     } catch {
         // 见上
     }
+}
+
+/** 记录是否属于这组凭据对应的服务器账号 */
+function isSameAccount(
+    entry: PendingTemp,
+    credentials: WebdavCredentials,
+): boolean {
+    return (
+        entry.url === credentials.url && entry.username === credentials.username
+    );
+}
+
+/**
+ * 按一次 DELETE 的结局更新某条记录：删掉了 → 移除；404 → 结果确定的移除，
+ * 结果未知的累计一次、满 UNCERTAIN_MISS_LIMIT 才移除；其它失败 → 保留
+ */
+function settlePendingTemp(
+    credentials: WebdavCredentials,
+    path: string,
+    outcome: 'deleted' | 'missing' | 'failed',
+): void {
+    if (outcome === 'failed') {
+        return;
+    }
+    updatePendingTemps(entries =>
+        entries.flatMap(entry => {
+            if (!isSameAccount(entry, credentials) || entry.path !== path) {
+                return [entry];
+            }
+            if (outcome === 'deleted' || !entry.uncertain) {
+                return [];
+            }
+            const misses = (entry.misses ?? 0) + 1;
+            return misses >= UNCERTAIN_MISS_LIMIT ? [] : [{ ...entry, misses }];
+        }),
+    );
+}
+
+/** 删除一个远端文件并按结局更新记录；从不抛出 */
+function deletePendingTemp(
+    store: WebdavStore,
+    credentials: WebdavCredentials,
+    path: string,
+): Promise<void> {
+    return Promise.resolve()
+        .then(() => store.remove(path))
+        .then(
+            () => settlePendingTemp(credentials, path, 'deleted'),
+            error =>
+                settlePendingTemp(
+                    credentials,
+                    path,
+                    isGone(error) ? 'missing' : 'failed',
+                ),
+        );
+}
+
+/** 请求失败但拿不到服务端答复（取消、超时、网络中断）：服务端那头的结果未知 */
+function hasUnknownOutcome(error: unknown): boolean {
+    return !(
+        error instanceof Error &&
+        typeof (error as { status?: unknown }).status === 'number'
+    );
 }
 
 function backupCancelled(): Error {
@@ -512,38 +586,24 @@ export class Backup implements IBackup {
     }
 
     /**
-     * 上传前清掉此前导出中断留在同一服务器上的临时文件（有界等待、响应取消）
-     * 删掉或已不在的从记录里移除；没删成的留到下次
+     * 上传前清掉此前导出中断留在同一服务器账号上的临时文件（有界等待、响应取消）
+     * 记录如何更新见 settlePendingTemp；没删成的留到下次
      */
     async #cleanupPendingTemps(
         store: WebdavStore,
         credentials: WebdavCredentials,
         signal: AbortSignal | undefined,
     ): Promise<void> {
-        const leftovers = readPendingTemps().filter(
-            entry => entry.url === credentials.url,
+        const leftovers = readPendingTemps().filter(entry =>
+            isSameAccount(entry, credentials),
         );
         if (leftovers.length === 0) {
             return;
         }
-        const settle = (path: string) =>
-            updatePendingTemps(entries =>
-                entries.filter(
-                    entry =>
-                        entry.url !== credentials.url || entry.path !== path,
-                ),
-            );
         await waitBounded(
             Promise.all(
                 leftovers.map(({ path }) =>
-                    store.remove(path).then(
-                        () => settle(path),
-                        error => {
-                            if (isGone(error)) {
-                                settle(path);
-                            }
-                        },
-                    ),
+                    deletePendingTemp(store, credentials, path),
                 ),
             ),
             signal,
@@ -567,35 +627,39 @@ export class Backup implements IBackup {
         signal: AbortSignal | undefined,
     ): Promise<void> {
         const tempPath = `${WEBDAV_BACKUP_PATH}.${uuidv4()}.part`;
-        const settleTemp = () =>
-            updatePendingTemps(entries =>
-                entries.filter(
-                    entry =>
-                        entry.url !== credentials.url ||
-                        entry.path !== tempPath,
-                ),
-            );
         const discardTemp = (): Promise<void> =>
-            Promise.resolve()
-                .then(() => createWebdavStore(credentials).remove(tempPath))
-                .then(settleTemp, error => {
-                    if (isGone(error)) {
-                        settleTemp();
-                    }
-                });
+            deletePendingTemp(
+                createWebdavStore(credentials),
+                credentials,
+                tempPath,
+            );
         updatePendingTemps(entries => [
             ...entries,
-            { url: credentials.url, path: tempPath },
+            {
+                url: credentials.url,
+                username: credentials.username,
+                path: tempPath,
+            },
         ]);
         try {
             await store.writeFile(tempPath, text, sizeBytes);
         } catch (error) {
+            if (hasUnknownOutcome(error)) {
+                updatePendingTemps(entries =>
+                    entries.map(entry =>
+                        isSameAccount(entry, credentials) &&
+                        entry.path === tempPath
+                            ? { ...entry, uncertain: true }
+                            : entry,
+                    ),
+                );
+            }
             discardTemp();
             throw error;
         }
         try {
             await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
-            settleTemp();
+            settlePendingTemp(credentials, tempPath, 'deleted');
         } catch (error) {
             if (!canFallBackToPut(error)) {
                 discardTemp();
