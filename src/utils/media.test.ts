@@ -89,12 +89,27 @@ describe('pickSimilarMusic', () => {
         ).toBeNull();
     });
 
-    it('别名精确命中优先于原标题 + 歌手回退', () => {
+    it('别名精确且歌手一致优先于原标题 + 歌手回退', () => {
         const target = song('Original Name', '歌手', '中文别名');
         const byOriginal = song('Original Name', '歌手');
-        const byAlias = song('中文别名', '别人');
+        const byAlias = song('中文别名', '歌手');
 
         expect(pickSimilarMusic(target, [byOriginal, byAlias])).toBe(byAlias);
+    });
+
+    it('翻唱撞别名不压过同歌手原曲', () => {
+        const target = song('Original Name', '歌手', '中文别名');
+        const cover = song('中文别名', '翻唱者');
+        const original = song('Original Name', '歌手');
+
+        expect(pickSimilarMusic(target, [cover, original])).toBe(original);
+    });
+
+    it('别名精确但歌手不同：没有更好的候选时仍接受', () => {
+        const target = song('Original Name', '歌手', '中文别名');
+        const cover = song('中文别名', '翻唱者');
+
+        expect(pickSimilarMusic(target, [cover])).toBe(cover);
     });
 
     it('标题不像就拒绝，即使歌手相同', () => {

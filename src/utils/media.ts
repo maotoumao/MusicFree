@@ -160,8 +160,9 @@ function matchDistanceRatio(a: string, b: string): number {
 /**
  * 从别的插件的搜索候选里挑与目标最像的一首：标题（按 similarSearchTitle）是门槛，歌手只负责择优
  * 标题分开算比例，避免「同歌手不同歌」被稀释接受；目标无标题或候选标题都不像则无匹配
- * 优先级：标题（含 alias）精确命中 > 原标题与歌手都完全一致（双方歌手非空，目标带 alias 时的回退）> 模糊命中；
- * 回退不放宽模糊阈值
+ * 分档（档内按标题 + 歌手距离择优）：
+ * 0 标题（含 alias）精确且歌手一致；1 原标题与歌手都完全一致（双方歌手非空，目标带 alias 时的回退）；
+ * 2 标题精确但歌手不同（如撞名的翻唱）；3 模糊命中。回退不放宽模糊阈值
  */
 export function pickSimilarMusic(
     target: MusicItem,
@@ -173,7 +174,7 @@ export function pickSimilarMusic(
     }
     const targetArtist = normalizeMatchText(target.artist);
     const targetOriginalTitle = normalizeMatchText(target.title);
-    /** 档位越小越优先：0=标题精确命中，1=原标题 + 歌手完全一致，2=模糊命中 */
+    /** 档位越小越优先，含义见函数注释 */
     let best: MusicItem | null = null;
     let bestTier = Infinity;
     let bestScore = Infinity;
@@ -183,7 +184,7 @@ export function pickSimilarMusic(
         const titleRatio = matchDistanceRatio(candidateTitle, targetTitle);
         const artistRatio = matchDistanceRatio(candidateArtist, targetArtist);
         let tier: number;
-        if (titleRatio === 0) {
+        if (titleRatio === 0 && candidateArtist === targetArtist) {
             tier = 0;
         } else if (
             targetOriginalTitle &&
@@ -192,8 +193,10 @@ export function pickSimilarMusic(
             candidateArtist === targetArtist
         ) {
             tier = 1;
-        } else if (titleRatio <= SIMILAR_MATCH_DISTANCE_RATIO) {
+        } else if (titleRatio === 0) {
             tier = 2;
+        } else if (titleRatio <= SIMILAR_MATCH_DISTANCE_RATIO) {
+            tier = 3;
         } else {
             continue;
         }
