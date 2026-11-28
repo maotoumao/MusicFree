@@ -112,11 +112,7 @@ export class ErrorLog implements IErrorLog {
     clear(): void {
         this.#records = [];
         this.#hydrated = true;
-        try {
-            this.#persist();
-        } catch {
-            // 与 capture / getRecords 同口径：写盘失败退化为仅内存
-        }
+        this.#persist();
     }
 
     /** 供测试与生命周期收口用：把挂起的写盘立刻落下 */
@@ -143,12 +139,21 @@ export class ErrorLog implements IErrorLog {
         setErrorRecords(this.#records);
     }
 
+    /**
+     * 发布 + 写盘；同步、定时与 flush 共用的唯一写入口，**绝不抛出**
+     * 存储持续失败时，定时回调里抛出的异常会回流到全局错误处理、再记一条、再写失败——
+     * 故失败只退化为仅内存，下次变更再试
+     */
     #persist(): void {
-        this.#lastPersistAt = this.#env.now();
-        // 必须发新引用：重复计数是原地改 #records[0]，发同一个引用时
-        // jotai 会按 Object.is 判无变化、一个订阅者都不通知，页面上的「发生 N 次」永远不动
-        setErrorRecords([...this.#records]);
-        setObject(this.#mmkv, ERROR_LOG_KEY, this.#records);
+        try {
+            this.#lastPersistAt = this.#env.now();
+            // 必须发新引用：重复计数是原地改 #records[0]，发同一个引用时
+            // jotai 会按 Object.is 判无变化、一个订阅者都不通知，页面上的「发生 N 次」永远不动
+            setErrorRecords([...this.#records]);
+            setObject(this.#mmkv, ERROR_LOG_KEY, this.#records);
+        } catch {
+            // 写盘失败：记录仍在内存，页面照常可见
+        }
     }
 
     /**

@@ -322,6 +322,28 @@ describe('记录的身份与写盘', () => {
 
         expect(JSON.parse(mockStore.data.get('records')!)[0].count).toBe(31);
     });
+
+    it('存储持续写失败时，尾部定时器与 flush 都不抛出，记录留在内存', () => {
+        jest.useFakeTimers();
+        const set = jest.spyOn(mockStore.data, 'set').mockImplementation(() => {
+            throw new Error('disk full');
+        });
+        try {
+            const log = makeLog();
+            log.capture({ source: 'render', error: throwing('A') });
+            log.capture({ source: 'render', error: throwing('B', 'at b') });
+
+            expect(() => jest.runOnlyPendingTimers()).not.toThrow();
+            log.capture({ source: 'render', error: throwing('C', 'at c') });
+            expect(() => log.flush()).not.toThrow();
+            expect(log.getRecords()).toHaveLength(3);
+            expect(() => log.clear()).not.toThrow();
+            expect(log.getRecords()).toEqual([]);
+        } finally {
+            set.mockRestore();
+            jest.useRealTimers();
+        }
+    });
 });
 
 describe('极端输入', () => {
