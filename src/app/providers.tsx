@@ -28,6 +28,7 @@ import { navigationRef } from '@/infra/navigation';
 import { colord } from '@/utils/color';
 
 import { DeferredInit } from './deferredInit';
+import { createFocusChangeFilter } from './navigation/focusChange';
 
 import type { View as RNView } from 'react-native';
 
@@ -60,6 +61,12 @@ function onOverlayRenderError(
     }
     showToast(t('feedback.operationFailed'), { type: 'error' });
 }
+
+/**
+ * 导航清场：只在焦点真正变化（切屏、抽屉开合）时关阻断层
+ * 仅移除非焦点路由（如失焦的编辑页保存后自行离栈）不能把当前前台页上开着的面板 / 对话框一并清掉
+ */
+const navigationFocus = createFocusChangeFilter(closeBlockingOverlays);
 
 /** 由 design 语义色构建 react-navigation 主题：根底色/转场随浅深主题走，杜绝白闪 */
 function useNavigationTheme(): Theme {
@@ -119,7 +126,14 @@ export function Providers({ children }: { children: ReactNode }) {
                                     <NavigationContainer
                                         ref={navigationRef}
                                         theme={navTheme}
-                                        onStateChange={closeBlockingOverlays}
+                                        onReady={() =>
+                                            navigationFocus.sync(
+                                                navigationRef.getRootState(),
+                                            )
+                                        }
+                                        onStateChange={
+                                            navigationFocus.onStateChange
+                                        }
                                     >
                                         {children}
                                     </NavigationContainer>
