@@ -72,13 +72,20 @@ class BackupTooLargeError extends Error {
     }
 }
 
-/** MOVE 的这几种状态表示服务端不支持该方法，而不是这次移动失败 */
-function isMoveUnsupported(error: unknown): boolean {
+/** 回退直接 PUT 前等待临时文件删除的上限（ms）；删不掉也照样 PUT，只是不再干等 */
+const TEMP_CLEANUP_WAIT_MS = 5_000;
+
+/**
+ * MOVE 失败后能否退回直接 PUT 正式名：服务端给了答复（带 HTTP 状态）就退，最坏退回原来直接覆盖的行为
+ * 例外：401（换个方法也一样认证不过）、507（空间不够，再 PUT 一份只会更糟）；
+ * 取消 / 超时 / 网络错误不带状态，照常上抛
+ */
+function canFallBackToPut(error: unknown): boolean {
     const status =
         error instanceof Error
             ? (error as { status?: unknown }).status
             : undefined;
-    return status === 405 || status === 501;
+    return typeof status === 'number' && status !== 401 && status !== 507;
 }
 
 /**
@@ -404,8 +411,10 @@ export class Backup implements IBackup {
 
     /**
      * 先传到同目录临时名，再 MOVE 覆盖正式名：上传中断、超时或取消时远端上一份备份保持完好
-     * 服务端不支持 MOVE（405 / 501）时退回直接 PUT 正式名
-     * 临时文件的清理用不带取消信号的连接、且不 await：已取消的信号会把 DELETE 挡回来，
+     * MOVE 被服务端拒绝（见 canFallBackToPut）时退回直接 PUT 正式名；退回前有界地等一次临时文件删除，
+     * 免得配额被它占着导致 PUT 507
+     * 临时文件名按安装固定：中断留下的残留会被下次导出覆盖，不会越积越多
+     * 其余失败路径的清理用不带取消信号的连接、且不 await：已取消的信号会把 DELETE 挡回来，
      * 等它又会让失败结算再拖一份预算
      */
     async #publishToWebdav(
@@ -414,12 +423,11 @@ export class Backup implements IBackup {
         text: string,
         sizeBytes: number,
     ): Promise<void> {
-        const tempPath = `${WEBDAV_BACKUP_PATH}.${uuidv4()}.part`;
-        const discardTemp = () => {
+        const tempPath = `${WEBDAV_BACKUP_PATH}.${getInstallationId()}.part`;
+        const discardTemp = (): Promise<void> =>
             Promise.resolve()
                 .then(() => createWebdavStore(credentials).remove(tempPath))
                 .catch(() => undefined);
-        };
         try {
             await store.writeFile(tempPath, text, sizeBytes);
         } catch (error) {
@@ -429,10 +437,19 @@ export class Backup implements IBackup {
         try {
             await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
         } catch (error) {
-            discardTemp();
-            if (!isMoveUnsupported(error)) {
+            if (!canFallBackToPut(error)) {
+                discardTemp();
                 throw error;
             }
+            const waitLimit = new AbortController();
+            await Promise.race([
+                discardTemp(),
+                delay(TEMP_CLEANUP_WAIT_MS, {
+                    runInBackground: true,
+                    signal: waitLimit.signal,
+                }).catch(() => undefined),
+            ]);
+            waitLimit.abort();
             await store.writeFile(WEBDAV_BACKUP_PATH, text, sizeBytes);
         }
     }
