@@ -90,8 +90,35 @@ function looksLikeHtmlDocument(text: string): boolean {
 }
 
 /** 批量安装的一个待办：URL + 可选「这是对某已装插件的更新」目标标记 */
-/** 一次远程安装：url 取不到源时再试 fallbackUrl（更新时为安装地址） */
-type InstallJob = { url: string; fallbackUrl?: string; updateTarget?: string };
+type InstallJob = { url: string; updateTarget?: string };
+
+/** 一个待更新插件与它的候选来源（按优先级、已去重） */
+type UpdateJob = { platform: string; urls: string[] };
+
+/** 来源元数据：注册记录里与「从哪来、往哪更新」有关的字段 */
+type SourceMeta = Pick<
+    PluginMetaRecord,
+    'srcUrl' | 'installUrl' | 'declaredSrcUrl' | 'lastFetchedUrl'
+>;
+
+/** 换一个候选地址可能就好的更新失败：取不到源、拿到的不是插件、编译失败、平台不符 */
+function isRetryableUpdateFailure(result: InstallResult): boolean {
+    return (
+        !result.ok &&
+        (result.reason === 'network' ||
+            result.reason === 'notPluginSource' ||
+            result.reason === 'parseError' ||
+            result.reason === 'invalid')
+    );
+}
+
+/** 取值里第一个 http(s) 地址 */
+function firstHttpUrl(...values: unknown[]): string | undefined {
+    return values.find(
+        (value): value is string =>
+            typeof value === 'string' && looksLikeHttpUrl(value),
+    );
+}
 
 /** 按输入顺序返回结果的有界并发 map；最多启动 limit 个 worker，fn 必须自行处理异常 */
 async function mapConcurrent<T, R>(
@@ -144,6 +171,38 @@ async function* prefetchInOrder<T, R>(
         }
         yield [item, result];
     }
+}
+
+/**
+ * 一次安装 / 更新 / 收养后的来源元数据
+ * - srcUrl：安装地址（1.0 语义）；更新沿用原值，本地文件装的取插件声明值
+ * - installUrl：最初的网络安装地址，更新沿用（旧记录没有该字段，其 srcUrl 就是安装地址）
+ * - declaredSrcUrl：本次编译读到的声明值（未声明记 null）
+ * - lastFetchedUrl：本次取到源码的地址
+ */
+function sourceMetaOf(
+    definition: PluginDefinition,
+    fetchUrl: string | undefined,
+    existing: PluginMetaRecord | undefined,
+    isUpdate: boolean,
+): SourceMeta {
+    return {
+        srcUrl: isUpdate
+            ? existing?.srcUrl ?? fetchUrl
+            : fetchUrl ?? definition.srcUrl,
+        installUrl: isUpdate
+            ? existing?.installUrl ?? existing?.srcUrl ?? fetchUrl
+            : fetchUrl,
+        declaredSrcUrl: firstHttpUrl(definition.srcUrl) ?? null,
+        lastFetchedUrl: fetchUrl,
+    };
+}
+
+/** 去掉值为 undefined 的键：展开覆盖时不把已有字段抹成 undefined */
+function withoutUndefined<T extends object>(value: T): Partial<T> {
+    return Object.fromEntries(
+        Object.entries(value).filter(([, field]) => field !== undefined),
+    ) as Partial<T>;
 }
 
 export class PluginManager implements IPluginManager, IPluginTransfer {
@@ -285,10 +344,17 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         }
 
         const hash = CryptoJS.SHA256(source).toString();
-        // 幂等：同 platform 同源码 → 已装，不重写盘
+        const sourceMeta = sourceMetaOf(
+            definition,
+            srcUrl,
+            existing,
+            updateTarget !== undefined,
+        );
+        // 幂等：同 platform 同源码 → 已装，不重写盘；但来源元数据照样更新（换了地址重装、或更新确认了新地址可用）
         if (existing && existing.hash === hash) {
             // 若此前卸载在删注册表处失败留了删除意图，这里撤销（插件其实还在）
             this.#clearTombstone([existing.file]);
+            this.#refreshSourceMeta(platform, existing, sourceMeta);
             return { ok: true, platform, alreadyInstalled: true };
         }
         // 降级拦截：已装版本更新 → 拒装（开关开则放行）
@@ -310,18 +376,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // （文件在、注册表未写、无待删标记 → 启动对账收养恢复；若留着标记会被误当未完成的卸载删掉）
         this.#clearTombstone([file]);
 
-        // 更新沿用原安装地址（升级前的记录没有该字段，其 srcUrl 当时就是安装地址）；显式安装记这次的地址
-        const installUrl =
-            updateTarget !== undefined
-                ? existing?.installUrl ?? existing?.srcUrl ?? srcUrl
-                : srcUrl;
         const record = this.#buildRecord(
             file,
             hash,
             definition,
             supportedMethods,
-            srcUrl,
-            installUrl,
+            sourceMeta,
         );
         if (!this.#persistRecord(platform, record)) {
             // 写注册表失败：恢复删除意图再删文件，别留下会被收养的孤儿
@@ -632,6 +692,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                     hash,
                     definition,
                     supportedMethods,
+                    sourceMetaOf(definition, undefined, undefined, false),
                 );
             } catch {
                 quarantineFiles.push(file);
@@ -680,60 +741,95 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     async update(platform: string): Promise<InstallResult> {
         await this.#ready;
         const plugin = this.getByPlatform(platform);
-        const job = plugin ? this.#updateJob(plugin) : null;
-        if (!job) {
-            return { ok: false, reason: 'invalid' };
-        }
-        return (
-            (await this.#installMany([job]))[0] ?? {
-                ok: false,
-                reason: 'invalid',
-            }
-        );
+        const [result] = plugin ? await this.#updatePlugins([plugin]) : [];
+        return result ?? { ok: false, reason: 'invalid' };
     }
 
     async updateAll(): Promise<InstallResult[]> {
         await this.#ready;
-        const jobs = this.getAll().flatMap(plugin => {
-            const job = this.#updateJob(plugin);
-            return job ? [job] : [];
-        });
-        return this.#installMany(jobs);
+        return this.#updatePlugins(this.getAll());
     }
 
     /** 更新选中的插件：仅重装有更新源的选中项，无源的静默跳过 */
     async updateMany(platforms: string[]): Promise<InstallResult[]> {
         await this.#ready;
         const selected = new Set(platforms);
-        const jobs = this.getAll().flatMap(plugin => {
-            const job = selected.has(plugin.platform)
-                ? this.#updateJob(plugin)
-                : null;
-            return job ? [job] : [];
-        });
-        return this.#installMany(jobs);
+        return this.#updatePlugins(
+            this.getAll().filter(plugin => selected.has(plugin.platform)),
+        );
     }
 
     /**
-     * 插件的更新源：已加载实例里声明的 http(s) srcUrl 优先（升级前装的记录可能只存了安装地址），
-     * 其次注册记录的 srcUrl；声明地址取不到源时回退安装地址。没有任何地址返回 null
+     * 逐个插件按候选来源更新：首个候选有界并发预取，按顺序提交；
+     * 取源失败、拿到的不是插件、编译失败或平台不符就换下一个候选，全部失败报第一个的原因
+     * 没有任何候选的插件不出结果
      */
-    #updateJob(plugin: Plugin): InstallJob | null {
-        const declared = plugin.definition?.srcUrl;
-        const url =
-            typeof declared === 'string' && looksLikeHttpUrl(declared)
-                ? declared
-                : plugin.srcUrl;
-        if (!url) {
-            return null;
+    async #updatePlugins(plugins: readonly Plugin[]): Promise<InstallResult[]> {
+        const jobs: UpdateJob[] = [];
+        for (const plugin of plugins) {
+            const urls = await this.#updateCandidates(plugin);
+            if (urls.length > 0) {
+                jobs.push({ platform: plugin.platform, urls });
+            }
         }
-        const fallback =
-            this.#meta.getMeta(plugin.platform)?.installUrl ?? plugin.srcUrl;
-        return {
-            url,
-            updateTarget: plugin.platform,
-            ...(fallback && fallback !== url ? { fallbackUrl: fallback } : {}),
+        const results: InstallResult[] = [];
+        for await (const [job, first] of prefetchInOrder(
+            jobs,
+            FETCH_CONCURRENCY,
+            pending => this.#fetchSource(pending.urls[0]!),
+        )) {
+            let firstFailure: InstallResult | undefined;
+            let settled: InstallResult | undefined;
+            for (let i = 0; i < job.urls.length && !settled; i += 1) {
+                const url = job.urls[i]!;
+                const fetched = i === 0 ? first : await this.#fetchSource(url);
+                const result = fetched.ok
+                    ? await this.#install(fetched.source, url, job.platform)
+                    : fetched;
+                if (isRetryableUpdateFailure(result)) {
+                    firstFailure ??= result;
+                } else {
+                    settled = result;
+                }
+            }
+            const outcome = settled ?? firstFailure;
+            if (outcome) {
+                results.push(outcome);
+            }
+        }
+        return results;
+    }
+
+    /**
+     * 插件的更新候选（http(s)、去重、按优先级）：
+     * 已加载实例声明的 srcUrl → 记录里的声明值 →（旧记录两者都没有时先加载已装源码读出声明值）
+     * → 安装地址
+     * 插件作者靠改 srcUrl 迁址，故声明值优先；安装地址兜住「声明地址在本地网络不可达、经镜像安装」的用户
+     */
+    async #updateCandidates(plugin: Plugin): Promise<string[]> {
+        const record = this.#meta.getMeta(plugin.platform);
+        const urls: string[] = [];
+        const push = (value: unknown) => {
+            const url = firstHttpUrl(value);
+            if (url !== undefined && !urls.includes(url)) {
+                urls.push(url);
+            }
         };
+        // 经函数读：load() 之后 definition 会变，不能沿用前面的类型收窄
+        const declared = () => plugin.definition?.srcUrl;
+        push(declared());
+        push(record?.declaredSrcUrl);
+        if (
+            plugin.definition === undefined &&
+            record !== undefined &&
+            record.declaredSrcUrl === undefined
+        ) {
+            await plugin.load().catch(() => undefined);
+            push(declared());
+        }
+        push(record?.installUrl);
+        push(record?.srcUrl ?? plugin.srcUrl);
+        return urls;
     }
 
     async autoUpdate(): Promise<void> {
@@ -815,8 +911,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const seenSrc = new Set<string>();
         for (const platform of this.getOrder()) {
             const plugin = this.getByPlatform(platform);
-            // 与更新同一取址规则：声明地址优先
-            const srcUrl = plugin ? this.#updateJob(plugin)?.url : undefined;
+            // 优先本机确认取得到源的地址，保证本机能更新的插件在新设备也能装回
+            const record = this.#meta.getMeta(platform);
+            const srcUrl = firstHttpUrl(
+                record?.lastFetchedUrl,
+                record?.declaredSrcUrl,
+                record?.installUrl,
+                plugin?.srcUrl,
+            );
             if (srcUrl && looksLikeHttpUrl(srcUrl) && !seenSrc.has(srcUrl)) {
                 seenSrc.add(srcUrl);
                 installed.push({
@@ -865,11 +967,23 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         let pluginsInstalled = 0;
         let pluginsSkipped = 0;
         const pluginInstallFailures: PluginInstallFailure[] = [];
-        const installedSrc = new Set(
-            this.getAll()
-                .map(plugin => plugin.srcUrl)
-                .filter((url): url is string => url !== undefined),
-        );
+        // 每个已装插件的全部已知地址：备份里记的可能是其中任意一个
+        const installedSrc = new Set<string>();
+        for (const plugin of this.getAll()) {
+            const record = this.#meta.getMeta(plugin.platform);
+            for (const url of [
+                plugin.srcUrl,
+                plugin.definition?.srcUrl,
+                record?.srcUrl,
+                record?.installUrl,
+                record?.declaredSrcUrl,
+                record?.lastFetchedUrl,
+            ]) {
+                if (typeof url === 'string' && url.length > 0) {
+                    installedSrc.add(url);
+                }
+            }
+        }
         const pending: PluginsTransfer['installed'][number][] = [];
         for (const entry of input.installed) {
             // 快速路径：同 srcUrl 已装 → 跳过、免联网
@@ -983,8 +1097,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         hash: string,
         definition: PluginDefinition,
         supportedMethods: string[],
-        srcUrl?: string,
-        installUrl?: string,
+        sourceMeta: SourceMeta,
     ): PluginMetaRecord {
         return {
             file,
@@ -992,13 +1105,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             version: definition.version,
             author: definition.author,
             description: definition.description,
-            // 更新源以插件自己声明的为准：插件作者靠改 srcUrl 迁址，安装地址只在未声明时兜底
-            srcUrl:
-                typeof definition.srcUrl === 'string' &&
-                looksLikeHttpUrl(definition.srcUrl)
-                    ? definition.srcUrl
-                    : srcUrl ?? definition.srcUrl,
-            ...(installUrl !== undefined ? { installUrl } : {}),
+            ...withoutUndefined(sourceMeta),
             appVersion: definition.appVersion,
             supportedMethods,
             // raw 存（可含 legacy 'sheet'），在方法调用边界归一化
@@ -1024,7 +1131,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
      */
     async #installMany(jobs: InstallJob[]): Promise<InstallResult[]> {
         const fetched = await mapConcurrent(jobs, FETCH_CONCURRENCY, job =>
-            this.#fetchJobSource(job),
+            this.#fetchSource(job.url),
         );
         const results: InstallResult[] = [];
         for (let i = 0; i < jobs.length; i += 1) {
@@ -1037,7 +1144,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 item.ok
                     ? await this.#install(
                           item.source,
-                          item.url,
+                          job.url,
                           job.updateTarget,
                       )
                     : item,
@@ -1046,23 +1153,30 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         return results;
     }
 
-    /** 按任务取源：主地址失败且有回退地址时再试一次；成功时带回实际取到源的地址 */
-    async #fetchJobSource(
-        job: InstallJob,
-    ): Promise<
-        | Extract<InstallResult, { ok: false }>
-        | { ok: true; source: string; url: string }
-    > {
-        const primary = await this.#fetchSource(job.url);
-        if (primary.ok) {
-            return { ...primary, url: job.url };
+    /**
+     * 同源码重装时只刷新来源元数据：不重写源码、不重编译
+     * 安装地址变了才重新发布实例（列表里显示的地址要跟上）；写注册表失败不影响「已装」的结论
+     */
+    #refreshSourceMeta(
+        platform: string,
+        existing: PluginMetaRecord,
+        sourceMeta: SourceMeta,
+    ): void {
+        const next = { ...existing, ...withoutUndefined(sourceMeta) };
+        if (
+            next.srcUrl === existing.srcUrl &&
+            next.installUrl === existing.installUrl &&
+            next.declaredSrcUrl === existing.declaredSrcUrl &&
+            next.lastFetchedUrl === existing.lastFetchedUrl
+        ) {
+            return;
         }
-        if (job.fallbackUrl === undefined) {
-            return primary;
+        if (
+            this.#persistRecord(platform, next) &&
+            next.srcUrl !== existing.srcUrl
+        ) {
+            this.#publish(platform, this.#createPlugin(platform, next));
         }
-        const fallback = await this.#fetchSource(job.fallbackUrl);
-        // 两边都失败时报主地址的原因：那是用户看到的更新源
-        return fallback.ok ? { ...fallback, url: job.fallbackUrl } : primary;
     }
 
     /** 从远程 .js URL 安装单个插件 */

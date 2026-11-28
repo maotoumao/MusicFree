@@ -35,13 +35,20 @@ export interface PluginMetaRecord {
     version?: string;
     author?: string;
     description?: string;
-    /** 更新来源 URL：插件声明了 http(s) srcUrl 就是声明值，否则是安装地址 */
+    /** 安装地址（本地文件装的则为插件声明值）；更新不改写它 */
     srcUrl?: string;
     /**
-     * 从网络安装时的实际地址（如镜像）；声明地址取不到源时回退用它
-     * 只存在于此字段加入之后安装 / 更新过的记录
+     * 最初从网络安装时的地址（如镜像），更新沿用不变；声明地址都取不到源时回退用它
+     * 以下三项只存在于加入这些字段之后安装 / 更新 / 收养过的记录
      */
     installUrl?: string;
+    /**
+     * 最近一次编译时插件声明的 http(s) srcUrl；null = 编译过但没声明
+     * 缺省（undefined）= 旧记录，没记过声明值
+     */
+    declaredSrcUrl?: string | null;
+    /** 最近一次成功取到并装上（或确认已装）源码的地址 */
+    lastFetchedUrl?: string;
     /** 插件要求的 app 版本（启动免编译判版本） */
     appVersion?: string;
     /** 实现了哪些方法（规范名，deprecated 旧名经 fallback 表归一；免编译过滤能力） */

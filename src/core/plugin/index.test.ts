@@ -80,10 +80,11 @@ jest.mock('@/infra/storage', () => {
 });
 
 const mockList = jest.fn<Promise<string[]>, []>(() => Promise.resolve([]));
+const mockRead = jest.fn<Promise<string>, [string]>(() => Promise.resolve(''));
 jest.mock('./sourceStore', () => ({
     PluginSourceStore: class {
         list = mockList;
-        read = jest.fn(() => Promise.resolve(''));
+        read = (file: string) => mockRead(file);
         save = jest.fn(() => Promise.resolve());
         remove = jest.fn(() => Promise.resolve());
     },
@@ -210,6 +211,8 @@ beforeEach(() => {
     configWatchers.clear();
     mockList.mockReset();
     mockList.mockResolvedValue([]);
+    mockRead.mockReset();
+    mockRead.mockResolvedValue('');
     axiosGet.mockReset();
     (config.get as jest.Mock).mockClear();
     setPlugins(new Map());
@@ -434,22 +437,13 @@ describe('网络地址安装：先看内容再决定怎么装', () => {
 });
 
 describe('更新源', () => {
-    it('插件声明了 http(s) srcUrl：以声明值为更新源，而非安装地址', async () => {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://old/a.js': JSON.stringify({
-                platform: 'pa',
-                version: '1.0.0',
-                srcUrl: 'https://new/a.js',
-            }),
-        });
+    const MIRROR = 'https://mirror/a.js';
+    const OFFICIAL = 'https://official/a.js';
 
-        await manager.installFromUrl('https://old/a.js');
-
-        expect(
-            manager.getAll().find(plugin => plugin.platform === 'pa')?.srcUrl,
-        ).toBe('https://new/a.js');
-    });
+    /** 声明了官方地址的插件源码 */
+    function declaring(version: string, srcUrl: string | undefined = OFFICIAL) {
+        return JSON.stringify({ platform: 'pa', version, srcUrl });
+    }
 
     /** 实际请求过的源地址（去掉附加的查询串） */
     function requested(): string[] {
@@ -458,95 +452,201 @@ describe('更新源', () => {
         );
     }
 
-    it('经镜像安装：更新先试声明地址，取不到再回退安装地址', async () => {
-        const manager = await setupFresh();
-        const source = (version: string) =>
-            JSON.stringify({
-                platform: 'pa',
-                version,
-                srcUrl: 'https://official/a.js',
-            });
-        routeHttp({ 'https://mirror/a.js': source('1.0.0') });
-        await manager.installFromUrl('https://mirror/a.js');
+    function storedMeta(platform = 'pa'): Record<string, unknown> {
+        return JSON.parse(
+            registry.get('plugin-meta')!.getString(`${platform}.meta`)!,
+        );
+    }
 
-        // 声明地址不可达（未注册路由），镜像上有新版
-        routeHttp({ 'https://mirror/a.js': source('2.0.0') });
+    async function installFromMirror(): Promise<PluginManager> {
+        const manager = await setupFresh();
+        routeHttp({ [MIRROR]: declaring('1.0.0') });
+        await manager.installFromUrl(MIRROR);
         axiosGet.mockClear();
+        return manager;
+    }
+
+    it('安装时记下安装地址、声明地址与取源地址；srcUrl 仍是安装地址', async () => {
+        const manager = await installFromMirror();
+
+        expect(storedMeta()).toMatchObject({
+            srcUrl: MIRROR,
+            installUrl: MIRROR,
+            declaredSrcUrl: OFFICIAL,
+            lastFetchedUrl: MIRROR,
+        });
+        expect(manager.getAll()[0]?.srcUrl).toBe(MIRROR);
+    });
+
+    it('声明地址可达时只请求它，之后记为最近取源地址；安装地址不变', async () => {
+        const manager = await installFromMirror();
+        routeHttp({ [OFFICIAL]: declaring('2.0.0') });
+
+        await expect(manager.update('pa')).resolves.toEqual({
+            ok: true,
+            platform: 'pa',
+        });
+
+        expect(requested()).toEqual([OFFICIAL]);
+        expect(storedMeta()).toMatchObject({
+            srcUrl: MIRROR,
+            installUrl: MIRROR,
+            lastFetchedUrl: OFFICIAL,
+        });
+    });
+
+    it.each([
+        ['取不到源', {}],
+        ['拿到的编译不了', { [OFFICIAL]: 'not json' }],
+        ['平台不符', { [OFFICIAL]: JSON.stringify({ platform: 'other' }) }],
+    ] as const)('声明地址%s时继续试安装地址', async (_name, officialRoute) => {
+        const manager = await installFromMirror();
+        routeHttp({ ...officialRoute, [MIRROR]: declaring('2.0.0') });
+
+        await expect(manager.updateAll()).resolves.toEqual([
+            { ok: true, platform: 'pa' },
+        ]);
+        expect(requested()).toEqual([OFFICIAL, MIRROR]);
+        expect(manager.getAll()[0]?.version).toBe('2.0.0');
+    });
+
+    it('全部候选都失败时报第一个的原因', async () => {
+        const manager = await installFromMirror();
+        routeHttp({ [MIRROR]: 'not json' });
+
         const [result] = await manager.updateAll();
 
-        expect(requested()).toEqual([
-            'https://official/a.js',
-            'https://mirror/a.js',
-        ]);
-        expect(result).toEqual({ ok: true, platform: 'pa' });
-        const updated = manager
-            .getAll()
-            .find(plugin => plugin.platform === 'pa');
-        expect(updated?.version).toBe('2.0.0');
-        expect(updated?.srcUrl).toBe('https://official/a.js');
-
-        // 再次更新时安装地址仍在：回退链没有因为上一次更新而丢掉
-        routeHttp({ 'https://mirror/a.js': source('3.0.0') });
-        axiosGet.mockClear();
-        await manager.update('pa');
-        expect(requested()).toEqual([
-            'https://official/a.js',
-            'https://mirror/a.js',
-        ]);
+        expect(result).toMatchObject({ ok: false, reason: 'network' });
+        expect(requested()).toEqual([OFFICIAL, MIRROR]);
     });
 
-    it('声明地址可达时只请求声明地址', async () => {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://mirror/a.js': JSON.stringify({
-                platform: 'pa',
+    it('冷启动自动更新：实例尚未加载，也按记录里的声明地址先试', async () => {
+        await installFromMirror();
+        const file = storedMeta().file as string;
+        mockList.mockResolvedValue([file]);
+        setConfig('basic.autoUpdatePlugin', true);
+        const restarted = new PluginManager({ config });
+        await restarted.setup();
+        expect(restarted.getAll()[0]?.definition).toBeUndefined();
+        routeHttp({});
+        axiosGet.mockClear();
+
+        await restarted.autoUpdate();
+
+        expect(requested()).toEqual([OFFICIAL, MIRROR]);
+        expect(mockRead).not.toHaveBeenCalled();
+    });
+
+    it('升级前的旧记录（没记声明值）：先加载已装源码读出声明地址', async () => {
+        registry.get('plugin-meta')!.set(
+            'pa.meta',
+            JSON.stringify({
+                file: 'old.js',
+                hash: 'h',
                 version: '1.0.0',
-                srcUrl: 'https://official/a.js',
+                srcUrl: MIRROR,
+                supportedMethods: [],
             }),
-            'https://official/a.js': JSON.stringify({
-                platform: 'pa',
-                version: '2.0.0',
-                srcUrl: 'https://official/a.js',
-            }),
-        });
-        await manager.installFromUrl('https://mirror/a.js');
-        axiosGet.mockClear();
+        );
+        mockList.mockResolvedValue(['old.js']);
+        mockRead.mockResolvedValue(declaring('1.0.0'));
+        const manager = await setupFresh();
+        routeHttp({});
 
-        await manager.update('pa');
+        await manager.updateAll();
 
-        expect(requested()).toEqual(['https://official/a.js']);
+        expect(requested()).toEqual([OFFICIAL, MIRROR]);
     });
 
-    it('升级前的记录只存了安装地址：更新取已加载实例里的声明地址，失败再回退记录地址', async () => {
+    it('已加载实例的声明地址排在最前', async () => {
         const manager = await setupFresh();
         seedPlugins([
             fakePlugin('a', {
-                srcUrl: 'https://mirror/a.js',
-                definition: {
-                    platform: 'a',
-                    srcUrl: 'https://official/a.js',
-                },
+                srcUrl: MIRROR,
+                definition: { platform: 'a', srcUrl: OFFICIAL },
             } as Partial<Plugin>),
         ]);
         routeHttp({});
 
         await manager.updateAll();
 
-        expect(requested()).toEqual([
-            'https://official/a.js',
-            'https://mirror/a.js',
-        ]);
+        expect(requested()).toEqual([OFFICIAL, MIRROR]);
     });
 
-    it('插件未声明 srcUrl：回落安装地址', async () => {
+    it('同源码从新地址重装：不重写源码，但来源元数据更新', async () => {
+        const manager = await installFromMirror();
+        routeHttp({ 'https://mirror2/a.js': declaring('1.0.0') });
+
+        await expect(
+            manager.installFromUrl('https://mirror2/a.js'),
+        ).resolves.toEqual([
+            { ok: true, platform: 'pa', alreadyInstalled: true },
+        ]);
+
+        expect(storedMeta()).toMatchObject({
+            srcUrl: 'https://mirror2/a.js',
+            installUrl: 'https://mirror2/a.js',
+            lastFetchedUrl: 'https://mirror2/a.js',
+        });
+        expect(manager.getAll()[0]?.srcUrl).toBe('https://mirror2/a.js');
+    });
+
+    it('备份导出最近取到源的地址，本机确认可用', async () => {
+        const manager = await installFromMirror();
+
+        const snapshot = await manager.snapshotPlugins();
+
+        expect(snapshot.installed.map(entry => entry.srcUrl)).toEqual([MIRROR]);
+    });
+
+    it('1.0 旧记录 + 声明地址不可达：恢复本机快照时跳过而非报失败', async () => {
+        registry.get('plugin-meta')!.set(
+            'pa.meta',
+            JSON.stringify({
+                file: 'old.js',
+                hash: 'h',
+                version: '1.0.0',
+                srcUrl: MIRROR,
+                supportedMethods: [],
+            }),
+        );
+        mockList.mockResolvedValue(['old.js']);
+        mockRead.mockResolvedValue(declaring('1.0.0'));
+        const manager = await setupFresh();
+        // 实例已加载：声明地址进入已知地址集合
+        await manager.getAll()[0]!.load();
+        const snapshot = await manager.snapshotPlugins();
+        routeHttp({});
+        axiosGet.mockClear();
+
+        const result = await manager.restorePlugins(snapshot);
+
+        expect(result).toMatchObject({
+            pluginsSkipped: 1,
+            pluginInstallFailures: [],
+        });
+        expect(axiosGet).not.toHaveBeenCalled();
+
+        // 备份里记的是声明地址（来自别的设备）也认得
+        const fromElsewhere = await manager.restorePlugins(
+            transfer({ installed: [{ srcUrl: OFFICIAL, enabled: true }] }),
+        );
+        expect(fromElsewhere).toMatchObject({
+            pluginsSkipped: 1,
+            pluginInstallFailures: [],
+        });
+    });
+
+    it('插件未声明 srcUrl：只有安装地址一个候选', async () => {
         const manager = await setupFresh();
         routeHttp({ 'https://ex/b.js': pluginSource('pb') });
-
         await manager.installFromUrl('https://ex/b.js');
+        axiosGet.mockClear();
 
-        expect(
-            manager.getAll().find(plugin => plugin.platform === 'pb')?.srcUrl,
-        ).toBe('https://ex/b.js');
+        await manager.update('pb');
+
+        expect(storedMeta('pb')).toMatchObject({ declaredSrcUrl: null });
+        expect(requested()).toEqual(['https://ex/b.js']);
     });
 });
 
