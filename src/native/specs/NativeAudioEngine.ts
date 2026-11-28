@@ -22,8 +22,8 @@ export type PlaybackState =
 /** 音源流类型，决定原生用哪条 MediaSource。 */
 export type StreamType = 'progressive' | 'hls' | 'dash';
 
-/** 远程控制命令（通知/锁屏/蓝牙/车机）。play/pause/seek 由引擎直接处理不外发；此处仅列 JS 需响应的。 */
-export type RemoteCommand = 'next' | 'prev' | 'stop' | 'duck';
+/** 远程控制命令（通知/锁屏/蓝牙/车机）。play/pause 由引擎直接执行后再外发，JS 只同步意图；seek 不外发。 */
+export type RemoteCommand = 'next' | 'prev' | 'stop' | 'play' | 'pause' | 'duck';
 
 /** 槽的瘦身份 + 展示信息；完整 musicItem 留在 JS，不跨桥。 */
 export interface AudioItem {

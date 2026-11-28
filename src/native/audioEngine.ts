@@ -95,6 +95,10 @@ export enum RemoteCommand {
     Prev = 'prev',
     /** 停止（通知划走 / 停止键） */
     Stop = 'stop',
+    /** 原生已开始播放（耳机 / 通知等远程恢复）；JS 只同步意图 */
+    Play = 'play',
+    /** 原生已暂停（耳机 / 通知等远程暂停、拔耳机、音频焦点永久丢失）；JS 只同步意图 */
+    Pause = 'pause',
     /** 短暂避让：其他 app 抢占焦点时降低音量 */
     Duck = 'duck',
 }

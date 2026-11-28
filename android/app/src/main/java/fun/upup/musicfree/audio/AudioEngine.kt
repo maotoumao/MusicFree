@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -117,7 +118,7 @@ object AudioEngine {
         fun onEmbeddedArtwork(item: SlotItem, uri: String)
         /** 请 JS 解析某槽音源；JS 解析完调 provideSource(requestId) 回填。 */
         fun onResolveSource(requestId: Int, item: SlotItem)
-        /** 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）。 */
+        /** 远程控制（通知/锁屏/蓝牙）：next/prev/stop 交 JS（队列 SoT 在 JS）；play/pause 为原生已执行的意图变化，供 JS 同步。 */
         fun onRemote(command: String)
         /** 通知栏自定义按钮被点击；原生不解释含义，由 JS 按当前状态决策。 */
         fun onCustomNotificationButton(button: String)
@@ -220,6 +221,13 @@ object AudioEngine {
     private var equalizer: Equalizer? = null
     private var eqEnabled = false
     private var eqUnavailable = false
+
+    /**
+     * 远程上/下一首的往返保活：暂停态 ExoPlayer 已放掉自己的唤醒锁，蓝牙按键分发也不持锁，
+     * 「主线程 → JS → setAudio」途中 CPU 可能休眠。到达时持锁（带超时兜底），setAudio 落地或停止时放掉，
+     * 之后由 ExoPlayer 按播放态自行持锁
+     */
+    private var remoteSkipWakeLock: PowerManager.WakeLock? = null
 
     val mediaSession: MediaSession?
         get() = session
@@ -324,9 +332,20 @@ object AudioEngine {
             .build()
         p.addListener(playerListener)
         player = p
+        remoteSkipWakeLock = (appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MusicFree:remoteSkip")
+            ?.apply { setReferenceCounted(false) }
         // 包一层拦截远程 prev/next/stop：恒显 prev/next 按钮 + 交 JS（队列 SoT 在 JS）
         val forwarding = MusicFreeForwardingPlayer(p) { cmd ->
-            if (cmd == MusicFreeForwardingPlayer.CMD_STOP) stop() // 引擎完整 stop（stopped/seek0/emitState）
+            when (cmd) {
+                MusicFreeForwardingPlayer.CMD_STOP -> stop() // 引擎完整 stop（stopped/seek0/emitState）
+                MusicFreeForwardingPlayer.CMD_NEXT, MusicFreeForwardingPlayer.CMD_PREV -> {
+                    remoteSkipWakeLock?.acquire(REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS)
+                    ensureServiceBound() // 暂停久了服务可能已退出前台或被销毁：切歌前先把通知托管恢复
+                }
+                // 会话直接驱动播放器出声，绕过了 play() 里的绑定，这里补上，免得出声却没有通知
+                MusicFreeForwardingPlayer.CMD_PLAY -> ensureServiceBound()
+            }
             listener?.onRemote(cmd)
         }
         // 通知点击主体拉起 MainActivity 把 app 带到前台（singleTask：热态回前台、冷态启动）
@@ -468,6 +487,7 @@ object AudioEngine {
             p.currentMediaItemIndex == 0 && p.mediaItemCount >= 2
         ) {
             advanceToPrefetched(p, item, autoPlay, next)
+            releaseRemoteSkipWakeLock()
             return@runOnMain
         }
         // 整体重建两槽：先建 curr source（不碰 slots）；不支持的 streamType 直接失败，别发布无法播的槽
@@ -480,6 +500,7 @@ object AudioEngine {
             p.clearMediaItems() // 别让旧曲继续播：状态是 error，声音也要停
             listener?.onError(item, SLOT_CURRENT, ERR_UNSUPPORTED, "unsupported streamType: ${item.streamType}")
             emitState()
+            releaseRemoteSkipWakeLock()
             return@runOnMain
         }
         loading = true
@@ -501,6 +522,7 @@ object AudioEngine {
         p.setMediaSources(sources)
         p.prepare()
         p.playWhenReady = autoPlay
+        releaseRemoteSkipWakeLock()
     }
 
     /**
@@ -590,6 +612,7 @@ object AudioEngine {
         p.stop()
         p.seekTo(0)
         emitState()
+        releaseRemoteSkipWakeLock()
     }
 
     fun seekTo(seconds: Double) = runOnMain {
@@ -621,6 +644,7 @@ object AudioEngine {
         cancelStalePending()
         p.clearMediaItems()
         emitState()
+        releaseRemoteSkipWakeLock()
     }
 
     /** JS resolver 回填；source=null 或 requestId 对不上(stale/已取消)则该次解析失败；首个结果胜出。 */
@@ -668,6 +692,11 @@ object AudioEngine {
         equalizer = null
         simpleCache?.release()
         simpleCache = null
+        releaseRemoteSkipWakeLock()
+    }
+
+    private fun releaseRemoteSkipWakeLock() {
+        remoteSkipWakeLock?.let { if (it.isHeld) it.release() }
     }
 
     /**
@@ -851,7 +880,14 @@ object AudioEngine {
             }
             emitState()
         }
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = emitState()
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // 原生自行暂停（拔耳机 / 音频焦点永久丢失 / 被抑制过久）JS 无从得知，按远程暂停上报以同步播放意图；
+            // 瞬时焦点丢失只置 suppression、不改 playWhenReady，系统会自动恢复，不在此列
+            if (!playWhenReady && reason in NATIVE_PAUSE_REASONS) {
+                listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE)
+            }
+            emitState()
+        }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // 只在自然过渡(AUTO)发 onAudioEnd；主动 setAudio/setNext 不发
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
@@ -1213,7 +1249,8 @@ object AudioEngine {
         val s = currentState()
         if (s == lastState) return
         lastState = s
-        listener?.onStateChanged(s)    }
+        listener?.onStateChanged(s)
+    }
 
     private fun currentState(): String {
         val p = player ?: return "idle"
@@ -1290,6 +1327,12 @@ object AudioEngine {
     private const val MIN_PROGRESS_MS = 100L
     private const val PROGRESS_TAIL_MS = 1000L
     private const val RESOLVE_TIMEOUT_MS = 25_000L
+    private const val REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS = 10_000L
+    private val NATIVE_PAUSE_REASONS = setOf(
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG,
+    )
     // 缺省浏览器式 UA，规避部分源对默认客户端 UA 的拦截
     private const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
