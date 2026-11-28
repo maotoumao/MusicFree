@@ -296,6 +296,49 @@ test('预设回读失败 → 之后改单段仍把整条曲线重申到原生', 
     ]);
 });
 
+test('整条重申有段写失败 → 保留待同步，下次单段编辑再整条重申', async () => {
+    engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
+    const fx = new AudioEffect({ config: makeConfig() });
+    await fx.setup();
+    engine.eqSetBandGain.mockClear();
+
+    engine.eqSetBandGain.mockRejectedValueOnce(new Error('bridge'));
+    await fx.resetEqualizer();
+    engine.eqSetBandGain.mockClear();
+    await fx.setEqualizerBandGain(1, 300);
+
+    expect(engine.eqSetBandGain.mock.calls).toEqual([
+        [0, 0],
+        [1, 300],
+    ]);
+});
+
+test('预设写入前开始的整条重申迟到完成，不清掉预设造成的分叉', async () => {
+    engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
+    engine.eqGetPresets.mockResolvedValueOnce(['Rock']);
+    const fx = new AudioEffect({ config: makeConfig() });
+    await fx.setup();
+
+    let finishBand: () => void = () => {};
+    engine.eqSetBandGain.mockReturnValueOnce(
+        new Promise<void>(res => {
+            finishBand = res;
+        }),
+    );
+    const resetting = fx.resetEqualizer(); // 第 0 段迟迟未确认
+    engine.eqGetBands.mockRejectedValueOnce(new Error('bridge'));
+    await fx.applyEqualizerPreset('Rock'); // 原生已是预设值，回读失败
+    finishBand();
+    await resetting;
+    engine.eqSetBandGain.mockClear();
+
+    await fx.setEqualizerBandGain(1, 300);
+    expect(engine.eqSetBandGain.mock.calls).toEqual([
+        [0, 0],
+        [1, 300],
+    ]);
+});
+
 test('套预设后显式关闭 → 保持关闭（乐观开启不覆盖后发关闭）', async () => {
     engine.eqGetBands.mockResolvedValueOnce(BANDS); // setup
     engine.eqGetPresets.mockResolvedValueOnce(['Rock']);

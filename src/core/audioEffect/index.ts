@@ -35,10 +35,12 @@ export class AudioEffect implements IAudioEffect {
     /** 曲线编辑代次：拖频段 / 重置 / 套预设各 +1；预设回读发现代次已变即丢弃（被更新的编辑抢先） */
     #editSeq = 0;
     /**
-     * 预设已写进原生、但回读还没提交到 JS 的那段窗口：原生各段已是预设值，JS 仍是旧曲线
-     * 此时单段编辑要把整条曲线重申到原生，否则其余各段停在预设值，与界面和持久化分叉
+     * 原生曲线可能与 JS 不一致：预设已写进原生但回读还没提交，或整条曲线有段没写成功
+     * 此时单段编辑要把整条曲线重申到原生，否则其余各段停在旧值，与界面和持久化分叉
      */
     #presetUnsynced = false;
+    /** 曲线同步代次：每次可能让原生分叉（写预设）或开始整条重申都 +1；迟到的重申完成不能清掉更新的分叉 */
+    #syncSeq = 0;
 
     constructor(deps: AudioEffectDeps) {
         this.#config = deps.config;
@@ -162,6 +164,7 @@ export class AudioEffect implements IAudioEffect {
         }
         audioEngine.eqUsePreset(name).catch(() => {}); // 同步 post 原生写各段
         this.#presetUnsynced = true;
+        this.#syncSeq++;
         const bands = await this.#getBands(); // 回读预设写好的增益
         if (gen !== this.#editSeq) {
             return; // 回读期间有更新的编辑抢先 → 丢弃本次结果（抢先的编辑已把整条曲线重申到原生）
@@ -214,18 +217,25 @@ export class AudioEffect implements IAudioEffect {
         return this.#postAllGains(gains);
     }
 
-    /** 整条曲线逐段同步 post 原生；之后原生与 JS 一致，不再处于预设未回读的窗口 */
-    #postAllGains(gains: readonly number[]): Promise<void> {
-        this.#presetUnsynced = false;
-        return Promise.all(
-            atomStore
-                .get(equalizerBandMetaAtom)
-                .map(m =>
-                    audioEngine
-                        .eqSetBandGain(m.index, gains[m.index] ?? 0)
-                        .catch(() => {}),
+    /**
+     * 整条曲线逐段同步 post 原生；全部段确认写入、且期间没有新的分叉才清除待同步标记，
+     * 任一段失败则保留（置上）标记，下次单段编辑再整条重申
+     */
+    async #postAllGains(gains: readonly number[]): Promise<void> {
+        const seq = ++this.#syncSeq;
+        const results = await Promise.all(
+            atomStore.get(equalizerBandMetaAtom).map(m =>
+                audioEngine.eqSetBandGain(m.index, gains[m.index] ?? 0).then(
+                    () => true,
+                    () => false,
                 ),
-        ).then(() => {});
+            ),
+        );
+        if (!results.every(Boolean)) {
+            this.#presetUnsynced = true;
+        } else if (seq === this.#syncSeq) {
+            this.#presetUnsynced = false;
+        }
     }
 
     // —— 同步提交助手（atom 镜像 + config 落库）——
