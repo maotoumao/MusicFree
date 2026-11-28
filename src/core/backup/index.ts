@@ -85,8 +85,8 @@ const MAX_PENDING_TEMPS = 20;
 
 /**
  * 一条待清理的临时文件：只在同一服务器地址 + 用户名下清理（不存密码）
- * uncertain：上传结果未知（取消 / 超时 / 网络中断）——服务端可能还在落盘，DELETE 回 404 不代表它不会再出现，
- * 要连续 404 满 UNCERTAIN_MISS_LIMIT 次才淘汰；misses 记已见到的 404 次数
+ * uncertain：上传结果未知（还没拿到结果、取消、超时、网络中断、网关超时）——服务端可能还在落盘，
+ * DELETE 回 404 不代表它不会再出现，要连续 404 满 UNCERTAIN_MISS_LIMIT 次才淘汰；misses 记连续 404 次数
  */
 interface PendingTemp {
     url: string;
@@ -142,20 +142,20 @@ function isSameAccount(
 
 /**
  * 按一次 DELETE 的结局更新某条记录：删掉了 → 移除；404 → 结果确定的移除，
- * 结果未知的累计一次、满 UNCERTAIN_MISS_LIMIT 才移除；其它失败 → 保留
+ * 结果未知的连续 404 累计一次、满 UNCERTAIN_MISS_LIMIT 才移除；其它失败 → 保留并把连续计数清零
  */
 function settlePendingTemp(
     credentials: WebdavCredentials,
     path: string,
     outcome: 'deleted' | 'missing' | 'failed',
 ): void {
-    if (outcome === 'failed') {
-        return;
-    }
     updatePendingTemps(entries =>
         entries.flatMap(entry => {
             if (!isSameAccount(entry, credentials) || entry.path !== path) {
                 return [entry];
+            }
+            if (outcome === 'failed') {
+                return [entry.misses ? { ...entry, misses: 0 } : entry];
             }
             if (outcome === 'deleted' || !entry.uncertain) {
                 return [];
@@ -185,12 +185,16 @@ function deletePendingTemp(
         );
 }
 
-/** 请求失败但拿不到服务端答复（取消、超时、网络中断）：服务端那头的结果未知 */
+/** 网关超时类状态：网关放弃等待，后端可能仍在处理 */
+const GATEWAY_TIMEOUT_STATUSES: ReadonlySet<number> = new Set([504, 524]);
+
+/** 上传失败但服务端那头结果未知：没拿到答复（取消、超时、网络中断），或网关超时 */
 function hasUnknownOutcome(error: unknown): boolean {
-    return !(
-        error instanceof Error &&
-        typeof (error as { status?: unknown }).status === 'number'
-    );
+    const status =
+        error instanceof Error
+            ? (error as { status?: unknown }).status
+            : undefined;
+    return typeof status !== 'number' || GATEWAY_TIMEOUT_STATUSES.has(status);
 }
 
 function backupCancelled(): Error {
@@ -633,30 +637,34 @@ export class Backup implements IBackup {
                 credentials,
                 tempPath,
             );
+        // 发出 PUT 前先按「结果未知」登记：应用中途被杀也能留下记录，拿到确定结果后再收窄
         updatePendingTemps(entries => [
             ...entries,
             {
                 url: credentials.url,
                 username: credentials.username,
                 path: tempPath,
+                uncertain: true,
             },
         ]);
+        const markCertain = () =>
+            updatePendingTemps(entries =>
+                entries.map(entry =>
+                    isSameAccount(entry, credentials) && entry.path === tempPath
+                        ? { ...entry, uncertain: false }
+                        : entry,
+                ),
+            );
         try {
             await store.writeFile(tempPath, text, sizeBytes);
         } catch (error) {
-            if (hasUnknownOutcome(error)) {
-                updatePendingTemps(entries =>
-                    entries.map(entry =>
-                        isSameAccount(entry, credentials) &&
-                        entry.path === tempPath
-                            ? { ...entry, uncertain: true }
-                            : entry,
-                    ),
-                );
+            if (!hasUnknownOutcome(error)) {
+                markCertain();
             }
             discardTemp();
             throw error;
         }
+        markCertain();
         try {
             await store.moveFile(tempPath, WEBDAV_BACKUP_PATH);
             settlePendingTemp(credentials, tempPath, 'deleted');

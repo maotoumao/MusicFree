@@ -2950,6 +2950,86 @@ describe('WebDAV 备份', () => {
         ).toHaveLength(3);
     });
 
+    it('PUT 发出前就按结果未知登记，应用中途被杀也留得下记录', async () => {
+        configureWebdav();
+        let notify!: () => void;
+        const issued = new Promise<void>(resolve => {
+            notify = resolve;
+        });
+        webdavStore.writeFile.mockImplementationOnce(() => {
+            notify();
+            return new Promise(() => undefined);
+        });
+
+        makeBackup()
+            .exportBackupToWebdav()
+            .catch(() => undefined);
+        await issued;
+
+        const [tempPath] = webdavStore.writeFile.mock.calls[0]!;
+        expect(pendingTemps()).toEqual([
+            {
+                url: 'https://ex/dav',
+                username: 'u',
+                path: tempPath,
+                uncertain: true,
+            },
+        ]);
+    });
+
+    it('PUT 遇网关超时（504）仍按结果未知处理', async () => {
+        configureWebdav();
+        webdavStore.writeFile.mockRejectedValueOnce(
+            Object.assign(new Error('WebDAV PUT: HTTP 504'), { status: 504 }),
+        );
+        webdavStore.remove.mockReturnValueOnce(new Promise(() => undefined));
+
+        await expect(makeBackup().exportBackupToWebdav()).rejects.toThrow(
+            'HTTP 504',
+        );
+
+        expect(pendingTemps()).toEqual([
+            expect.objectContaining({ uncertain: true }),
+        ]);
+    });
+
+    it('404 按连续计：404→503→404→404 不淘汰，再一次 404 才淘汰', async () => {
+        configureWebdav();
+        mockKv.set(
+            'webdavPendingTemps',
+            JSON.stringify([
+                {
+                    url: 'https://ex/dav',
+                    username: 'u',
+                    path: '/x.part',
+                    uncertain: true,
+                },
+            ]),
+        );
+        const outcomes = [404, 503, 404, 404, 404];
+        webdavStore.remove.mockImplementation(async (path: string) => {
+            if (path === '/x.part') {
+                const status = outcomes.shift()!;
+                throw Object.assign(
+                    new Error(`WebDAV DELETE: HTTP ${status}`),
+                    { status },
+                );
+            }
+        });
+        const backup = makeBackup();
+        const leftover = () =>
+            (pendingTemps() as { path: string; misses?: number }[]).find(
+                entry => entry.path === '/x.part',
+            );
+
+        for (const expected of [1, 0, 1, 2]) {
+            await backup.exportBackupToWebdav();
+            expect(leftover()?.misses).toBe(expected);
+        }
+        await backup.exportBackupToWebdav();
+        expect(leftover()).toBeUndefined();
+    });
+
     it('上传被服务端明确拒绝的临时文件不标结果未知', async () => {
         configureWebdav();
         webdavStore.writeFile.mockRejectedValueOnce(
@@ -2962,7 +3042,7 @@ describe('WebDAV 备份', () => {
         );
 
         expect(pendingTemps()).toEqual([
-            expect.not.objectContaining({ uncertain: true }),
+            expect.objectContaining({ uncertain: false }),
         ]);
     });
 
