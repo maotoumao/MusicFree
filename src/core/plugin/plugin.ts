@@ -21,8 +21,6 @@ export interface PluginRuntimeDeps {
     readSource(file: string): Promise<string>;
     /** 该插件的用户变量（注入沙箱 env） */
     getUserVariables(): Record<string, string>;
-    /** 当前界面语言（注入沙箱 env.lang） */
-    getLocale(): string;
 }
 
 export class PluginImpl implements Plugin {
@@ -128,10 +126,7 @@ export class PluginImpl implements Plugin {
             throw e;
         }
         try {
-            const env = createSandboxEnv(
-                () => this.#deps.getUserVariables(),
-                () => this.#deps.getLocale(),
-            );
+            const env = createSandboxEnv(() => this.#deps.getUserVariables());
             const { definition } = compile(source, env);
             this.#definition = definition;
             this.#state = 'ready';

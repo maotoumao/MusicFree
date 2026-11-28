@@ -138,11 +138,9 @@ export interface SandboxEnv {
 /**
  * 装配沙箱环境：install 编译取元数据 与 PluginImpl.load 共用（env 形状单一源）
  * getUserVariables 由调用方注入（install 时 platform 未知，传 () => ({})）
- * lang 是用户所选界面语言（非设备系统语言），每次读取都取当前值
  */
 export function createSandboxEnv(
     getUserVariables: () => Record<string, string>,
-    getLang: () => string,
 ): SandboxEnv {
     return {
         getUserVariables,
@@ -151,9 +149,8 @@ export function createSandboxEnv(
         },
         appVersion,
         os,
-        get lang() {
-            return getLang();
-        },
+        // 插件协议：0.x 起恒为 'zh-CN' 的普通可写属性，插件可能依赖这个值或对它赋值，勿改成 getter 或界面语言
+        lang: 'zh-CN',
     };
 }
 

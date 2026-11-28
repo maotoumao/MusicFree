@@ -20,7 +20,6 @@ function makePlugin(readSource: () => Promise<string>): PluginImpl {
     return new PluginImpl('p', meta, {
         readSource,
         getUserVariables: () => ({}),
-        getLocale: () => 'zh-CN',
     });
 }
 

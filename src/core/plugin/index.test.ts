@@ -196,7 +196,7 @@ function seedPlugins(plugins: Plugin[]): void {
 }
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
+    const manager = new PluginManager({ config });
     await manager.setup();
     return manager;
 }
@@ -296,7 +296,7 @@ describe('snapshotPlugins', () => {
 
     it('对账失败 → 拒绝快照（不产出残缺备份）', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
+        const manager = new PluginManager({ config });
         await manager.setup().catch(() => undefined);
 
         await expect(manager.snapshotPlugins()).rejects.toThrow();
@@ -798,7 +798,7 @@ describe('restorePlugins', () => {
 
     it('对账失败：整段拒绝，不发起安装', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
+        const manager = new PluginManager({ config });
         await manager.setup().catch(() => undefined);
         routeHttp({ 'https://ex/n.js': pluginSource('newp') });
 
@@ -922,7 +922,7 @@ describe('autoUpdate', () => {
     it('开关关：不等启动对账即返回', async () => {
         setConfig('basic.autoUpdatePlugin', false);
         // 从不 setup：#ready 永不解除，若开关判定排在其后本用例会超时
-        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
+        const manager = new PluginManager({ config });
 
         await expect(manager.autoUpdate()).resolves.toBeUndefined();
     });
@@ -939,7 +939,7 @@ describe('autoUpdate', () => {
 
     it('启动对账失败：不更新也不记账', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config, getLocale: () => 'zh-CN' });
+        const manager = new PluginManager({ config });
         await manager.setup().catch(() => undefined);
         seedPlugins([fakePlugin('a', { srcUrl: 'https://ex/a.js' })]);
         routeHttp({ 'https://ex/a.js': pluginSource('a', '2.0.0') });

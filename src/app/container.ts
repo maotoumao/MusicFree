@@ -38,8 +38,8 @@ export function assembleContainer(): void {
     const mediaMeta = new MediaMeta();
     provideMediaMeta(mediaMeta);
 
-    // —— 插件：构造依赖 config + 当前界面语言（env.lang）——
-    const pluginManager = new PluginManager({ config, getLocale });
+    // —— 插件：构造依赖 config ——
+    const pluginManager = new PluginManager({ config });
     providePluginManager(pluginManager);
 
     // —— 错误日志：依赖 pluginManager（只快照 platform+version，不碰用户变量）——

@@ -51,10 +51,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(
-                () => ({}),
-                () => 'zh-CN',
-            ),
+            createSandboxEnv(() => ({})),
         );
 
         await definition.getTopLists!();
@@ -83,10 +80,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(
-                () => ({}),
-                () => 'zh-CN',
-            ),
+            createSandboxEnv(() => ({})),
         );
 
         await definition.getTopLists!();
@@ -111,10 +105,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(
-                () => ({}),
-                () => 'zh-CN',
-            ),
+            createSandboxEnv(() => ({})),
         );
 
         await definition.getTopLists!();
@@ -140,10 +131,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(
-                () => ({}),
-                () => 'zh-CN',
-            ),
+            createSandboxEnv(() => ({})),
         );
 
         const cookies = await definition.getTopLists!();
@@ -170,10 +158,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
                 },
             };
             `,
-            createSandboxEnv(
-                () => ({}),
-                () => 'zh-CN',
-            ),
+            createSandboxEnv(() => ({})),
         );
 
         await definition.getTopLists!();
@@ -185,10 +170,7 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
     });
 
     it('每次编译拿到独立的 axios：插件改 defaults / 拦截器不串到其他插件', async () => {
-        const env = createSandboxEnv(
-            () => ({}),
-            () => 'zh-CN',
-        );
+        const env = createSandboxEnv(() => ({}));
         const first = compile(
             `
             const axios = require('axios');
@@ -225,21 +207,22 @@ describe('plugin sandbox axios Cookie / withCredentials policy (#670)', () => {
 });
 
 describe('plugin sandbox env', () => {
-    it('env.lang 每次读取都取当前界面语言', () => {
-        let locale = 'zh-CN';
-        const env = createSandboxEnv(
-            () => ({}),
-            () => locale,
-        );
+    it('env.lang 与 process.env.lang 恒为 zh-CN，且是可写的普通属性', () => {
         const { definition } = compile(
-            `module.exports = { platform: 'lang', readLang: () => env.lang };`,
-            env,
+            `
+            env.lang = env.lang;
+            process.env.lang = process.env.lang;
+            module.exports = {
+                platform: 'lang',
+                langs: [env.lang, process.env.lang],
+            };
+            `,
+            createSandboxEnv(() => ({})),
         );
-        const readLang = (definition as unknown as { readLang(): string })
-            .readLang;
 
-        expect(readLang()).toBe('zh-CN');
-        locale = 'en-US';
-        expect(readLang()).toBe('en-US');
+        expect((definition as unknown as { langs: string[] }).langs).toEqual([
+            'zh-CN',
+            'zh-CN',
+        ]);
     });
 });

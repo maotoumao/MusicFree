@@ -1,5 +1,4 @@
 import type { IConfig } from '@/core/config';
-import type { Locale } from '@/i18n';
 import type {
     AlbumInfoResult,
     AlbumItemBase,
@@ -290,6 +289,4 @@ export interface IPluginTransfer {
 /** PluginManager 构造注入依赖（仅跨模块 config；源码 store 是域内协作者，内部 new） */
 export interface PluginManagerDeps {
     config: IConfig;
-    /** 当前界面语言；插件经 env.lang 读取 */
-    getLocale: () => Locale;
 }

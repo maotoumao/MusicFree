@@ -117,7 +117,6 @@ async function mapConcurrent<T, R>(
 
 export class PluginManager implements IPluginManager, IPluginTransfer {
     readonly #config: IConfig;
-    readonly #getLocale: PluginManagerDeps['getLocale'];
     readonly #store = new PluginSourceStore();
     readonly #meta = new PluginMeta();
     /** setup 完成注册表与源码文件同步后解除 ready 屏障；写操作会先等待该屏障，避免启动期间的更新被全量发布覆盖 */
@@ -130,7 +129,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
-        this.#getLocale = deps.getLocale;
         this.#ready = new Promise<void>(resolve => {
             this.#markReady = resolve;
         });
@@ -224,10 +222,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         try {
             ({ definition, supportedMethods } = compile(
                 source,
-                createSandboxEnv(
-                    () => ({}),
-                    () => this.#getLocale(),
-                ),
+                createSandboxEnv(() => ({})),
             ));
         } catch {
             return { ok: false, reason: 'parseError' };
@@ -588,10 +583,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 const hash = CryptoJS.SHA256(source).toString();
                 const { definition, supportedMethods } = compile(
                     source,
-                    createSandboxEnv(
-                    () => ({}),
-                    () => this.#getLocale(),
-                ),
+                    createSandboxEnv(() => ({})),
                 );
                 platform = definition.platform;
                 if (isLocalPlatform(platform)) {
@@ -1096,7 +1088,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             {
                 readSource: file => this.#store.read(file),
                 getUserVariables: () => this.#meta.getUserVariables(platform),
-                getLocale: () => this.#getLocale(),
             },
             versionMismatch
                 ? { state: 'error', errorReason: 'versionMismatch' }
