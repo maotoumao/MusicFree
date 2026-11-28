@@ -410,6 +410,36 @@ describe('网络地址安装：先看内容再决定怎么装', () => {
     });
 });
 
+describe('更新源', () => {
+    it('插件声明了 http(s) srcUrl：以声明值为更新源，而非安装地址', async () => {
+        const manager = await setupFresh();
+        routeHttp({
+            'https://old/a.js': JSON.stringify({
+                platform: 'pa',
+                version: '1.0.0',
+                srcUrl: 'https://new/a.js',
+            }),
+        });
+
+        await manager.installFromUrl('https://old/a.js');
+
+        expect(
+            manager.getAll().find(plugin => plugin.platform === 'pa')?.srcUrl,
+        ).toBe('https://new/a.js');
+    });
+
+    it('插件未声明 srcUrl：回落安装地址', async () => {
+        const manager = await setupFresh();
+        routeHttp({ 'https://ex/b.js': pluginSource('pb') });
+
+        await manager.installFromUrl('https://ex/b.js');
+
+        expect(
+            manager.getAll().find(plugin => plugin.platform === 'pb')?.srcUrl,
+        ).toBe('https://ex/b.js');
+    });
+});
+
 describe('两道版本闸互相独立', () => {
     // legacy 的 notCheckPluginVersion 原意只是「放行降级」，App 兼容检查在 legacy 是无开关的硬拦截；
     // 重写版把 App 兼容拆到 plugin.ignoreAppVersion，两者不得互相顶替

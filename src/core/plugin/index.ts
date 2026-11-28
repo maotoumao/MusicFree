@@ -913,10 +913,15 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             version: definition.version,
             author: definition.author,
             description: definition.description,
-            srcUrl: srcUrl ?? definition.srcUrl,
+            // 更新源以插件自己声明的为准：插件作者靠改 srcUrl 迁址，安装地址只在未声明时兜底
+            srcUrl:
+                typeof definition.srcUrl === 'string' &&
+                looksLikeHttpUrl(definition.srcUrl)
+                    ? definition.srcUrl
+                    : srcUrl ?? definition.srcUrl,
             appVersion: definition.appVersion,
             supportedMethods,
-            // raw 存（可含 legacy 'sheet'），归一化留 2d 调用边界
+            // raw 存（可含 legacy 'sheet'），在方法调用边界归一化
             defaultSearchType: definition.defaultSearchType,
             supportedSearchTypes: definition.supportedSearchType,
             userVariables: definition.userVariables,
