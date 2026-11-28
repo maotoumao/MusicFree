@@ -83,7 +83,8 @@ export default function EditPlaylistInfoScreen() {
         );
     }
 
-    const inputsDisabled = draft.degraded;
+    // 存储降级或写入进行中：草稿入口一律锁住
+    const inputsDisabled = draft.degraded || draft.saving;
 
     return (
         <Screen edges={['bottom']}>

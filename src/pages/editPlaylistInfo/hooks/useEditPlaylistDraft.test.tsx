@@ -141,3 +141,34 @@ it('名称写成、封面失败：如实提示，只剩封面待保存', async (
     expect(mockArtwork).toHaveBeenCalledTimes(2);
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
 });
+
+it('写入期间草稿锁定：输入被忽略、迟到的封面选择结果被丢弃', async () => {
+    const write = deferred();
+    mockUpdate.mockReturnValue(write.promise);
+    let resolvePick!: (value: { uri: string }) => void;
+    const { pickFile } = jest.requireMock('@/infra/documentPicker');
+    pickFile.mockReturnValue(
+        new Promise(resolve => {
+            resolvePick = resolve;
+        }),
+    );
+    act(() => draft.changeArtwork());
+    act(() => draft.save());
+    expect(draft.saving).toBe(true);
+    act(() => draft.setTitle('又改了'));
+    await act(async () => resolvePick({ uri: 'file:///late.jpg' }));
+    expect(draft.title).toBe('新名');
+    expect(draft.artworkState).toBe('auto');
+    await act(async () => write.resolve());
+    expect(mockArtwork).not.toHaveBeenCalled();
+});
+
+it('写入成功时页面已失焦：仍离页，且写入态结算', async () => {
+    mockNavigation.isFocused.mockReturnValue(false);
+    mockUpdate.mockResolvedValue();
+    act(() => draft.save());
+    await flush();
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(draft.saving).toBe(false);
+    mockNavigation.isFocused.mockReturnValue(true);
+});

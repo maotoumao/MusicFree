@@ -131,3 +131,31 @@ it('恢复默认失败同样留在本页', async () => {
         type: 'error',
     });
 });
+
+it('写入期间草稿锁定：输入与导入被忽略', async () => {
+    const write = deferred();
+    mockSet.mockReturnValue(write.promise);
+    act(() => draft.save());
+    expect(draft.saving).toBe(true);
+    act(() => draft.onChangeLyric('写入中又改'));
+    act(() => draft.importFromFile());
+    act(() => draft.addTranslation());
+    const { pickTextFile } = jest.requireMock('@/infra/documentPicker');
+    expect(pickTextFile).not.toHaveBeenCalled();
+    expect(draft.hasTranslation).toBe(false);
+    await act(async () => write.resolve());
+    expect(mockSet).toHaveBeenCalledWith(target, {
+        rawLrc: '新词',
+        translation: '',
+    });
+});
+
+it('写入成功时页面已失焦：仍离页，且写入态结算', async () => {
+    mockNavigation.isFocused.mockReturnValue(false);
+    mockSet.mockResolvedValue();
+    act(() => draft.save());
+    await flush();
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(draft.saving).toBe(false);
+    mockNavigation.isFocused.mockReturnValue(true);
+});

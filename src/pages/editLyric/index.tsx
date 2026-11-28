@@ -97,6 +97,10 @@ export default function EditLyricScreen() {
     }));
 
     const openMenu = () => {
+        // 写入期间草稿锁定：菜单里全是改草稿的动作
+        if (draft.saving) {
+            return;
+        }
         const items: ActionSheetItem[] = [
             draft.hasTranslation && draft.segment === 'translation'
                 ? {
@@ -211,6 +215,7 @@ export default function EditLyricScreen() {
                             key={`lyric-${draft.lyricRevision}`}
                             defaultValue={draft.lyricInitial}
                             onChangeText={draft.onChangeLyric}
+                            editable={!draft.saving}
                             maxLength={LYRIC_MAX_LENGTH}
                             accessibilityLabel={t('editLyric.a11y.editor')}
                             onImport={draft.importFromFile}
@@ -239,6 +244,7 @@ export default function EditLyricScreen() {
                                 key={`translation-${draft.translationRevision}`}
                                 defaultValue={draft.translationInitial}
                                 onChangeText={draft.onChangeTranslation}
+                                editable={!draft.saving}
                                 maxLength={LYRIC_MAX_LENGTH}
                                 accessibilityLabel={t(
                                     'editLyric.a11y.translationEditor',

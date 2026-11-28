@@ -57,6 +57,8 @@ export interface EditLyricDraft {
     translationText: string;
     onChangeLyric: (value: string) => void;
     onChangeTranslation: (value: string) => void;
+    /** 写入进行中：草稿入口全部锁住（画布只读） */
+    saving: boolean;
     canSave: boolean;
     save: () => void;
     addTranslation: () => void;
@@ -105,6 +107,16 @@ export function useEditLyricDraft(
      * 迟到的预填据此决定补不补装——只看「此刻是不是空的」会误判「输入后又全删回空」
      */
     const touchedRef = useRef(false);
+    // 写入成功后主动离开的放行标记
+    const leavingRef = useRef(false);
+    /**
+     * 写入进行中：防重入、挡返回，并锁住所有草稿入口（画布、导入、译文增删、恢复默认）
+     * 写的是本地文件、很快结算；锁住草稿保证写下去的就是离页时的样子，迟到的选择器结果一律丢弃
+     */
+    const savingRef = useRef(false);
+    const [saving, setSaving] = useState(false);
+    // 写入成功：下一次提交后再离页，把写入引起的重渲与 pop 分到两次 commit
+    const [saved, setSaved] = useState(false);
 
     // 预填「当前生效的词」而非空白：搜到一份大体正确的词后进来改几个字，是最顺的一条路
     useEffect(() => {
@@ -199,6 +211,9 @@ export function useEditLyricDraft(
     /** 外部改写（导入 / 移除译文）：立即同步、不走去抖——用户改完就在等这行反馈 */
     const replaceSegmentText = useCallback(
         (which: LyricSegment, value: string) => {
+            if (savingRef.current) {
+                return;
+            }
             touchedRef.current = true;
             if (which === 'lyric') {
                 lyricRef.current = value;
@@ -223,6 +238,9 @@ export function useEditLyricDraft(
 
     const onChangeLyric = useCallback(
         (value: string) => {
+            if (savingRef.current) {
+                return;
+            }
             touchedRef.current = true;
             lyricRef.current = value;
             setDirty(computeDirty());
@@ -232,6 +250,9 @@ export function useEditLyricDraft(
     );
     const onChangeTranslation = useCallback(
         (value: string) => {
+            if (savingRef.current) {
+                return;
+            }
             touchedRef.current = true;
             translationRef.current = value;
             setDirty(computeDirty());
@@ -241,12 +262,18 @@ export function useEditLyricDraft(
     );
 
     const addTranslation = useCallback(() => {
+        if (savingRef.current) {
+            return;
+        }
         touchedRef.current = true;
         setHasTranslation(true);
         setSegment('translation');
     }, []);
 
     const removeTranslation = useCallback(() => {
+        if (savingRef.current) {
+            return;
+        }
         const confirm = async () => {
             const ok = await showConfirmDialog({
                 title: t('editLyric.removeTranslationTitle'),
@@ -255,7 +282,7 @@ export function useEditLyricDraft(
                 cancelText: t('common.cancel'),
                 danger: true,
             });
-            if (!ok) {
+            if (!ok || savingRef.current) {
                 return;
             }
             // 草稿层动作，仍需保存才生效
@@ -269,7 +296,7 @@ export function useEditLyricDraft(
     // 选择器进行中防重入：快速双击的第二次会被原生以 PickingInProgress 拒绝、误报读取失败
     const pickingRef = useRef(false);
     const importFromFile = useCallback(() => {
-        if (pickingRef.current) {
+        if (pickingRef.current || savingRef.current) {
             return;
         }
         pickingRef.current = true;
@@ -328,36 +355,33 @@ export function useEditLyricDraft(
             });
     }, [segment, replaceSegmentText]);
 
-    // 写入成功后主动离开的放行标记
-    const leavingRef = useRef(false);
-    // 写入进行中：防重入，并在此期间挡住返回（写的是本地文件，很快结算）
-    const savingRef = useRef(false);
-    const [saving, setSaving] = useState(false);
-
     // 先写后离页：写失败留在本页、草稿完好，可直接重试
-    const commit = useCallback(
-        (write: () => Promise<void>) => {
-            if (savingRef.current) {
-                return;
-            }
-            savingRef.current = true;
-            setSaving(true);
-            write().then(
-                () => {
-                    leavingRef.current = true;
-                    if (navigation.isFocused()) {
-                        navigation.goBack();
-                    }
-                },
-                () => {
-                    savingRef.current = false;
-                    setSaving(false);
-                    showToast(t('editLyric.saveFailed'), { type: 'error' });
-                },
-            );
-        },
-        [navigation],
-    );
+    // 成功与否都结算写入态；离页放到 saved 的 effect 里（不判焦点：失焦时 goBack 也只弹出本页）
+    const commit = useCallback((write: () => Promise<void>) => {
+        if (savingRef.current) {
+            return;
+        }
+        savingRef.current = true;
+        setSaving(true);
+        write().then(
+            () => {
+                leavingRef.current = true;
+                savingRef.current = false;
+                setSaving(false);
+                setSaved(true);
+            },
+            () => {
+                savingRef.current = false;
+                setSaving(false);
+                showToast(t('editLyric.saveFailed'), { type: 'error' });
+            },
+        );
+    }, []);
+    useEffect(() => {
+        if (saved) {
+            navigation.goBack();
+        }
+    }, [saved, navigation]);
 
     const save = useCallback(() => {
         // 按 ref 重算而非用 dirty：写盘的是 ref 里的最新值，判据就该和它同源
@@ -372,7 +396,7 @@ export function useEditLyricDraft(
     }, [target, computeDirty, commit]);
 
     const restoreDefault = useCallback(() => {
-        if (!target) {
+        if (!target || savingRef.current) {
             return;
         }
         const confirm = async () => {
@@ -428,6 +452,7 @@ export function useEditLyricDraft(
         translationText,
         onChangeLyric,
         onChangeTranslation,
+        saving,
         canSave: dirty && !saving,
         save,
         addTranslation,

@@ -31,6 +31,8 @@ interface LyricCanvasProps {
     placeholder?: string;
     /** 空态引导层的动作；给了才渲染引导层 */
     onImport?: () => void;
+    /** 是否可编辑；保存写入期间置 false 锁住草稿，引导层动作一并隐藏。默认 true */
+    editable?: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export function LyricCanvas({
     accessibilityLabel,
     placeholder,
     onImport,
+    editable = true,
 }: LyricCanvasProps) {
     const t = useT();
     const colors = useColors();
@@ -67,6 +70,7 @@ export function LyricCanvas({
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 multiline
+                editable={editable}
                 textAlignVertical="top"
                 allowFontScaling={false}
                 maxLength={maxLength}
@@ -82,7 +86,7 @@ export function LyricCanvas({
                     },
                 ]}
             />
-            {onImport && empty && !focused ? (
+            {onImport && editable && empty && !focused ? (
                 // 空输入框不解释「粘贴什么」；一旦开始输入这层就不该继续占高度
                 <View style={styles.guide} pointerEvents="box-none">
                     <Text size="sm" color="textSecondary">
