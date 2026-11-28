@@ -109,7 +109,7 @@
 - 超过 64 MiB 的备份在上传到 WebDAV 前就会提示，不再覆盖服务器上已有的备份。
 - 插件更新优先使用插件自己声明的更新地址，取不到时再回退到当初的安装地址（镜像），插件作者迁移地址后可正常更新。
 - 列表、播放条与正在播放页减少了切歌和播放进度带来的无谓刷新，滑动与切歌更流畅。
-- 底层框架升级到 React Native 0.88 与 Expo SDK 58，Android 以 SDK 37 编译。插件可 `require` 的第三方库（axios、cheerio、crypto-js、dayjs、big-integer、qs、he、webdav）与注入的 `URL` 版本保持不变，插件无需改动。
+- 底层框架升级到 React Native 0.88 与 Expo SDK 58，Android 以 SDK 37 编译。插件可 `require` 的 axios 升级到 1.21.1，修复安全问题；其余第三方库（如 cheerio、crypto-js、dayjs 等）与注入的 `URL` 版本保持不变。插件可能感知的差异：`axios.VERSION` 变为 `1.21.1`，响应（含 `error.response`）新增 `duration` 字段，自定义 adapter 返回的同名字段会被覆盖，少数错误的 `error.stack` 末尾多出「Caused by:」段，默认请求头分组（如 `defaults.headers.common`）须为普通对象或 AxiosHeaders，设置了 `onDownloadProgress` 时同一节流窗口内的最后一次下载进度可能不交付（请求结果不受影响）；另有少量边角行为调整：循环引用的 `params` 改抛 `ERR_BAD_OPTION_VALUE`、拦截器 `clear()` 后 id 不归零、`formToJSON` 对稀疏下标的处理、请求方法别名（如 `axios.get`）改为异步函数。
 
 ### 修复
 

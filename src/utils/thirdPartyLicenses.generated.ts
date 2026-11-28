@@ -1538,7 +1538,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
     {
         platform: 'js',
         name: 'axios',
-        version: '1.19.0',
+        version: '1.21.1',
         license: 'MIT',
         textIndex: 10,
     },

@@ -23,7 +23,7 @@ jest.mock('@/infra/device', () => ({
 
 /** 注入清单见 sandbox.ts：sharedModules + 每插件独立的 axios 实例（require），以及全局 URL（url-polyfill） */
 const LOCKED_VERSIONS: Record<string, string> = {
-    axios: '1.19.0',
+    axios: '1.21.1',
     'big-integer': '1.6.52',
     cheerio: '1.0.0-rc.12',
     'crypto-js': '4.2.0',
@@ -149,7 +149,7 @@ describe('plugin sandbox shared module versions', () => {
             webdavRequest: 'function',
             webdavResponse: 'function',
             webdavCreateClient: 'function',
-            axiosVersion: '1.19.0',
+            axiosVersion: '1.21.1',
             qs: 'a=1&b=2',
             dayjs: '2020-01-02',
             cheerio: 'x',
@@ -157,6 +157,127 @@ describe('plugin sandbox shared module versions', () => {
             md5: '0cc175b9c0f1b6a831c399e269772661',
             bigInt: '1180591620717411303424',
             url: '1',
+        });
+    });
+});
+
+/** 插件拿到的 axios 实例：沙箱拦截器的占位与 RN 网络事件形状下的行为（已知差异见更新日志） */
+describe('plugin sandbox axios instance', () => {
+    it('沙箱请求、响应拦截器各占一个位：插件首个 use() 返回 1', () => {
+        const { axios } = requireInPlugin(
+            "const probe = { axios: require('axios') };",
+        ) as {
+            axios: {
+                interceptors: Record<
+                    'request' | 'response',
+                    { use(fulfilled: (value: unknown) => unknown): number }
+                >;
+            };
+        };
+        expect(axios.interceptors.request.use(config => config)).toBe(1);
+        expect(axios.interceptors.response.use(response => response)).toBe(1);
+    });
+
+    /** RN 的 XMLHttpRequest：progress 事件带 loaded / total，loadend 是不带 loaded 的普通 Event */
+    class RNShapedXHR {
+        readyState = 0;
+        status = 0;
+        responseText = '';
+        response = '';
+        responseURL = '';
+        onloadend: ((event: { type: string }) => void) | null = null;
+        upload = { addEventListener() {}, removeEventListener() {} };
+        private progressListeners: ((event: unknown) => void)[] = [];
+        open() {}
+        setRequestHeader() {}
+        abort() {}
+        getAllResponseHeaders() {
+            return 'content-type: text/plain\r\n';
+        }
+        addEventListener(type: string, listener: (event: unknown) => void) {
+            if (type === 'progress') {
+                this.progressListeners.push(listener);
+            }
+        }
+        removeEventListener() {}
+        send() {
+            setTimeout(() => {
+                for (const loaded of [1, 4]) {
+                    this.progressListeners.forEach(listener =>
+                        listener({ loaded, total: 4, lengthComputable: true }),
+                    );
+                }
+                this.readyState = 4;
+                this.status = 200;
+                this.responseText = this.response = 'abcd';
+                this.onloadend?.({ type: 'loadend' });
+            });
+        }
+    }
+
+    describe('RN 形状的 XHR 下载进度', () => {
+        const globals = globalThis as { XMLHttpRequest?: unknown };
+        const originalDescriptor = Object.getOwnPropertyDescriptor(
+            globalThis,
+            'XMLHttpRequest',
+        );
+        let result: { data: unknown; loaded: number[] };
+
+        beforeAll(async () => {
+            Object.defineProperty(globalThis, 'XMLHttpRequest', {
+                value: RNShapedXHR,
+                configurable: true,
+                writable: true,
+            });
+            // axios 在模块加载时判定 xhr 可用，需在隔离的模块表里先装好 XHR 再加载沙箱
+            let sandbox!: typeof import('./sandbox');
+            jest.isolateModules(() => {
+                sandbox = require('./sandbox');
+            });
+            const { definition } = sandbox.compile(
+                `
+                const axios = require('axios');
+                module.exports = {
+                    platform: 'progress-probe',
+                    async probe() {
+                        const loaded = [];
+                        const { data } = await axios.get('https://example.com/progress', {
+                            onDownloadProgress: event => loaded.push(event.loaded),
+                        });
+                        await new Promise(resolve => setTimeout(resolve, 400));
+                        return { data, loaded };
+                    },
+                };
+                `,
+                sandbox.createSandboxEnv(() => ({})),
+            );
+            result = await (
+                definition as unknown as {
+                    probe(): Promise<{ data: unknown; loaded: number[] }>;
+                }
+            ).probe();
+        });
+
+        afterAll(() => {
+            if (originalDescriptor) {
+                Object.defineProperty(
+                    globalThis,
+                    'XMLHttpRequest',
+                    originalDescriptor,
+                );
+            } else {
+                delete globals.XMLHttpRequest;
+            }
+        });
+
+        it('请求成功，且至少交付了首次下载进度', () => {
+            expect(result.data).toBe('abcd');
+            expect(result.loaded[0]).toBe(1);
+        });
+
+        // 上游 1.20.0 起的缺陷：loadend 先清空节流队列再因缺 loaded 丢弃末次进度；上游修复后此用例转红，需去掉 failing
+        it.failing('同一节流窗口内的最后一次下载进度仍交付', () => {
+            expect(result.loaded).toEqual([1, 4]);
         });
     });
 });

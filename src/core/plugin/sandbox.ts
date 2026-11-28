@@ -1,6 +1,6 @@
 /**
  * 插件沙箱：Function eval 编译插件源码，注入生态硬契约库集
- * compile() 无自持业务状态（会执行插件顶层代码）；注入的 axios 每次编译新建（不污染全局、插件间不共享），对插件开发者 API 与 legacy 完全一致
+ * compile() 无自持业务状态（会执行插件顶层代码）；注入的 axios 每次编译新建（不污染全局、插件间不共享），对插件开发者 API 保持兼容（已知差异见更新日志）
  */
 import axios, {
     AxiosHeaders,
@@ -94,13 +94,13 @@ function configurePluginAxiosInstance<T extends AxiosInstance>(
 
 /**
  * 插件专用 axios 实例：隔离配置，绝不改全局 axios（app 自身网络层也 import axios，勿被插件的 2s 误伤）
- * 对插件开发者 API 完全一致：显式补齐全部静态成员 + 包装 create 让子实例同样继承超时与拦截策略
+ * 显式补齐全部静态成员 + 包装 create 让子实例同样继承超时与拦截策略
  */
 function createPluginAxios(): typeof axios {
     const instance = configurePluginAxiosInstance(
         axios.create({ timeout: 2000 }) as typeof axios,
     );
-    // 显式补齐全部静态成员（对照 AxiosStatic），保插件 API 与 legacy 一致
+    // 显式补齐全部静态成员（对照 AxiosStatic）
     instance.Axios = axios.Axios;
     instance.AxiosError = axios.AxiosError;
     instance.CanceledError = axios.CanceledError;
