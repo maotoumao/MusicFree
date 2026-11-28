@@ -1273,6 +1273,7 @@
             "notFound": "未找到远端文件或目录，请检查服务器地址及备份路径",
             "rateLimited": "服务器请求过于频繁，请稍后重试",
             "storageFull": "服务器存储空间或配额不足",
+            "tooLarge": "备份超过 64 MiB，无法上传到 WebDAV",
             "unsupported": "服务器不支持本次请求，请查看错误日志中的请求方法和状态码"
         },
         "opInProgress": "已有操作正在进行，稍等一下",
@@ -1374,6 +1375,7 @@
         "failure": {
             "storageDegraded": "设备存储异常，无法写入数据",
             "persistenceFailed": "写入设备失败",
+            "sectionInvalid": "备份中此项内容不完整，未替换现有数据，可改用「追加」恢复",
             "unknown": "写入失败"
         },
         "counts": {
@@ -1383,6 +1385,8 @@
             "musicAdded": { "other": "加入 {count} 首歌曲" },
             "musicDuplicates": { "other": "{count} 首已存在" },
             "musicInvalid": { "other": "{count} 首无效" },
+            "playlistsInvalid": { "other": "{count} 个歌单无效" },
+            "starredInvalid": { "other": "{count} 个收藏歌单无效" },
             "starredAdded": { "other": "新增 {count} 个" },
             "starredSkipped": { "other": "{count} 个已存在" },
             "pluginsInstalled": { "other": "安装 {count} 个" },

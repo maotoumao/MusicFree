@@ -95,6 +95,7 @@ function canFallBackToPut(error: unknown): boolean {
  * 免得每个调用方各自去 `instanceof` 传输层的错误类型（那等于把 infra 摆进公开契约）
  * - `cancelled`：用户自己停的，不该再报一遍
  * - `timedOut`：服务端一直没回，要给「去查地址 / 网络」这类下一步
+ * - `tooLarge`：备份超出本端可读上限，未上传
  * - `other`：其余一切，走各自的通用失败文案
  */
 export type BackupFailureKind =
@@ -106,9 +107,13 @@ export type BackupFailureKind =
     | 'rateLimited'
     | 'storageFull'
     | 'unsupported'
+    | 'tooLarge'
     | 'other';
 
 export function classifyBackupFailure(error: unknown): BackupFailureKind {
+    if (error instanceof BackupTooLargeError) {
+        return 'tooLarge';
+    }
     if (error instanceof Error && error.name === 'AbortError') {
         return 'cancelled';
     }

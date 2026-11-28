@@ -30,6 +30,7 @@ export type RestoreResultParams = { result: RestoreBackupResult };
 const FAILURE_COPY: Record<string, PlainKey> = {
     STORAGE_DEGRADED: 'restoreResult.failure.storageDegraded',
     PERSISTENCE_FAILED: 'restoreResult.failure.persistenceFailed',
+    BACKUP_SECTION_INVALID: 'restoreResult.failure.sectionInvalid',
 };
 
 interface ResultRow {
@@ -118,6 +119,10 @@ export default function RestoreResultScreen() {
                         'restoreResult.counts.musicInvalid',
                         c.invalidMusicSkipped,
                     ],
+                    [
+                        'restoreResult.counts.playlistsInvalid',
+                        c.invalidPlaylistsSkipped,
+                    ],
                 ]) || t('restoreResult.counts.nothing'),
         ),
         toRow(
@@ -128,6 +133,14 @@ export default function RestoreResultScreen() {
                 counts([
                     ['restoreResult.counts.starredAdded', c.starredAdded],
                     ['restoreResult.counts.starredSkipped', c.starredSkipped],
+                    [
+                        'restoreResult.counts.starredInvalid',
+                        c.invalidStarredSkipped,
+                    ],
+                    [
+                        'restoreResult.counts.musicInvalid',
+                        c.invalidMusicSkipped,
+                    ],
                 ]) || t('restoreResult.counts.nothing'),
         ),
         toRow(

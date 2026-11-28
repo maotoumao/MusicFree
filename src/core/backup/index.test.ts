@@ -2815,7 +2815,7 @@ describe('WebDAV 备份', () => {
         });
         const error = await failure.catch((caught: unknown) => caught);
         expect(describeBackupFailure(error)).toMatch(/^tooLarge: \d+ bytes$/);
-        expect(classifyBackupFailure(error)).toBe('other');
+        expect(classifyBackupFailure(error)).toBe('tooLarge');
         expect(webdavStore.ensureDir).not.toHaveBeenCalled();
         expect(webdavStore.writeFile).not.toHaveBeenCalled();
         expect(webdavStore.moveFile).not.toHaveBeenCalled();

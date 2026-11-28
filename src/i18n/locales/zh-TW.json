@@ -1272,6 +1272,7 @@
             "notFound": "找不到遠端檔案或目錄，請檢查伺服器位址與備份路徑",
             "rateLimited": "伺服器請求過於頻繁，請稍後重試",
             "storageFull": "伺服器儲存空間或配額不足",
+            "tooLarge": "備份超過 64 MiB，無法上傳到 WebDAV",
             "unsupported": "伺服器不支援本次請求，請查看錯誤日誌中的請求方法與狀態碼"
         },
         "title": "備份與還原",
@@ -1374,6 +1375,7 @@
         "failure": {
             "storageDegraded": "裝置儲存功能異常，無法寫入資料",
             "persistenceFailed": "寫入裝置失敗",
+            "sectionInvalid": "備份中此項內容不完整，未替換現有資料，可改用「追加」還原",
             "unknown": "寫入失敗"
         },
         "counts": {
@@ -1383,6 +1385,8 @@
             "musicAdded": { "other": "加入 {count} 首歌曲" },
             "musicDuplicates": { "other": "{count} 首已存在" },
             "musicInvalid": { "other": "{count} 首無效" },
+            "playlistsInvalid": { "other": "{count} 個歌單無效" },
+            "starredInvalid": { "other": "{count} 個收藏歌單無效" },
             "starredAdded": { "other": "新增 {count} 個" },
             "starredSkipped": { "other": "{count} 個已存在" },
             "pluginsInstalled": { "other": "安裝 {count} 個" },

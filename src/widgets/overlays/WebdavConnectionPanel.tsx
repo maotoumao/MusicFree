@@ -54,6 +54,7 @@ function describeTestFailure(error: unknown): TestResult {
         case 'rateLimited':
         case 'storageFull':
         case 'unsupported':
+        case 'tooLarge':
             return {
                 ok: false,
                 kind: 'error',
