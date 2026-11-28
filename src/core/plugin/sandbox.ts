@@ -179,6 +179,12 @@ const sharedModules: Record<string, unknown> = {
     '@react-native-cookies/cookies': cookieShim,
 };
 
+/** 插件可 `require` 的全部模块名（sharedModules + 按插件另建的 axios），供契约测试核对注入名单 */
+export const pluginModuleNames: readonly string[] = [
+    ...Object.keys(sharedModules),
+    'axios',
+];
+
 /** 归口方法名：探测 definition 实现了哪些 */
 const METHOD_NAMES: (keyof PluginMethods)[] = [
     'search',
