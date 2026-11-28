@@ -28,6 +28,8 @@ interface ImageProps {
     accessibilityLabel?: string;
     /** 加载失败回调 */
     onError?: ExpoImageProps['onError'];
+    /** 开始加载回调（每次换源发起加载时触发） */
+    onLoadStart?: ExpoImageProps['onLoadStart'];
     /** 加载成功回调（携 intrinsic 尺寸，供调用方算纵横比） */
     onLoad?: ExpoImageProps['onLoad'];
     /** 触摸命中行为（如 absolute 封面盖列表时传 none，让滚动手势透传到下方列表） */
@@ -46,6 +48,7 @@ export function Image({
     transition = duration.fast,
     accessibilityLabel,
     onError,
+    onLoadStart,
     onLoad,
     pointerEvents,
     recyclingKey,
@@ -64,6 +67,7 @@ export function Image({
             accessible={label != null}
             accessibilityLabel={label}
             onError={onError}
+            onLoadStart={onLoadStart}
             onLoad={onLoad}
             pointerEvents={pointerEvents}
             recyclingKey={recyclingKey}

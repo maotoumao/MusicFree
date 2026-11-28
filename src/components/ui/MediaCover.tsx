@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { radius as radiusTokens, useColors } from '@/design';
@@ -82,8 +82,13 @@ export const MediaCover = memo(function MediaCoverBase({
         setMeasured(prev => (prev === short ? prev : short));
     }, []);
 
+    // 同一原生实例跨源复用：上一源迟到的失败不能记到新源头上——只认「正在加载的就是当前源」时的失败
+    const loadingUri = useRef<string | undefined>(undefined);
+    const onLoadStart = useCallback(() => {
+        loadingUri.current = uri;
+    }, [uri]);
     const onError = useCallback(() => {
-        if (uri != null) {
+        if (uri != null && loadingUri.current === uri) {
             setFailedUrl(uri);
         }
     }, [uri]);
@@ -105,6 +110,7 @@ export const MediaCover = memo(function MediaCoverBase({
                 <Image
                     source={uri}
                     recyclingKey={uri}
+                    onLoadStart={onLoadStart}
                     style={StyleSheet.absoluteFill}
                     transition={transition}
                     onError={onError}
