@@ -51,7 +51,19 @@ class MusicFreeForwardingPlayer(
     /** 远程的准备 / 播放能否执行；返回 false 时丢弃该命令（外部点播失败后的短暂窗口） */
     var remotePlaybackGate: (() -> Boolean)? = null
 
-    private fun remotePlaybackAllowed(): Boolean = remotePlaybackGate?.invoke() != false
+    private var localCommand = false
+
+    private fun remotePlaybackAllowed(): Boolean = localCommand || remotePlaybackGate?.invoke() != false
+
+    /** 本机发起的命令（桌面小部件按钮）：照常走包装层的上报，但不受外部点播失败窗口拦截；须在主线程调用 */
+    fun runLocalCommand(block: () -> Unit) {
+        localCommand = true
+        try {
+            block()
+        } finally {
+            localCommand = false
+        }
+    }
 
     /** 会话对外元数据的改写；须是当前状态的纯函数，getter 与发给监听者的变更才能同一口径 */
     var metadataDecorator: ((MediaMetadata) -> MediaMetadata)? = null

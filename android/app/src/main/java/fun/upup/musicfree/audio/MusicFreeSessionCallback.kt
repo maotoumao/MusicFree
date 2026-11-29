@@ -178,7 +178,8 @@ internal class MusicFreeSessionCallback(
      * 远程的准备 / 播放此刻能否执行（播放器包装在执行前询问）：点播失败后的窗口内，发起这次点播的控制器被拦。
      * 会话执行排队命令时仍标注发起方，故按控制器拦；通知栏、媒体键等其它控制器不受影响。
      * 唯一的例外是孤儿点播（见 [onDisconnected]）：它失败后的窗口内，执行时不带发起方（controller 为 null）的
-     * 准备 / 播放也拦——那只可能是断开的控制器排在点播之后的命令；没有孤儿点播失败时 null 一律放行。
+     * 准备 / 播放也拦——会话外不带发起方的只有断开的控制器排在点播之后的命令，以及本机桌面小部件按钮
+     * （后者经包装播放器的 runLocalCommand 豁免，不到这里）；没有孤儿点播失败时 null 一律放行。
      * 窗口过期或该控制器点播成功即放行；须在主线程调用
      */
     fun allowsRemotePlayback(controller: MediaSession.ControllerInfo?): Boolean {

@@ -307,7 +307,10 @@ object AudioEngine {
         if (!isControllable()) return false
         val remote = session?.player ?: return false
         when (command) {
-            WidgetCommand.PLAY_PAUSE -> Util.handlePlayPauseButtonAction(remote)
+            // 本机按钮不受车机点播失败后的短暂拦截窗口影响
+            WidgetCommand.PLAY_PAUSE -> (remote as? MusicFreeForwardingPlayer)
+                ?.runLocalCommand { Util.handlePlayPauseButtonAction(remote) }
+                ?: Util.handlePlayPauseButtonAction(remote)
             WidgetCommand.PREVIOUS -> remote.seekToPrevious()
             WidgetCommand.NEXT -> remote.seekToNext()
             WidgetCommand.FAVORITE -> {
