@@ -92,6 +92,14 @@ class WidgetLayoutPlannerTest {
     }
 
     @Test
+    fun `迷你条 280dp 档放不下 48dp 封面时退回 40dp，不整个收起`() {
+        val plan = planner(1f).plan(WidgetKind.MINI, 280f, 72f)
+        assertTrue(plan.showCover)
+        assertEquals(40, plan.coverSizeDp)
+        assertFalse(planner(1f).plan(WidgetKind.MINI, 250f, 72f).showCover)
+    }
+
+    @Test
     fun `迷你条低于 56dp 进入紧凑档：去上下内边距、只留一行标题，常规高度不紧凑`() {
         val low = planner(1f).plan(WidgetKind.MINI, 300f, 40f)
         assertTrue(low.compact)

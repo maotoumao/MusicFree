@@ -251,11 +251,13 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
     private fun planMini(widthDp: Float, heightDp: Float): WidgetLayoutPlan {
         val compact = heightDp < MINI_REGULAR
         val inner = if (compact) heightDp else heightDp - 2 * MINI_PADDING_V
-        val cover = if (heightDp >= MINI_TALL) MINI_COVER_LARGE else MINI_COVER
-        val textWithCover = widthDp - MINI_FIXED - cover - MINI_COVER_GAP
+        // 高度够时先试大封面；宽度只差一点（如 5 列桌面的 280dp 档）就退回常规封面，不整个收起
+        val candidates = if (heightDp >= MINI_TALL) listOf(MINI_COVER_LARGE, MINI_COVER) else listOf(MINI_COVER)
+        val minTitle = titleMinWidth(TITLE_SP)
+        val cover = candidates.firstOrNull { inner >= it && widthDp - MINI_FIXED - it - MINI_COVER_GAP >= minTitle }
         return base.copy(
-            showCover = inner >= cover && textWithCover >= titleMinWidth(TITLE_SP),
-            coverSizeDp = cover.toInt(),
+            showCover = cover != null,
+            coverSizeDp = (cover ?: candidates.first()).toInt(),
             showSubtitle = !compact && line(TITLE_SP) + TEXT_GAP + line(SUBTITLE_SP) <= inner,
             compact = compact,
         )
