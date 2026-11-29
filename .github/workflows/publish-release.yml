@@ -229,7 +229,8 @@ jobs:
           EXTRA_URLS: ${{ inputs.extra_download_urls }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin master
+          git fetch --no-tags --depth=1 origin "+refs/heads/master:refs/remotes/origin/master"
+          git rev-parse --verify --quiet origin/master > /dev/null
           if git cat-file -e origin/master:release/version.json 2>/dev/null; then
             git show origin/master:release/version.json > previous-version.json
           fi
@@ -285,34 +286,36 @@ jobs:
 
           bot_email='41898282+github-actions[bot]@users.noreply.github.com'
 
-          # 分支已存在：内容相同就跳过；最新提交不是本流程生成的（维护者改过）就保留，不覆盖
+          # 分支已存在：内容相同就不推；最新提交不是本流程生成的（维护者改过）就保留，不覆盖
+          push=true
           remote_sha=$(git ls-remote origin "refs/heads/${branch}" | cut -f1)
           if [ -n "${remote_sha}" ]; then
-            git fetch --no-tags --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            git fetch --no-tags --depth=1 origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+            head_email=$(git log -1 --format='%ae' "origin/${branch}")
             if git show "origin/${branch}:release/version.json" 2>/dev/null | cmp -s - version.json; then
               echo "::notice::Branch ${branch} already has this release/version.json."
-              exit 0
-            fi
-            head_email=$(git log -1 --format='%ae' "origin/${branch}")
-            if [ "${head_email}" != "${bot_email}" ]; then
+              push=false
+            elif [ "${head_email}" != "${bot_email}" ]; then
               echo "::warning::Branch ${branch} has manual edits (last commit by ${head_email}); left unchanged. Close the PR and delete the branch to regenerate."
-              exit 0
+              push=false
             fi
           fi
 
-          git worktree add -B "${branch}" ../manifest origin/master
-          mkdir -p ../manifest/release
-          cp version.json ../manifest/release/version.json
-          cd ../manifest
-          git add release/version.json
-          if git diff --cached --quiet; then
-            echo "::notice::master already has this release/version.json."
-            exit 0
+          if [ "${push}" = true ]; then
+            # checkout 把推送凭据写在仓库 .git/config，worktree 共用；升级 actions/checkout 时需复核
+            git worktree add -B "${branch}" ../manifest origin/master
+            mkdir -p ../manifest/release
+            cp version.json ../manifest/release/version.json
+            git -C ../manifest add release/version.json
+            if git -C ../manifest diff --cached --quiet; then
+              echo "::notice::master already has this release/version.json."
+              exit 0
+            fi
+            git -C ../manifest -c user.name='github-actions[bot]' -c user.email="${bot_email}" \
+              commit -m "release: 更新清单指向 ${TAG}"
+            git -C ../manifest push --force-with-lease="refs/heads/${branch}:${remote_sha}" \
+              origin "HEAD:refs/heads/${branch}"
           fi
-          git config user.name 'github-actions[bot]'
-          git config user.email "${bot_email}"
-          git commit -m "release: 更新清单指向 ${TAG}"
-          git push --force-with-lease="refs/heads/${branch}:${remote_sha}" origin "HEAD:refs/heads/${branch}"
 
           existing=$(gh pr list --repo "${REPO}" --base master --head "${branch}" --state open --json url -q '.[0].url')
           if [ -n "${existing}" ]; then
@@ -323,6 +326,6 @@ jobs:
             --title "release: 更新清单指向 ${TAG}" \
             --body "由 Publish Release 生成。合并后所有客户端（含 0.x）会提示升级到 ${version}。
 
-          - 合并前请确认 Release 附件已可下载，并按需精简 changeLog（App 最多显示 30 行、每行 200 字）。
+          - 合并前请确认 Release 附件与各额外下载地址（如网盘）里都已有新版，并按需精简 changeLog（App 最多显示 30 行、每行 200 字）。
           - 下载地址：额外地址（未填写时沿用当前清单的通用地址）在前，本次 Release 页在后；0.x 客户端以首个地址为首选。
           - 合并后 jsDelivr 缓存由 Purge Update Manifest 工作流刷新；gitee 镜像需等同步。"

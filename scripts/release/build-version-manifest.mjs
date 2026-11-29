@@ -6,7 +6,7 @@
 // 退出码：0 生成成功（stdout 为清单）；3 版本不高于当前清单，无需更新；1 输入不合法。
 // 只为正式版生成：带预发布标识的版本一律拒绝，避免 0.x 与正式版用户被提示升级到测试版。
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const MAX_VERSION_LENGTH = 64;
@@ -257,7 +257,12 @@ function main() {
     process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const entry = process.argv[1];
+if (
+    entry &&
+    pathToFileURL(realpathSync(new URL(import.meta.url))).href ===
+        pathToFileURL(realpathSync(entry)).href
+) {
     try {
         main();
     } catch (error) {
