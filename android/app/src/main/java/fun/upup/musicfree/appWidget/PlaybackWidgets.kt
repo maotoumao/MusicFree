@@ -144,12 +144,15 @@ internal object PlaybackWidgets {
         store = WidgetStore(context.applicationContext)
     }
 
-    /** 引擎建好会话后挂上播放器（会话持有的那一个，与通知栏看到的同源） */
-    fun attachPlayer(context: Context, sessionPlayer: Player) {
+    /**
+     * 引擎建好会话后挂上底层播放器（与会话同源，但不经会话包装：车机歌词会改写会话对外元数据并逐句重发，
+     * 小部件要的是歌曲本身的元数据，不随之重画）
+     */
+    fun attachPlayer(context: Context, enginePlayer: Player) {
         init(context)
         player?.removeListener(playerListener)
-        player = sessionPlayer
-        sessionPlayer.addListener(playerListener)
+        player = enginePlayer
+        enginePlayer.addListener(playerListener)
         requestUpdate()
     }
 

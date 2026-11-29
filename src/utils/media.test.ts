@@ -1,6 +1,7 @@
 import {
     mediaHash,
     mediaKey,
+    parseMediaKey,
     pickSimilarMusic,
     similarSearchTitle,
 } from './media';
@@ -44,6 +45,32 @@ describe('mediaHash', () => {
         expect(mediaHash({ platform: 'a', id: 'b:c' })).not.toBe(
             mediaHash({ platform: 'a:b', id: 'c' }),
         );
+    });
+});
+
+describe('parseMediaKey', () => {
+    it('是 mediaKey 的逆：含分隔符、斜杠、非 ASCII 的身份都能原样还原', () => {
+        for (const ref of [
+            { platform: 'demo', id: '1' },
+            { platform: '本地', id: '/sdcard/a b.mp3' },
+            { platform: 'a:b', id: 'c/"d"' },
+        ] satisfies MediaRef[]) {
+            expect(parseMediaKey(mediaKey(ref))).toEqual(ref);
+        }
+    });
+
+    it('不是 mediaKey 编码出的串一律 null', () => {
+        for (const key of [
+            '',
+            'demo@1',
+            '{"platform":"demo","id":"1"}',
+            '["demo"]',
+            '["demo","1","x"]',
+            '["demo",1]',
+            '[',
+        ]) {
+            expect(parseMediaKey(key)).toBeNull();
+        }
     });
 });
 

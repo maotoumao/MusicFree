@@ -264,6 +264,8 @@ export interface IPlaylist {
      * 当前态在串行队列内读取，故连点不会因读到旧值而丢掉一次
      */
     toggleFavorite(item: MusicItem): Promise<boolean>;
+    /** 「我喜欢」曲目快照，按其当前排序；损坏时为空 */
+    getFavoriteMusic(): readonly MusicItem[];
     /**
      * 收藏集合被重新发布（供非 React 消费者，如通知栏按钮；禁直订 favoriteKeys atom）。
      * 只是「可能变了」的信号，具体状态自行 isFavorite 查——成员未变时也可能触发（如排序模式变化），

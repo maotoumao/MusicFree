@@ -19,6 +19,7 @@ const FALLBACK_MAX_HISTORY = 50;
 export class History implements IHistory {
     readonly #config: IConfig;
     readonly #mmkv = getOrCreateMMKV(HISTORY_STORE_ID);
+    readonly #changeListeners = new Set<() => void>();
 
     constructor(deps: HistoryDeps) {
         this.#config = deps.config;
@@ -72,6 +73,13 @@ export class History implements IHistory {
 
     getHistory(): readonly MusicItem[] {
         return readHistory();
+    }
+
+    subscribeHistoryChange(cb: () => void): () => void {
+        this.#changeListeners.add(cb);
+        return () => {
+            this.#changeListeners.delete(cb);
+        };
     }
 
     /** 校验、去重并截断；hydrate 和 replace 共用的整表入口 */
@@ -146,6 +154,18 @@ export class History implements IHistory {
         } catch {
             // 写盘失败时退化为仅内存
         }
+        this.#notifyChange();
+    }
+
+    /** 逐个隔离订阅者异常：add 是 player 的同步回调，订阅者抛错不能打断播放事件分发 */
+    #notifyChange(): void {
+        this.#changeListeners.forEach(cb => {
+            try {
+                cb();
+            } catch {
+                // 订阅者自身的问题，不牵连历史写入
+            }
+        });
     }
 
     /**

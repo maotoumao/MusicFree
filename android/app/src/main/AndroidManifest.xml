@@ -13,6 +13,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- 浏览准入要核对车机端的签名与系统属性，须能看到这些包 -->
+    <queries>
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.android.car.media" />
+        <package android:name="com.android.car.carlauncher" />
+    </queries>
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
@@ -43,6 +50,12 @@
         <intent-filter>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+        <!-- 声明为音乐应用：系统与语音助手据此列出本应用 -->
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_MUSIC" />
+            <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
         <!-- 应用内 deep link -->
         <intent-filter>
@@ -104,14 +117,16 @@
         </intent-filter>
       </activity>
 
-      <!-- Media3 前台播放服务。exported=true 供系统媒体中心/媒体恢复/Android Auto 发现绑定；
-           controller 准入由 MediaSession.Callback.onConnect 控制。 -->
+      <!-- Media3 前台播放服务（媒体库会话）。exported=true 供系统媒体中心 / 语音助手 / 车机发现绑定；
+           controller 准入与浏览权限由 MusicFreeSessionCallback.onConnect 控制。 -->
       <service
         android:name=".audio.MusicFreeAudioService"
         android:exported="true"
         android:foregroundServiceType="mediaPlayback">
         <intent-filter>
+          <action android:name="androidx.media3.session.MediaLibraryService" />
           <action android:name="androidx.media3.session.MediaSessionService" />
+          <action android:name="android.media.browse.MediaBrowserService" />
         </intent-filter>
       </service>
 
@@ -163,6 +178,10 @@
       <receiver
         android:name=".appWidget.WidgetActionReceiver"
         android:exported="false" />
+      <!-- Android Auto：声明本应用提供媒体浏览 -->
+      <meta-data
+        android:name="com.google.android.gms.car.application"
+        android:resource="@xml/automotive_app_desc" />
 
       <!-- 下载前台服务：dataSync 类型，仅活动下载时存在 -->
       <service

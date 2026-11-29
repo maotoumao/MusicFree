@@ -2023,3 +2023,215 @@ describe('SlotController · 字节缓存键', () => {
         );
     });
 });
+
+describe('SlotController · 外部控制器点播', () => {
+    it('有效：在事务内先改队列再以暂停意图装入两槽，回报本次 slotId', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        const prepare = jest.fn(() => A);
+        const result = await controller.loadForController({
+            prepare,
+            isValid: () => true,
+            isStillValid: () => true,
+        });
+        const { item, autoPlay, next } = lastSetAudio();
+        expect(prepare).toHaveBeenCalledTimes(1);
+        expect(item).toMatchObject({ id: A.id });
+        expect(autoPlay).toBe(false);
+        expect(next).toMatchObject({ id: B.id });
+        expect(result).toEqual({ status: 'loaded', slotId: item.slotId });
+    });
+
+    it('前序命令阻塞期间失效：轮到它时队列与当前曲都不动', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const callsBefore = engine.setAudio.mock.calls.length;
+        let release: () => void = () => {};
+        engine.setAudio.mockImplementationOnce(
+            () => new Promise<void>(resolve => (release = resolve)),
+        );
+        const blocking = controller.play(B);
+        let valid = true;
+        const prepare = jest.fn(() => A);
+        const pending = controller.loadForController({
+            prepare,
+            isValid: () => valid,
+            isStillValid: () => valid,
+        });
+        // 等前序命令真正卡在原生调用上，再让点播过期
+        for (
+            let i = 0;
+            i < 50 && engine.setAudio.mock.calls.length === callsBefore;
+            i++
+        ) {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        valid = false;
+        release();
+        await blocking;
+        expect(await pending).toEqual({ status: 'cancelled' });
+        expect(prepare).not.toHaveBeenCalled();
+        expect(engine.setAudio).toHaveBeenCalledTimes(callsBefore + 1);
+        expect(lastSetAudio().item).toMatchObject({ id: B.id });
+    });
+
+    it('原生拒绝装槽（重选当前曲被拒）：回报失败、账本回滚', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        engine.setAudio.mockRejectedValueOnce(new Error('E_BAD_ITEM'));
+        const result = await controller.loadForController({
+            prepare: () => A,
+            isValid: () => true,
+            isStillValid: () => true,
+        });
+        expect(result).toEqual({ status: 'failed' });
+    });
+
+    it('起播位置：同一事务里装槽后紧接着定位并记恢复点', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        const order: string[] = [];
+        engine.setAudio.mockImplementationOnce(async () => {
+            order.push('setAudio');
+        });
+        engine.seekTo.mockImplementationOnce(async (seconds: number) => {
+            order.push(`seekTo:${seconds}`);
+        });
+        const onPositioned = jest.fn((seconds: number) =>
+            order.push(`positioned:${seconds}`),
+        );
+        const result = await controller.loadForController({
+            prepare: () => A,
+            isValid: () => true,
+            isStillValid: () => true,
+            startPosition: 12.5,
+            onPositioned,
+        });
+        expect(result.status).toBe('loaded');
+        expect(order).toEqual(['setAudio', 'seekTo:12.5', 'positioned:12.5']);
+    });
+
+    it('装好后定位前失效（如引擎被停止）：不定位、不记恢复点，仍报已装入', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        let valid = true;
+        engine.setAudio.mockImplementationOnce(async () => {
+            valid = false;
+        });
+        engine.seekTo.mockClear();
+        const onPositioned = jest.fn();
+        const result = await controller.loadForController({
+            prepare: () => A,
+            isValid: () => true,
+            isStillValid: () => valid,
+            startPosition: 12.5,
+            onPositioned,
+        });
+        expect(result.status).toBe('loaded');
+        expect(engine.seekTo).not.toHaveBeenCalled();
+        expect(onPositioned).not.toHaveBeenCalled();
+    });
+
+    it('装好时已过开始余量、未到实际截止：照常定位并报已装入；过了实际截止：不定位、仍报已装入', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        // 开始装时两项都有效；装槽返回时开始余量已过（isValid 假）但实际截止未到（isStillValid 真）
+        let canStart = true;
+        let stillValid = true;
+        engine.setAudio.mockImplementationOnce(async () => {
+            canStart = false;
+        });
+        engine.seekTo.mockClear();
+        const onPositioned = jest.fn();
+        const inTime = await controller.loadForController({
+            prepare: () => A,
+            isValid: () => canStart,
+            isStillValid: () => stillValid,
+            startPosition: 12.5,
+            onPositioned,
+        });
+        expect(inTime.status).toBe('loaded');
+        expect(engine.seekTo).toHaveBeenCalledWith(12.5);
+        expect(onPositioned).toHaveBeenCalledWith(12.5);
+
+        canStart = true;
+        engine.setAudio.mockImplementationOnce(async () => {
+            stillValid = false;
+        });
+        engine.seekTo.mockClear();
+        onPositioned.mockClear();
+        const late = await controller.loadForController({
+            prepare: () => B,
+            isValid: () => canStart,
+            isStillValid: () => stillValid,
+            startPosition: 12.5,
+            onPositioned,
+        });
+        expect(late.status).toBe('loaded');
+        expect(engine.seekTo).not.toHaveBeenCalled();
+        expect(onPositioned).not.toHaveBeenCalled();
+    });
+
+    it('装好后定位失败：尽力而为，仍报已装入', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        engine.seekTo.mockRejectedValueOnce(new Error('seek failed'));
+        const onPositioned = jest.fn();
+        const result = await controller.loadForController({
+            prepare: () => A,
+            isValid: () => true,
+            isStillValid: () => true,
+            startPosition: 12.5,
+            onPositioned,
+        });
+        expect(result.status).toBe('loaded');
+        expect(onPositioned).not.toHaveBeenCalled();
+    });
+
+    it('事务内出错（改队列抛错）：报失败而不是已失效', async () => {
+        const { controller } = makeController(
+            RepeatMode.Queue,
+            {},
+            makeQueue([A, B]),
+        );
+        await controller.setup();
+        const result = await controller.loadForController({
+            prepare: () => {
+                throw new Error('boom');
+            },
+            isValid: () => true,
+            isStillValid: () => true,
+        });
+        expect(result).toEqual({ status: 'failed' });
+    });
+});

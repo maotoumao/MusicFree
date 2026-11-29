@@ -1705,6 +1705,11 @@
             "floatingLyric": "Show floating lyrics",
             "floatingLyricSettings": "Floating lyrics settings"
         },
+        "car": {
+            "section": "Car & Bluetooth",
+            "showLyric": "Show lyrics",
+            "showLyricHint": "When on, the current lyric line replaces the song title on car and Bluetooth displays, the lock screen, and playback notifications. The second line shows “Song - Artist”."
+        },
         "playlist": {
             "section": "Playlists & history",
             "defaultOrder": "Default song order for new playlists",

@@ -115,6 +115,10 @@ export interface ConfigSchema {
     /** 状态栏条：归一化纵向锚点 0–1；此形态不可拖，由设置面板写入 */
     'floatingLyric.statusBar.positionY': number;
 
+    // —— 车机与蓝牙（Android）——
+    /** 把当前句写进媒体会话元数据，供车机 / 蓝牙设备显示（锁屏与通知标题随之变为歌词） */
+    'sessionLyric.enabled': boolean;
+
     // —— 音效 / 均衡器（Android 系统 EQ；原生不持久，启动后由 core/audioEffect 重放）——
     /** 均衡器开关；关 = 旁路（增益保留） */
     'audioEffect.eqEnabled': boolean;
@@ -209,6 +213,7 @@ export const configDefaults: Partial<ConfigSchema> = {
     'floatingLyric.statusBar.fontSize': 14,
     'floatingLyric.statusBar.backgroundOpacity': 0,
     'floatingLyric.statusBar.positionY': 0,
+    'sessionLyric.enabled': false,
     // audioEffect.eqEnabled 默认关；eqGains/eqPreset 不列默认 → 读回 undefined，setup 按设备段数拉平并落库
     'audioEffect.eqEnabled': false,
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
@@ -288,6 +293,7 @@ export const configRules = {
     'floatingLyric.statusBar.fontSize': numberInRange(12, 18),
     'floatingLyric.statusBar.backgroundOpacity': numberInRange(0, 0.9),
     'floatingLyric.statusBar.positionY': isUnitInterval,
+    'sessionLyric.enabled': isBoolean,
     'audioEffect.eqEnabled': isBoolean,
     'audioEffect.eqGains': (
         value: unknown,

@@ -66,6 +66,25 @@ export function mediaKey(ref: MediaRef): string {
     return JSON.stringify([ref.platform, ref.id]);
 }
 
+/** mediaKey 的逆运算；不是 mediaKey 编码出的串（格式不符、字段非字符串）返回 null */
+export function parseMediaKey(key: string): MediaRef | null {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(key);
+    } catch {
+        return null;
+    }
+    if (
+        Array.isArray(parsed) &&
+        parsed.length === 2 &&
+        typeof parsed[0] === 'string' &&
+        typeof parsed[1] === 'string'
+    ) {
+        return { platform: parsed[0], id: parsed[1] };
+    }
+    return null;
+}
+
 /** 两个媒体引用是否指向同一首（只看 platform + id，忽略其它字段） */
 export function isSameMediaRef(a: MediaRef, b: MediaRef): boolean {
     return a.platform === b.platform && a.id === b.id;

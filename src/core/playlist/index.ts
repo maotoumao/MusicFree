@@ -614,6 +614,10 @@ export class Playlist
         return this.#favorite.has(ref);
     }
 
+    getFavoriteMusic(): readonly MusicItem[] {
+        return this.#favorite.musicList;
+    }
+
     subscribeFavoriteChange(cb: () => void): () => void {
         this.#favoriteListeners.add(cb);
         return () => {

@@ -14,10 +14,12 @@ import { FloatingLyric, provideFloatingLyric } from '@/core/floatingLyric';
 import { History, provideHistory } from '@/core/history';
 import { LocalMusic, provideLocalMusic } from '@/core/localMusic';
 import { Lyric, provideLyric } from '@/core/lyric';
+import { MediaLibrary, provideMediaLibrary } from '@/core/mediaLibrary';
 import { MediaMeta, provideMediaMeta } from '@/core/mediaMeta';
 import { Player, providePlayer } from '@/core/player';
 import { Playlist, providePlaylist } from '@/core/playlist';
 import { PluginManager, providePluginManager } from '@/core/plugin';
+import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
 import { SleepTimer, provideSleepTimer } from '@/core/sleepTimer';
 import { provideTheme, Theme } from '@/core/theme';
 import { getLocale } from '@/i18n';
@@ -83,6 +85,12 @@ export function assembleContainer(): void {
 
     // —— 桌面小部件：依赖 lyric（歌词卡两行）+ player（当前曲身份）+ playlist（收藏态）；背景风格由原生持有 ——
     provideAppWidget(new AppWidget({ lyric, player, playlist }));
+
+    // —— 车机与蓝牙歌词：依赖 config（开关）+ lyric（当前句）+ player（当前歌身份）——
+    provideSessionLyric(new SessionLyric({ config, lyric, player }));
+
+    // —— 系统 / 车机浏览树：三个列表的数据源 + 点播落到 player ——
+    provideMediaLibrary(new MediaLibrary({ player, playlist, history }));
 
     // —— 本地音乐：懒加载库（不进浏览页不占内存）；依赖 mediaMeta 写本地路径供 player 音源 ——
     // getDownloadDir 取值函数在此闭合 download 单例（它下面才装配，故必须惰性取）：

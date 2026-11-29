@@ -46,6 +46,36 @@ export interface PlayOptions {
     preferredLocalPath?: string;
 }
 
+/** 外部控制器（车机等）的点播请求 */
+export interface ControllerLoadRequest {
+    item: MusicItem;
+    /** 给出则以整张列表替换队列（同 replaceQueueAndPlay）；缺省则不在队列时入队（同 play） */
+    queue?: readonly MusicItem[];
+    /** 装好后定位到的秒数（与装槽同一事务）；缺省或 ≤ 0 从头 */
+    startPosition?: number;
+    /**
+     * 能否开始装：轮到本事务执行时检查一次，为假即放弃、队列与当前曲都不动
+     * （检查之后到下发原生之间没有异步等待）。可比请求的实际截止更早收紧，给回报留余量
+     */
+    isValid: () => boolean;
+    /** 装好后、定位前：请求是否仍未作废（按实际截止判定），为假则不定位、不记恢复点，已装入的保持暂停 */
+    isStillValid: () => boolean;
+}
+
+/**
+ * 外部控制器点播的结果
+ * - loaded：已把装槽命令交给原生且被受理，slotId 为本次 load 的 occurrence 号。
+ *   受理不等于已应用（不沿用意图的装槽是投递到原生主线程后即返回）；此后再投递到原生主线程的命令
+ *   按先后顺序执行，故排在其后的核对能看到它已生效
+ * - cancelled：执行时请求已失效，队列与当前曲都没动
+ * - failed：不可播（缺可播标识）、原生拒绝装槽或装槽前出错；两槽账本回滚，队列不回滚（与 replaceQueueAndPlay 一致）。
+ *   装好之后的问题（定位失败等）尽力而为，仍报 loaded
+ */
+export type ControllerLoadResult =
+    | { status: 'loaded'; slotId: number }
+    | { status: 'cancelled' }
+    | { status: 'failed' };
+
 /**
  * 播放器端口：UX 命令式动作 + 反应式状态的命令式快照 + core 间事件订阅
  * React 侧读状态走 hooks（useCurrentMusic 等）；非 React 消费者读快照走 getXxx、要推送走 subscribeXxx
@@ -81,6 +111,13 @@ export interface IPlayer {
         item: MusicItem,
         queue: readonly MusicItem[],
     ): Promise<void>;
+    /**
+     * 外部控制器点播：按请求改队列并以暂停意图装入当前槽，是否出声由控制器随后决定
+     * 改队列、装槽与起播定位在同一个串行事务里，执行前核对请求有效性，失效则都不动
+     */
+    loadForController(
+        request: ControllerLoadRequest,
+    ): Promise<ControllerLoadResult>;
     /** 播放整张列表：替换队列并从首起播；随机模式下重洗牌并从随机曲起播（集合「全部播放」入口） */
     playAll(queue: readonly MusicItem[]): Promise<void>;
 
@@ -149,6 +186,8 @@ export interface IPlayer {
 
     /** 当前曲身份变化（含 null=停止 / 清空）；订阅即回放当前值，返回退订 */
     subscribeCurrentMusic(cb: (item: MusicItem | null) => void): () => void;
+    /** 队列内容或顺序变化；订阅即回放当前值，返回退订 */
+    subscribeQueue(cb: (queue: readonly MusicItem[]) => void): () => void;
     /** 一首歌真正开始播放（history 记这个；选中 ≠ 开播，解析失败的不触发），返回退订 */
     subscribePlaybackStarted(cb: (item: MusicItem) => void): () => void;
     /** 播放态变化（悬浮歌词的播放键靠它切图标）；订阅即回放当前值，返回退订 */

@@ -17,7 +17,12 @@ import {
 import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
 
 import { sourceCacheKey, type SourceCache } from './sourceCache';
-import { RepeatMode, type PlayerError, type PlayOptions } from './types';
+import {
+    RepeatMode,
+    type ControllerLoadResult,
+    type PlayerError,
+    type PlayOptions,
+} from './types';
 
 import type { PlayQueue } from './queue';
 import type { SourceResolver } from './sourceResolver';
@@ -154,6 +159,59 @@ export class SlotController {
                 options?.preferredLocalPath,
             );
         });
+    }
+
+    /**
+     * 外部控制器点播：同一个串行事务里先核对请求有效性，再执行 prepare（改队列，返回要装的曲目），
+     * 以暂停意图装入当前槽，装好且给了起播位置就紧接着定位并交 onPositioned 记恢复点。
+     * - 轮到它时已失效：什么都不动；
+     * - 装槽前出错：按失败；
+     * - 装好后定位前用 isStillValid 再核一次，已失效就不定位、不记恢复点（已装入的保持暂停）；
+     * - 装好之后的定位失败尽力而为，仍报已装入（与 reloadCurrentWithPreferredQuality 一致）
+     */
+    async loadForController({
+        prepare,
+        isValid,
+        isStillValid,
+        startPosition,
+        onPositioned,
+    }: {
+        prepare: () => MusicItem;
+        isValid: () => boolean;
+        isStillValid: () => boolean;
+        startPosition?: number;
+        onPositioned?: (seconds: number) => void;
+    }): Promise<ControllerLoadResult> {
+        let result: ControllerLoadResult = { status: 'cancelled' };
+        await this.#reconcile(async () => {
+            if (!isValid()) {
+                return;
+            }
+            try {
+                this.#onUserCommand();
+                result = await this.#setCurrent(prepare(), 'paused');
+            } catch {
+                result = { status: 'failed' };
+                return;
+            }
+            if (
+                result.status !== 'loaded' ||
+                startPosition === undefined ||
+                !Number.isFinite(startPosition) ||
+                startPosition <= 0 ||
+                !isStillValid()
+            ) {
+                return;
+            }
+            try {
+                // 同一事务内紧跟装槽：原生按投递顺序执行，定位必落在刚装入的这一槽
+                await audioEngine.seekTo(startPosition);
+                onPositioned?.(startPosition);
+            } catch {
+                // 尽力而为：曲目已装入，定位失败不改判
+            }
+        });
+        return result;
     }
 
     /** 加载当前曲但不出声（会话恢复：autoPlayWhenAppStart=false 时载入于 paused） */
@@ -554,13 +612,13 @@ export class SlotController {
         intent: 'playing' | 'paused',
         preferredLocalPath?: string,
         keepNativeIntent = false,
-    ): Promise<void> {
+    ): Promise<ControllerLoadResult> {
         if (!item.platform || !item.id) {
             // 缺可播标识：不下发原生（原生会 reject E_BAD_ITEM）。是播放意图时上报，别让点击成静默死角
             if (intent === 'playing') {
                 this.#hooks.onError({ code: 'invalidItem', item });
             }
-            return;
+            return { status: 'failed' };
         }
         const prevCurrent = this.#current;
         const prevNext = this.#next;
@@ -586,9 +644,10 @@ export class SlotController {
             this.#current = prevCurrent;
             this.#next = prevNext;
             this.#intent = isStoppedRejection(e) ? 'stopped' : prevIntent;
-            return;
+            return { status: 'failed' };
         }
         this.#hooks.onCurrentChange(item);
+        return { status: 'loaded', slotId: current.slotId };
     }
 
     /** 自然结束后前移：照 native 回带的 promoted 对账（常态复用 #next，脱同步则重建），算新 next 下发 */

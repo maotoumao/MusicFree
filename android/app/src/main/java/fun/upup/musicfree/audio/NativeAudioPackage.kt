@@ -10,22 +10,27 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 class NativeAudioPackage : BaseReactPackage() {
 
     override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-        if (name == NativeAudioEngineModule.NAME) {
-            NativeAudioEngineModule(reactContext)
-        } else {
-            null
+        when (name) {
+            NativeAudioEngineModule.NAME -> NativeAudioEngineModule(reactContext)
+            NativeMediaLibraryModule.NAME -> NativeMediaLibraryModule(reactContext)
+            NativeSessionLyricModule.NAME -> NativeSessionLyricModule(reactContext)
+            else -> null
         }
 
     override fun getReactModuleInfoProvider(): ReactModuleInfoProvider = ReactModuleInfoProvider {
-        mapOf(
-            NativeAudioEngineModule.NAME to ReactModuleInfo(
-                NativeAudioEngineModule.NAME, // name
-                NativeAudioEngineModule.NAME, // className
+        listOf(
+            NativeAudioEngineModule.NAME,
+            NativeMediaLibraryModule.NAME,
+            NativeSessionLyricModule.NAME,
+        ).associateWith { name ->
+            ReactModuleInfo(
+                name, // name
+                name, // className
                 false, // canOverrideExistingModule
                 false, // needsEagerInit
                 false, // isCxxModule
                 true,  // isTurboModule
-            ),
-        )
+            )
+        }
     }
 }

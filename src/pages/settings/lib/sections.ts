@@ -5,6 +5,7 @@ import { isDownloadSupported } from '@/core/download';
 
 import { AppWidgetSection } from '../components/AppWidgetSection';
 import { CacheSection } from '../components/CacheSection';
+import { CarSection } from '../components/CarSection';
 import { DownloadSection } from '../components/DownloadSection';
 import { InterfaceSection } from '../components/InterfaceSection';
 import { LyricSection } from '../components/LyricSection';
@@ -21,6 +22,7 @@ export type SettingsSectionKey =
     | 'playback'
     | 'download'
     | 'lyric'
+    | 'car'
     | 'playlist'
     | 'interface'
     | 'appWidget'
@@ -71,6 +73,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
         icon: 'captions',
         Component: LyricSection,
         visible: true,
+    },
+    {
+        key: 'car',
+        titleKey: 'settings.car.section',
+        icon: 'car',
+        Component: CarSection,
+        // CarSection：依赖 Android 媒体会话，iOS 整块不渲染
+        visible: Platform.OS === 'android',
     },
     {
         key: 'playlist',

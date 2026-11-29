@@ -27,6 +27,8 @@ export interface IHistory {
     clear(): void;
     /** 获取当前历史快照（newest-first，只读）；React 侧通过 useHistory 读取 */
     getHistory(): readonly MusicItem[];
+    /** 历史表被替换（供非 React 消费者）；不回放当前值，新值经 getHistory 读，返回退订 */
+    subscribeHistoryChange(cb: () => void): () => void;
 }
 
 /** 构造 History 所需的依赖 */

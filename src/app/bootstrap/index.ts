@@ -9,9 +9,11 @@ import { download } from '@/core/download';
 import { floatingLyric } from '@/core/floatingLyric';
 import { history } from '@/core/history';
 import { lyric } from '@/core/lyric';
+import { mediaLibrary } from '@/core/mediaLibrary';
 import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
 import { pluginManager } from '@/core/plugin';
+import { sessionLyric } from '@/core/sessionLyric';
 import { sleepTimer } from '@/core/sleepTimer';
 import { t } from '@/i18n';
 
@@ -100,6 +102,21 @@ export async function bootstrap(): Promise<void> {
         // 启动失败（如 Android 缺原生模块）：dev 下抛出暴露配置错误，生产静默不拖垮启动
         if (__DEV__) {
             throw e;
+        }
+    }
+    // 车机与蓝牙：歌词放在歌词管理器之后（切歌时要晚于它清掉旧内容）；浏览树放在会话恢复之后，
+    // 首份快照即是恢复后的队列。均 Android-only，内部按平台守卫；两者互不牵连
+    for (const start of [
+        () => sessionLyric.setup(),
+        () => mediaLibrary.setup(),
+    ]) {
+        try {
+            start();
+        } catch (e) {
+            // 启动失败（如 Android 缺原生模块）：dev 下抛出暴露配置错误，生产静默不拖垮启动
+            if (__DEV__) {
+                throw e;
+            }
         }
     }
     // 通知栏自定义按钮（收藏 / 桌面歌词）：放桌面歌词之后，好让歌词按钮态读到已恢复的配置

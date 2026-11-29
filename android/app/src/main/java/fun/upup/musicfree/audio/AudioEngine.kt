@@ -10,7 +10,6 @@ import android.graphics.Canvas
 import android.media.AudioManager
 import android.media.audiofx.Equalizer
 import android.net.Uri
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -44,9 +43,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.MediaController
-import androidx.media3.session.MediaSession
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -105,7 +102,7 @@ internal class LatestOnlyMailbox<T> {
     }
 }
 
-/** 进程级单例播放引擎：ExoPlayer + MediaSession，所有 player 操作在主线程。 */
+/** 进程级单例播放引擎：ExoPlayer + 媒体库会话，所有 player 操作在主线程。 */
 @OptIn(UnstableApi::class)
 object AudioEngine {
 
@@ -162,7 +159,7 @@ object AudioEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
 
     /** resolver 在 loader 后台线程读，write 在主线程，需 volatile 保可见性。 */
     @Volatile private var listener: Listener? = null
@@ -236,7 +233,7 @@ object AudioEngine {
      */
     private var remoteSkipWakeLock: PowerManager.WakeLock? = null
 
-    val mediaSession: MediaSession?
+    val mediaSession: MediaLibrarySession?
         get() = session
 
     /**
@@ -278,47 +275,6 @@ object AudioEngine {
 
     fun acknowledgeProgress(deliveryId: Int) = runOnMain {
         progressMailbox.acknowledge(deliveryId)?.let(::emitProgressDelivery)
-    }
-
-    /**
-     * 自定义按钮全部复用同一条会话命令（按钮标识走 extras），
-     * 这样按钮表随播放状态频繁变化时无需重新授权命令集。
-     * 服务是 exported 的，任何应用都能连上会话，故该命令只授权给系统通知 controller
-     */
-    private val sessionCallback = object : MediaSession.Callback {
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
-            val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-            if (!session.isMediaNotificationController(controller)) return accepted.build()
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(SessionCommand(CustomNotificationButtons.CUSTOM_ACTION, Bundle.EMPTY))
-                .build()
-            return accepted.setAvailableSessionCommands(commands).build()
-        }
-
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction != CustomNotificationButtons.CUSTOM_ACTION) {
-                return Futures.immediateFuture(
-                    SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED),
-                )
-            }
-            val button = customCommand.customExtras
-                .getString(CustomNotificationButtons.KEY_BUTTON)
-            if (button == null || !CustomNotificationButtons.isKnown(button)) {
-                return Futures.immediateFuture(
-                    SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE),
-                )
-            }
-            listener?.onCustomNotificationButton(button)
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-        }
     }
 
     /** 全量替换通知栏自定义按钮；状态与文案由 JS 给，图标与落位在原生。 */
@@ -400,16 +356,18 @@ object AudioEngine {
             Intent(appCtx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        session = MediaSession.Builder(appCtx, forwarding)
+        val callback = MusicFreeSessionCallback(appCtx) { button -> listener?.onCustomNotificationButton(button) }
+        session = MediaLibrarySession.Builder(appCtx, forwarding, callback)
             .setSessionActivity(openApp)
-            .setCallback(sessionCallback)
             .setBitmapLoader(
                 FallbackBitmapLoader(
                     CacheBitmapLoader(DataSourceBitmapLoader.Builder(appCtx).build()),
                 ) { placeholderBitmap(appCtx) },
             )
             .build()
-        PlaybackWidgets.attachPlayer(appCtx, forwarding)
+        forwarding.remotePlaybackGate = { callback.allowsRemotePlayback(session?.controllerForCurrentRequest) }
+        SessionLyric.attach(p, forwarding, ::sessionLyricState)
+        PlaybackWidgets.attachPlayer(appCtx, p)
         // 定死 audioSessionId：均衡器绑一次(固定 session)全程有效，无需随播放重挂
         val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val sid = am?.generateAudioSessionId() ?: AudioManager.ERROR
@@ -606,6 +564,19 @@ object AudioEngine {
         onDone(true)
     }
 
+    /** 当前原生项的 load occurrence 号；须在主线程调用 */
+    fun currentSlotId(): Long? = player?.currentMediaItem?.localConfiguration?.tag as? Long
+
+    /** 车机歌词的引擎侧依据：当前原生项按 slotId 认定（晋升 / 过渡途中不串到另一槽），在播 = 有播放意图且未停止、未出错、在出声路径上 */
+    private fun sessionLyricState(): SessionLyric.EngineState? {
+        val p = player ?: return null
+        val tag = p.currentMediaItem?.localConfiguration?.tag as? Long ?: return null
+        val slot = slots.firstOrNull { it.slotId == tag } ?: return null
+        val playing = currentPlayIntent(p) && !errored &&
+            p.playbackState != Player.STATE_IDLE && p.playbackState != Player.STATE_ENDED
+        return SessionLyric.EngineState(slot.platform, slot.id, playing)
+    }
+
     /** 此刻的播放意图：停止后 ExoPlayer 仍保留 playWhenReady，故要扣除停止态 */
     private fun currentPlayIntent(p: ExoPlayer): Boolean = p.playWhenReady && !stopped
 
@@ -697,6 +668,8 @@ object AudioEngine {
         p.seekTo(0)
         emitState()
         releaseRemoteSkipWakeLock()
+        SessionLyric.refresh()
+        MediaLibraryTree.cancelPendingPlayRequests()
     }
 
     fun seekTo(seconds: Double) = runOnMain {
@@ -729,6 +702,8 @@ object AudioEngine {
         p.clearMediaItems()
         emitState()
         releaseRemoteSkipWakeLock()
+        SessionLyric.refresh()
+        MediaLibraryTree.cancelPendingPlayRequests()
         PlaybackWidgets.onQueueCleared()
     }
 
@@ -772,6 +747,7 @@ object AudioEngine {
         keepAliveReleasing = true
         keepAliveController?.let { MediaController.releaseFuture(it) }
         keepAliveController = null
+        SessionLyric.detach()
         PlaybackWidgets.detachPlayer()
         session?.release()
         session = null
@@ -797,6 +773,7 @@ object AudioEngine {
             loading = p.playbackState != Player.STATE_READY
         }
         emitState()
+        SessionLyric.refresh()
     }
 
     private fun releaseRemoteSkipWakeLock() {
@@ -1095,6 +1072,7 @@ object AudioEngine {
             val detail = resolveMsg ?: deepestMsg ?: "playback error"
             listener?.onError(failedSlot, slotLabel, code, "${error.errorCodeName}: $detail")
             emitState()
+            SessionLyric.refresh()
         }
     }
 

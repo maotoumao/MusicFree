@@ -1570,6 +1570,11 @@
             "floatingLyric": "显示悬浮歌词",
             "floatingLyricSettings": "悬浮歌词设置"
         },
+        "car": {
+            "section": "车机与蓝牙",
+            "showLyric": "显示歌词",
+            "showLyricHint": "开启后，车机、蓝牙设备、锁屏和播放通知会用当前这句歌词替代歌名，第二行显示「歌名 - 歌手」。"
+        },
         "playlist": {
             "section": "歌单与历史",
             "defaultOrder": "新建歌单的默认歌曲排序",

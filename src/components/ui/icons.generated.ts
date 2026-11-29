@@ -11,6 +11,7 @@ import BrandBilibiliIcon from '@/assets/icons/brand-bilibili.svg';
 import BrandWechatIcon from '@/assets/icons/brand-wechat.svg';
 import BrandXiaohongshuIcon from '@/assets/icons/brand-xiaohongshu.svg';
 import CaptionsIcon from '@/assets/icons/captions.svg';
+import CarIcon from '@/assets/icons/car.svg';
 import CheckIcon from '@/assets/icons/check.svg';
 import ChevronDownIcon from '@/assets/icons/chevron-down.svg';
 import ChevronLeftIcon from '@/assets/icons/chevron-left.svg';
@@ -93,6 +94,7 @@ export type IconName =
     | 'brand-wechat'
     | 'brand-xiaohongshu'
     | 'captions'
+    | 'car'
     | 'check'
     | 'chevron-down'
     | 'chevron-left'
@@ -175,6 +177,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'brand-wechat': BrandWechatIcon,
     'brand-xiaohongshu': BrandXiaohongshuIcon,
     captions: CaptionsIcon,
+    car: CarIcon,
     check: CheckIcon,
     'chevron-down': ChevronDownIcon,
     'chevron-left': ChevronLeftIcon,

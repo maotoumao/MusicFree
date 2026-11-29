@@ -32,7 +32,14 @@ import {
 } from './store';
 import { RepeatMode } from './types';
 
-import type { IPlayer, PlayerDeps, PlayerError, PlayOptions } from './types';
+import type {
+    ControllerLoadRequest,
+    ControllerLoadResult,
+    IPlayer,
+    PlayerDeps,
+    PlayerError,
+    PlayOptions,
+} from './types';
 import type { IConfig } from '@/core/config';
 import type { IPluginManager } from '@/core/plugin';
 import type {
@@ -96,6 +103,7 @@ export class Player implements IPlayer {
     #appStateSub: ReturnType<typeof AppState.addEventListener> | null = null;
 
     readonly #currentListeners = new Set<(item: MusicItem | null) => void>();
+    readonly #queueListeners = new Set<(queue: readonly MusicItem[]) => void>();
     readonly #startedListeners = new Set<(item: MusicItem) => void>();
     readonly #stateListeners = new Set<(state: PlaybackState) => void>();
     readonly #progressListeners = new Set<(progress: Progress) => void>();
@@ -246,6 +254,38 @@ export class Player implements IPlayer {
         queue: readonly MusicItem[],
     ): Promise<void> {
         await this.setup();
+        const canonical = this.#replaceQueueWith(item, queue);
+        await this.#slots.play(canonical);
+    }
+
+    async loadForController(
+        request: ControllerLoadRequest,
+    ): Promise<ControllerLoadResult> {
+        await this.setup();
+        const { item, queue, startPosition, isValid, isStillValid } = request;
+        return this.#slots.loadForController({
+            prepare: () => {
+                if (queue) {
+                    return this.#replaceQueueWith(item, queue);
+                }
+                if (!this.#queue.has(item)) {
+                    this.#queue.append([item]);
+                    this.#commitQueue();
+                }
+                return item;
+            },
+            isValid,
+            isStillValid,
+            startPosition,
+            onPositioned: seconds => {
+                this.#lastPosition = seconds;
+                this.#persistPosition(seconds);
+            },
+        });
+    }
+
+    /** 以整张列表替换队列并提交，返回队列里对应 item 的那一项 */
+    #replaceQueueWith(item: MusicItem, queue: readonly MusicItem[]): MusicItem {
         this.#queue.replace(queue, item);
         // item 不在列表内也保证可播且 current ∈ queue（否则 session 恢复会丢弃、next 也算不出）
         if (!this.#queue.has(item)) {
@@ -256,8 +296,7 @@ export class Player implements IPlayer {
             this.#queue.shuffle();
         }
         this.#commitQueue();
-        const canonical = this.#queue.at(this.#queue.indexOf(item)) ?? item;
-        await this.#slots.play(canonical);
+        return this.#queue.at(this.#queue.indexOf(item)) ?? item;
     }
 
     async playAll(queue: readonly MusicItem[]): Promise<void> {
@@ -477,6 +516,14 @@ export class Player implements IPlayer {
         };
     }
 
+    subscribeQueue(cb: (queue: readonly MusicItem[]) => void): () => void {
+        this.#queueListeners.add(cb);
+        cb(this.#queue.items);
+        return () => {
+            this.#queueListeners.delete(cb);
+        };
+    }
+
     subscribePlaybackStarted(cb: (item: MusicItem) => void): () => void {
         this.#startedListeners.add(cb);
         return () => {
@@ -542,7 +589,7 @@ export class Player implements IPlayer {
         if (restored.repeatMode !== RepeatMode.Shuffle) {
             this.#queue.restoreOrder();
         }
-        publishQueue(this.#queue.items);
+        this.#publishQueue(this.#queue.items);
 
         if (restored.playbackRate !== 1) {
             await this.#slots.setRate(restored.playbackRate);
@@ -591,7 +638,7 @@ export class Player implements IPlayer {
         });
         this.#session.saveCurrentMusic(item);
         this.#persistPosition(0); // 切歌 checkpoint：新曲从头开始
-        this.#currentListeners.forEach(cb => cb(item));
+        this.#notifyCurrentListeners(item);
         // 切歌落定后回填已缓存的补充信息：补上无缝晋升窗口（onStarted 早于本回调、当时 #currentMusic 未提交而被放弃的 enrich）
         if (item) {
             const cached = this.#musicInfoCache.get(mediaKey(item));
@@ -742,7 +789,7 @@ export class Player implements IPlayer {
         };
         this.#currentMusic = merged;
         publishCurrentMusic(merged);
-        this.#currentListeners.forEach(cb => cb(merged));
+        this.#notifyCurrentListeners(merged);
         if (!syncNative) {
             return;
         }
@@ -769,7 +816,7 @@ export class Player implements IPlayer {
     /** 队列变更后的统一处理：推送 atom 并落盘（前台去抖、后台直落） */
     #commitQueue(): void {
         const items = this.#queue.items;
-        publishQueue(items);
+        this.#publishQueue(items);
         this.#pendingQueue = items;
         // 后台没有交互可卡，且原生定时器在 deep sleep 无 wakelock 时会停摆、进程被杀更是不触发
         // → 后台（含通知栏等外部入口发起的变更）一律直接落盘，不留会静默丢失的挂起写
@@ -778,6 +825,29 @@ export class Player implements IPlayer {
         } else {
             this.#flushQueueSave();
         }
+    }
+
+    /** 通知当前曲订阅者；逐个隔离订阅者异常，不打断切歌与点播 */
+    #notifyCurrentListeners(item: MusicItem | null): void {
+        this.#currentListeners.forEach(cb => {
+            try {
+                cb(item);
+            } catch {
+                // 订阅者自身的问题，不牵连播放器
+            }
+        });
+    }
+
+    /** 推送队列镜像并通知非 React 订阅者；逐个隔离订阅者异常，不打断队列命令 */
+    #publishQueue(items: readonly MusicItem[]): void {
+        publishQueue(items);
+        this.#queueListeners.forEach(cb => {
+            try {
+                cb(items);
+            } catch {
+                // 订阅者自身的问题，不牵连队列变更
+            }
+        });
     }
 
     /** 排一次去抖落盘并重置等待窗口；等待走 background timer，切后台的 flush 万一没赶上仍有机会触发 */
@@ -836,6 +906,8 @@ export function providePlayer(instance: IPlayer): void {
 export { PlaybackState } from '@/native/audioEngine';
 export { RepeatMode } from './types';
 export type {
+    ControllerLoadRequest,
+    ControllerLoadResult,
     IPlayer,
     PlayerDeps,
     PlayerError,
