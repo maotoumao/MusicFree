@@ -104,7 +104,7 @@ function truncate(line) {
 export function changeLogFromNotes(notes) {
     const items = [];
     let tag = '';
-    let inFence = false;
+    let fence = null;
     let current = null;
     const flush = () => {
         if (current) {
@@ -120,12 +120,22 @@ export function changeLogFromNotes(notes) {
         current = null;
     };
     for (const raw of notes.split(/\r?\n/)) {
-        if (/^\s*(```|~~~)/.test(raw)) {
-            flush();
-            inFence = !inFence;
+        // 围栏按 CommonMark：同字符、长度不短于开围栏才闭合
+        const marker = raw.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+        if (fence) {
+            if (
+                marker &&
+                marker[1][0] === fence[0] &&
+                marker[1].length >= fence.length &&
+                marker[2].trim() === ''
+            ) {
+                fence = null;
+            }
             continue;
         }
-        if (inFence) {
+        if (marker && !(marker[1][0] === '`' && marker[2].includes('`'))) {
+            flush();
+            fence = marker[1];
             continue;
         }
         const heading = raw.match(/^#{2,6}\s+(.+?)\s*$/);
@@ -168,9 +178,15 @@ function isAllowedUrl(value) {
 
 /** 沿用旧清单时排除指向某个旧版本的 GitHub Release 页与直链 */
 function isVersionSpecific(url) {
-    return /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//.test(
-        url.trim(),
-    );
+    try {
+        const { hostname, pathname } = new URL(url.trim());
+        return (
+            hostname.toLowerCase() === 'github.com' &&
+            /^\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//i.test(pathname)
+        );
+    } catch {
+        return false;
+    }
 }
 
 /** 下载地址：额外地址（未填时沿用旧清单的通用地址）在前，本次 Release 页在后；0.x 客户端以首个为首选 */

@@ -126,8 +126,8 @@ jobs:
         run: |
           set -euo pipefail
           pkg_version=$(node -p "require('./package.json').version")
-          if [ "${TAG#v}" != "$pkg_version" ]; then
-            echo "::error::Tag '${TAG}' does not match package.json version '${pkg_version}' at the build commit."
+          if [ "${TAG}" != "v${pkg_version}" ]; then
+            echo "::error::Tag '${TAG}' must be 'v' + package.json version ('v${pkg_version}') at the build commit."
             exit 1
           fi
           if [[ "${pkg_version%%+*}" == *-* ]] && [ "${PRERELEASE}" != "true" ]; then
@@ -188,8 +188,15 @@ jobs:
           # 兼容 Keep a Changelog 的 "## [1.0.0-beta.4] - YYYY-MM-DD" 与无括号的 "## 1.0.0-beta.4"
           # 使用字面量前缀匹配，避免版本中的 "-" / "." / "+" 触发正则元字符问题
           notes=$(awk -v h1="## [${version}]" -v h2="## ${version}" '
-            ($0 == h1 || index($0, h1 " ") == 1 || $0 == h2 || index($0, h2 " ") == 1) { capture = 1; next }
-            capture && /^## / { exit }
+            # 代码块内的行不当作标题：同字符、不短于开围栏的围栏才闭合
+            match($0, /^ ? ? ?(```+|~~~+)/) {
+              m = substr($0, RSTART, RLENGTH); sub(/^ +/, "", m)
+              if (fence == "") { fence = m } else if (substr(m, 1, 1) == substr(fence, 1, 1) && length(m) >= length(fence)) { fence = "" }
+              if (capture) print
+              next
+            }
+            fence == "" && ($0 == h1 || index($0, h1 " ") == 1 || $0 == h2 || index($0, h2 " ") == 1) { capture = 1; next }
+            fence == "" && capture && /^## / { exit }
             capture { print }
           ' changelog.md | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
 
@@ -276,6 +283,23 @@ jobs:
           version="${TAG#v}"
           branch="release-manifest/${version}"
 
+          bot_email='41898282+github-actions[bot]@users.noreply.github.com'
+
+          # 分支已存在：内容相同就跳过；最新提交不是本流程生成的（维护者改过）就保留，不覆盖
+          remote_sha=$(git ls-remote origin "refs/heads/${branch}" | cut -f1)
+          if [ -n "${remote_sha}" ]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/${branch}:refs/remotes/origin/${branch}"
+            if git show "origin/${branch}:release/version.json" 2>/dev/null | cmp -s - version.json; then
+              echo "::notice::Branch ${branch} already has this release/version.json."
+              exit 0
+            fi
+            head_email=$(git log -1 --format='%ae' "origin/${branch}")
+            if [ "${head_email}" != "${bot_email}" ]; then
+              echo "::warning::Branch ${branch} has manual edits (last commit by ${head_email}); left unchanged. Close the PR and delete the branch to regenerate."
+              exit 0
+            fi
+          fi
+
           git worktree add -B "${branch}" ../manifest origin/master
           mkdir -p ../manifest/release
           cp version.json ../manifest/release/version.json
@@ -286,9 +310,9 @@ jobs:
             exit 0
           fi
           git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.email "${bot_email}"
           git commit -m "release: 更新清单指向 ${TAG}"
-          git push --force origin "HEAD:refs/heads/${branch}"
+          git push --force-with-lease="refs/heads/${branch}:${remote_sha}" origin "HEAD:refs/heads/${branch}"
 
           existing=$(gh pr list --repo "${REPO}" --base master --head "${branch}" --state open --json url -q '.[0].url')
           if [ -n "${existing}" ]; then
