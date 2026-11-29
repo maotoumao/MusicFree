@@ -6,6 +6,10 @@ name: Publish Release
 # 权限与安全：
 #   - 仅仓库拥有者（github.repository_owner）可执行。
 #   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
+#
+# 更新清单：正式版（非预发布、非草稿）发布后，生成 App 更新检查读取的 release/version.json，
+# 向默认分支开一个 PR 由维护者审阅合并；需在仓库 Settings → Actions → General 勾选
+# "Allow GitHub Actions to create and approve pull requests"。
 on:
   workflow_dispatch:
     inputs:
@@ -31,10 +35,15 @@ on:
         required: false
         default: false
         type: boolean
+      extra_download_urls:
+        description: '更新清单的额外下载地址（https，空格分隔；留空沿用当前清单里的地址）'
+        required: false
+        type: string
 
 permissions:
   contents: write
   actions: read
+  pull-requests: write
 
 jobs:
   publish:
@@ -93,6 +102,17 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ steps.build_run.outputs.head_sha }}
+
+      - name: Verify tag matches package.json version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          pkg_version=$(node -p "require('./package.json').version")
+          if [ "${TAG#v}" != "$pkg_version" ]; then
+            echo "::error::Tag '${TAG}' does not match package.json version '${pkg_version}' at the build commit."
+            exit 1
+          fi
 
       - name: Verify existing tag points to build commit
         env:
@@ -158,6 +178,12 @@ jobs:
             echo "No changelog.md section found for ${version}; will fall back to auto-generated notes."
           fi
 
+      - name: Require changelog section for stable releases
+        if: ${{ !inputs.prerelease && !inputs.draft && steps.notes.outputs.found != 'true' }}
+        run: |
+          echo "::error::Stable releases need a '## [${{ inputs.tag }}]' section (without the leading v) in changelog.md; it feeds the release notes and release/version.json."
+          exit 1
+
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -172,3 +198,56 @@ jobs:
           files: |
             dist/apk/*.apk
             dist/apk/SHA256SUMS.txt
+
+      - name: Open PR to update release/version.json
+        if: ${{ !inputs.prerelease && !inputs.draft }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          EXTRA_URLS: ${{ inputs.extra_download_urls }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          branch="release-manifest/${version}"
+
+          git fetch --no-tags --depth=1 origin "${BASE}"
+          git show "origin/${BASE}:release/version.json" > previous-version.json 2>/dev/null || echo '{}' > previous-version.json
+          node scripts/release/build-version-manifest.mjs \
+            --version "${version}" \
+            --notes release-notes.md \
+            --release-url "https://github.com/${REPO}/releases/tag/${TAG}" \
+            --previous previous-version.json \
+            --extra "${EXTRA_URLS}" > version.json
+
+          {
+            echo "### release/version.json"
+            echo '```json'
+            cat version.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          existing=$(gh pr list --repo "${REPO}" --head "${branch}" --state open --json url -q '.[0].url')
+          if [ -n "${existing}" ]; then
+            echo "::notice::PR already open: ${existing}"
+            exit 0
+          fi
+
+          git worktree add -B "${branch}" ../manifest "origin/${BASE}"
+          mkdir -p ../manifest/release
+          cp version.json ../manifest/release/version.json
+          cd ../manifest
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add release/version.json
+          git commit -m "release: 更新清单指向 ${TAG}"
+          git push --force origin "HEAD:refs/heads/${branch}"
+          gh pr create --repo "${REPO}" --base "${BASE}" --head "${branch}" \
+            --title "release: 更新清单指向 ${TAG}" \
+            --body "由 Publish Release 生成。合并后所有客户端（含 0.x）会提示升级到 ${version}。
+
+          - 合并前请确认 Release 附件已可下载，并按需精简 changeLog（App 最多显示 30 行、每行 200 字）。
+          - 下载地址：本次 Release 页 + 额外地址（未填写时沿用当前清单）。
+          - 合并后 jsDelivr 缓存由 Purge Update Manifest 工作流刷新；gitee 镜像需等同步。"
+

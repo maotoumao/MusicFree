@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   close:
-    if: github.event.pull_request.user.login != github.repository_owner
+    # 仓库所有者与发版流程生成的更新清单 PR 不关闭
+    if: github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.login != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - env:
