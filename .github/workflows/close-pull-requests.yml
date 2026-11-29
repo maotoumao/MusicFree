@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   close:
-    # 仓库所有者与发版流程生成的更新清单 PR 不关闭
+    # 仓库所有者与 github-actions[bot]（发版流程开的更新清单 PR，被维护者重新打开时）不关闭
     if: github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.login != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:

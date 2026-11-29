@@ -1,6 +1,6 @@
 name: Purge Update Manifest
 
-# release/version.json 合并到默认分支后刷新 jsDelivr 缓存，让客户端尽快读到新清单。
+# release/version.json 合并到 master 后刷新 jsDelivr 缓存，让客户端尽快读到新清单（App 只读 master）。
 on:
   push:
     branches: [master]
@@ -10,6 +10,7 @@ permissions: {}
 
 jobs:
   purge:
+    if: github.repository == 'maotoumao/MusicFree'
     runs-on: ubuntu-latest
     steps:
       - env:

@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// 生成 App 更新检查读取的 release/version.json（字段与限制见 src/core/appUpdate）。
+// 生成 App 更新检查读取的 release/version.json（字段与校验对齐 src/core/appUpdate 的 parseRelease）。
 // 用法：node scripts/release/build-version-manifest.mjs \
 //   --version 1.0.0 --notes release-notes.md --release-url <https://…> \
 //   [--previous old-version.json] [--extra "https://a https://b"]
-// 结果写到 stdout；changeLog 取更新说明里的列表项，下载地址 = 本次 Release 页 + 额外地址
-// （未给 --extra 时沿用上一份清单里非 GitHub Release 页的地址）。
+// 退出码：0 生成成功（stdout 为清单）；3 版本不高于当前清单，无需更新；1 输入不合法。
+// 只为正式版生成：带预发布标识的版本一律拒绝，避免 0.x 与正式版用户被提示升级到测试版。
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
+const MAX_VERSION_LENGTH = 64;
 const MAX_CHANGELOG_LINES = 30;
 const MAX_CHANGELOG_LINE_LENGTH = 200;
 const MAX_DOWNLOAD_URLS = 5;
+const MAX_URL_LENGTH = 2048;
+export const EXIT_NOT_NEWER = 3;
+// 与 compare-versions 的 validateStrict 相同
 const STRICT_SEMVER =
-    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 const SECTION_TAGS = new Map([
     ['新增', '新增'],
     ['变更', '优化'],
@@ -21,119 +26,222 @@ const SECTION_TAGS = new Map([
     ['安全', '安全'],
 ]);
 
+class InputError extends Error {}
+
 function parseArgs(argv) {
     const args = {};
     for (let i = 0; i < argv.length; i += 2) {
         const key = argv[i];
         if (!key.startsWith('--') || argv[i + 1] === undefined) {
-            throw new Error(`参数格式错误：${key}`);
+            throw new InputError(`参数格式错误：${key}`);
         }
         args[key.slice(2)] = argv[i + 1];
     }
     return args;
 }
 
-/** markdown 行内格式 → 纯文本：链接留文字，去掉强调与行内代码标记 */
+/** 校验正式版版本号（App 先去掉前导 v 再按严格 semver 校验，长度不超过 64） */
+export function stableVersion(raw) {
+    const version = String(raw ?? '')
+        .trim()
+        .replace(/^v/i, '');
+    const match = version.match(STRICT_SEMVER);
+    if (!match || version.length > MAX_VERSION_LENGTH) {
+        throw new InputError(`版本号不合法：${raw}`);
+    }
+    if (match[4] !== undefined) {
+        throw new InputError(`预发布版本不写入更新清单：${version}`);
+    }
+    return version;
+}
+
+/** 比较两个版本的 major.minor.patch；预发布低于同号正式版，构建元数据不参与比较 */
+export function compareVersions(a, b) {
+    const pa = a.match(STRICT_SEMVER);
+    const pb = b.match(STRICT_SEMVER);
+    for (let i = 1; i <= 3; i += 1) {
+        const diff = Number(pa[i]) - Number(pb[i]);
+        if (diff !== 0) {
+            return Math.sign(diff);
+        }
+    }
+    if (pa[4] === undefined && pb[4] !== undefined) {
+        return 1;
+    }
+    if (pa[4] !== undefined && pb[4] === undefined) {
+        return -1;
+    }
+    return 0;
+}
+
+/** markdown 行内格式 → 纯文本：链接与图片留文字，去掉强调与行内代码标记 */
 function plainText(line) {
+    const link = /!?\[((?:[^[\]]|\[[^\]]*\])*)\]\((?:[^()\s]|\([^()]*\))*(?:\s+"[^"]*")?\)/g;
     return line
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/!\[(?:[^[\]]|\[[^\]]*\])*\]\((?:[^()]|\([^()]*\))*\)/g, '')
+        .replace(link, '$1')
         .replace(/(\*\*|__)(.+?)\1/g, '$2')
+        .replace(/(^|[\s(（])\*([^*\s][^*]*?)\*(?=$|[\s)）,，.。;；:：!！?？])/g, '$1$2')
         .replace(/`([^`]+)`/g, '$1')
         .replace(/\s+/g, ' ')
         .trim();
 }
 
+/** 按 UTF-16 码元截断（与 App 的 slice 口径一致），不切开代理对 */
 function truncate(line) {
-    const chars = Array.from(line);
-    return chars.length <= MAX_CHANGELOG_LINE_LENGTH
-        ? line
-        : `${chars.slice(0, MAX_CHANGELOG_LINE_LENGTH - 1).join('')}…`;
+    if (line.length <= MAX_CHANGELOG_LINE_LENGTH) {
+        return line;
+    }
+    let end = MAX_CHANGELOG_LINE_LENGTH - 1;
+    const code = line.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+        end -= 1;
+    }
+    return `${line.slice(0, end)}…`;
 }
 
-/** 更新说明 → changeLog：只取顶层列表项，按所在小节加【新增】等前缀；超出条数时截断 */
+/** 更新说明 → changeLog：顶层列表项（含续行），按所在小节加【新增】等前缀，跳过代码块 */
 export function changeLogFromNotes(notes) {
-    const lines = [];
+    const items = [];
     let tag = '';
+    let inFence = false;
+    let current = null;
+    const flush = () => {
+        if (current) {
+            const text = plainText(current.text);
+            if (text) {
+                const prefixed =
+                    current.tag && !text.startsWith(current.tag)
+                        ? `【${current.tag}】${text}`
+                        : text;
+                items.push(truncate(prefixed));
+            }
+        }
+        current = null;
+    };
     for (const raw of notes.split(/\r?\n/)) {
+        if (/^\s*(```|~~~)/.test(raw)) {
+            flush();
+            inFence = !inFence;
+            continue;
+        }
+        if (inFence) {
+            continue;
+        }
         const heading = raw.match(/^#{2,6}\s+(.+?)\s*$/);
         if (heading) {
+            flush();
             tag = SECTION_TAGS.get(plainText(heading[1])) ?? '';
             continue;
         }
-        const item = raw.match(/^[-*+]\s+(.+)$/);
-        if (!item) {
+        const item = raw.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);
+        if (item) {
+            flush();
+            current = { tag, text: item[1] };
             continue;
         }
-        const text = plainText(item[1]);
-        if (text) {
-            // 条目本身以同名动词开头时不再重复前缀
-            const prefixed = tag && !text.startsWith(tag) ? `【${tag}】${text}` : text;
-            lines.push(truncate(prefixed));
+        if (current && /^\s+\S/.test(raw) && !/^\s+(?:[-*+]|\d+[.)])\s/.test(raw)) {
+            current.text += ` ${raw.trim()}`;
+            continue;
         }
+        flush();
     }
-    return lines.slice(0, MAX_CHANGELOG_LINES);
+    flush();
+    return items;
 }
 
-function isHttpsUrl(value) {
-    if (typeof value !== 'string') {
+/** 与 App 的 isAllowedDownloadUrl 同口径：小写 https:// 开头、能解析出主机、不超过 2048 字符 */
+function isAllowedUrl(value) {
+    if (typeof value !== 'string' || value.length > MAX_URL_LENGTH) {
+        return false;
+    }
+    const trimmed = value.trim();
+    if (!trimmed.startsWith('https://')) {
         return false;
     }
     try {
-        return new URL(value.trim()).protocol === 'https:';
+        return new URL(trimmed).hostname.length > 0;
     } catch {
         return false;
     }
 }
 
-function isReleasePage(url) {
-    return /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/tag\//.test(url);
+/** 沿用旧清单时排除指向某个旧版本的 GitHub Release 页与直链 */
+function isVersionSpecific(url) {
+    return /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/(?:tag|download)\//.test(
+        url.trim(),
+    );
 }
 
+/** 下载地址：额外地址（未填时沿用旧清单的通用地址）在前，本次 Release 页在后；0.x 客户端以首个为首选 */
 export function downloadUrls(releaseUrl, extra, previous) {
-    const carried = extra
-        ? extra.split(/[\s,]+/).filter(Boolean)
-        : (Array.isArray(previous?.download) ? previous.download : []).filter(
-              url => typeof url === 'string' && !isReleasePage(url.trim()),
-          );
-    const urls = [releaseUrl, ...carried].map(url => String(url).trim());
-    const invalid = urls.filter(url => !isHttpsUrl(url));
+    const extraText = String(extra ?? '').trim();
+    const carried = extraText
+        ? extraText.split(/\s+/)
+        : (Array.isArray(previous?.download) ? previous.download : [])
+              .filter(url => typeof url === 'string' && !isVersionSpecific(url))
+              .map(url => url.trim());
+    const urls = [...new Set([...carried, releaseUrl.trim()])];
+    const invalid = urls.filter(url => !isAllowedUrl(url));
     if (invalid.length > 0) {
-        throw new Error(`下载地址必须是 https：${invalid.join(', ')}`);
+        throw new InputError(`下载地址不合法（须为小写 https://、不超过 2048 字符）：${invalid.join(' ')}`);
     }
-    return [...new Set(urls)].slice(0, MAX_DOWNLOAD_URLS);
+    if (urls.length > MAX_DOWNLOAD_URLS) {
+        throw new InputError(`下载地址最多 ${MAX_DOWNLOAD_URLS} 个，实际 ${urls.length} 个`);
+    }
+    return urls;
+}
+
+function readPrevious(path) {
+    if (!path || !existsSync(path)) {
+        return undefined;
+    }
+    try {
+        return JSON.parse(readFileSync(path, 'utf8'));
+    } catch (error) {
+        throw new InputError(`当前清单无法解析：${error.message}`);
+    }
 }
 
 function main() {
     const args = parseArgs(process.argv.slice(2));
-    const version = String(args.version ?? '').replace(/^v/i, '');
-    if (!STRICT_SEMVER.test(version)) {
-        throw new Error(`版本号不是严格的 semver：${args.version}`);
-    }
+    const version = stableVersion(args.version);
     if (!args.notes || !args['release-url']) {
-        throw new Error('缺少 --notes 或 --release-url');
+        throw new InputError('缺少 --notes 或 --release-url');
     }
-    const changeLog = changeLogFromNotes(readFileSync(args.notes, 'utf8'));
-    if (changeLog.length === 0) {
-        throw new Error('更新说明里没有可用的列表项');
+    const previous = readPrevious(args.previous);
+    const previousVersion =
+        typeof previous?.version === 'string'
+            ? previous.version.trim().replace(/^v/i, '')
+            : undefined;
+    if (
+        previousVersion &&
+        STRICT_SEMVER.test(previousVersion) &&
+        compareVersions(version, previousVersion) <= 0
+    ) {
+        process.stderr.write(
+            `当前清单已是 ${previousVersion}，不高于它的 ${version} 无需更新清单\n`,
+        );
+        process.exit(EXIT_NOT_NEWER);
     }
-    let previous;
-    if (args.previous) {
-        try {
-            previous = JSON.parse(readFileSync(args.previous, 'utf8'));
-        } catch {
-            previous = undefined;
-        }
+    const allItems = changeLogFromNotes(readFileSync(args.notes, 'utf8'));
+    if (allItems.length === 0) {
+        throw new InputError('更新说明里没有可用的列表项');
+    }
+    if (allItems.length > MAX_CHANGELOG_LINES) {
+        process.stderr.write(
+            `更新说明共 ${allItems.length} 条，清单只保留前 ${MAX_CHANGELOG_LINES} 条\n`,
+        );
     }
     const manifest = {
         version,
-        changeLog,
+        changeLog: allItems.slice(0, MAX_CHANGELOG_LINES),
         download: downloadUrls(args['release-url'], args.extra, previous),
     };
     process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     try {
         main();
     } catch (error) {
