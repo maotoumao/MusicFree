@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以下小部件选择器的预览示意（形状与实际布局一致），不含任何真实内容 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="250dp"
+        android:height="64dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_background" />
+            <stroke android:width="0.5dp" android:color="@color/widget_stroke" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item
+        android:width="40dp"
+        android:height="40dp"
+        android:drawable="@drawable/widget_preview_cover"
+        android:gravity="start|center_vertical"
+        android:left="12dp" />
+    <item
+        android:width="70dp"
+        android:height="9dp"
+        android:gravity="start|top"
+        android:left="62dp"
+        android:top="19dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_text_primary" />
+            <corners android:radius="4.5dp" />
+        </shape>
+    </item>
+    <item
+        android:width="46dp"
+        android:height="7dp"
+        android:gravity="start|top"
+        android:left="62dp"
+        android:top="36dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_text_secondary" />
+            <corners android:radius="3.5dp" />
+        </shape>
+    </item>
+    <item
+        android:width="14dp"
+        android:height="14dp"
+        android:drawable="@drawable/ic_widget_previous_preview"
+        android:gravity="start|center_vertical"
+        android:left="166dp" />
+    <item
+        android:width="36dp"
+        android:height="36dp"
+        android:drawable="@drawable/widget_play_circle"
+        android:gravity="start|center_vertical"
+        android:left="186dp" />
+    <item
+        android:width="14dp"
+        android:height="14dp"
+        android:drawable="@drawable/ic_widget_next_preview"
+        android:gravity="start|center_vertical"
+        android:left="228dp" />
+</layer-list>

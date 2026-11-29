@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以下小部件选择器的预览示意（形状与实际布局一致），不含任何真实内容 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="150dp"
+        android:height="150dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:endColor="#3B2A6B"
+                android:startColor="#E8590C" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item
+        android:width="150dp"
+        android:height="52dp"
+        android:drawable="@drawable/widget_scrim"
+        android:gravity="start|top"
+        android:top="98dp" />
+    <item
+        android:width="70dp"
+        android:height="9dp"
+        android:gravity="start|top"
+        android:left="12dp"
+        android:top="112dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="4.5dp" />
+        </shape>
+    </item>
+    <item
+        android:width="46dp"
+        android:height="7dp"
+        android:gravity="start|top"
+        android:left="12dp"
+        android:top="128dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFC8C8C8" />
+            <corners android:radius="3.5dp" />
+        </shape>
+    </item>
+    <item
+        android:width="36dp"
+        android:height="36dp"
+        android:drawable="@drawable/widget_play_circle"
+        android:gravity="start|top"
+        android:left="106dp"
+        android:top="8dp" />
+</layer-list>

@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- 仅 debug：用 adb 广播请求把某种小部件钉到桌面，便于验证；release 不含 -->
+        <receiver
+            android:name=".appWidget.DebugPinWidgetReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+    </application>
+</manifest>

@@ -1,7 +1,9 @@
 import { Platform } from 'react-native';
 
+import { isAppWidgetSupported } from '@/core/appWidget';
 import { isDownloadSupported } from '@/core/download';
 
+import { AppWidgetSection } from '../components/AppWidgetSection';
 import { CacheSection } from '../components/CacheSection';
 import { DownloadSection } from '../components/DownloadSection';
 import { InterfaceSection } from '../components/InterfaceSection';
@@ -21,6 +23,7 @@ export type SettingsSectionKey =
     | 'lyric'
     | 'playlist'
     | 'interface'
+    | 'appWidget'
     | 'plugin'
     | 'cache'
     | 'permission';
@@ -82,6 +85,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
         icon: 'palette',
         Component: InterfaceSection,
         visible: true,
+    },
+    {
+        key: 'appWidget',
+        titleKey: 'settings.appWidget.section',
+        icon: 'image',
+        Component: AppWidgetSection,
+        // AppWidgetSection：只有 Android 有桌面小部件，其余平台整块不渲染
+        visible: isAppWidgetSupported,
     },
     {
         key: 'plugin',

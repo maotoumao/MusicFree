@@ -4,8 +4,8 @@
  * 时间轴偏移（lyricOffsetAtom）单独维护：seek 与偏移面板各自读取，修改偏移不重新发布内容；当前行仅在命中行变化时单独更新
  *
  * atom 只发给 React，且经 `uiMirror` 缓冲（后台不写、回前台一次刷入）。
- * core 侧的订阅者（桌面歌词）走本模块自己的回调扇出 `subscribeLyricContent`——
- * 它在后台必须继续跳行，而缓冲恰恰是要让 React 在后台停下来，两者不能共用一条通路
+ * core 侧的订阅者（桌面歌词、桌面小部件）走本模块自己的回调扇出 `subscribeLyricContent`——
+ * 它们在后台必须继续跳行，而缓冲恰恰是要让 React 在后台停下来，两者不能共用一条通路
  */
 import { atom } from 'jotai';
 
@@ -86,19 +86,25 @@ function deriveLyricContent(
     }
     if (state.timed) {
         return active.line
-            ? { kind: 'line', line: active.line }
+            ? {
+                  kind: 'line',
+                  line: active.line,
+                  next: state.lines[active.index + 1] ?? null,
+              }
             : NO_LYRIC_CONTENT;
     }
     // 纯文本无当前行概念：静态显示开头（第一行）
     const first = state.lines[0];
-    return first ? { kind: 'line', line: first } : NO_LYRIC_CONTENT;
+    return first
+        ? { kind: 'line', line: first, next: state.lines[1] ?? null }
+        : NO_LYRIC_CONTENT;
 }
 
 /**
  * 订阅「要显示的歌词内容」：派生自 lyricAtom + currentLineAtom（单一真相源），订阅即回放当前快照
  * 内容变化时通知；可能重复同内容（消费方 / 原生按文本幂等去重即可）
  *
- * 走回调而不是 `atomStore.sub`：唯一的消费方是桌面歌词，它在后台必须继续跳行，
+ * 走回调而不是 `atomStore.sub`：消费方是桌面歌词与桌面小部件，它们在后台必须继续跳行，
  * 而 atom 在后台是被 `uiMirror` 压住不发的。core 之间用回调、atom 只留给 React，
  * 与 `player` 的分工一致（`subscribeCurrentMusic` 等同样是回调）
  */

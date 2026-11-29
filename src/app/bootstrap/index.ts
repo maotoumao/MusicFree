@@ -3,6 +3,7 @@
  * 同步装配与主题恢复在首次渲染前完成；异步 setup 不阻塞首屏，插件列表由 pluginsAtom 反应式更新
  */
 import { showToast } from '@/components/overlay';
+import { appWidget } from '@/core/appWidget';
 import { audioEffect } from '@/core/audioEffect';
 import { download } from '@/core/download';
 import { floatingLyric } from '@/core/floatingLyric';
@@ -103,6 +104,8 @@ export async function bootstrap(): Promise<void> {
     }
     // 通知栏自定义按钮（收藏 / 桌面歌词）：放桌面歌词之后，好让歌词按钮态读到已恢复的配置
     syncCustomNotificationButtons();
+    // 桌面小部件歌词卡：订阅歌词内容（放 lyric.setup 之后，订阅即回放当前句）；Android-only，内部按平台守卫
+    appWidget.setup();
     // 下载：初始化引擎 + 清上次进程残留的 `.part`
     // 放最后：它要扫盘，不该拖住前面那些用户能直接感知的初始化；内部恒 resolve
     await download.setup();

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件配色；随系统深浅的一组在 values-night 覆盖，widget_dark_* 与强调色不随深浅变 -->
+<resources>
+    <color name="widget_background">#FFFFFF</color>
+    <color name="widget_stroke">#E0E0E0</color>
+    <color name="widget_text_primary">#161616</color>
+    <color name="widget_text_secondary">#666666</color>
+    <color name="widget_track">#E0E0E0</color>
+    <color name="widget_placeholder_bg">#F2F2F2</color>
+    <color name="widget_placeholder_fg">#666666</color>
+
+    <color name="widget_accent">#E8590C</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_dark_placeholder_bg">#303030</color>
+    <color name="widget_dark_placeholder_fg">#AAAAAA</color>
+    <color name="widget_on_dark_track">#33FFFFFF</color>
+    <!-- 2×2 封面上的固定深色压条（约 72% 不透明）与其上的文字 -->
+    <color name="widget_scrim">#B80A0E15</color>
+    <color name="widget_scrim_text_primary">#FFFFFF</color>
+    <color name="widget_scrim_text_secondary">#C8C8C8</color>
+</resources>

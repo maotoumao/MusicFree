@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 外圆角；Android 12+ 跟随系统小部件圆角（见 values-v31） -->
+    <dimen name="widget_radius">20dp</dimen>
+</resources>

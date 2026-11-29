@@ -2,9 +2,10 @@
  * 外部入口（音频「打开方式」）换歌要自己清场：栈顶已是正在播放页时 navigate 复用原 key，
  * 焦点不变、导航层不会清场，旧曲目上开着的面板必须在接管播放前关掉
  */
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import { closeBlockingOverlays, showToast } from '@/components/overlay';
+import { appWidget } from '@/core/appWidget';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { navigationRef } from '@/infra/navigation';
@@ -16,6 +17,9 @@ import type { MusicItem } from '@/types';
 jest.mock('@/components/overlay', () => ({
     closeBlockingOverlays: jest.fn(),
     showToast: jest.fn(),
+}));
+jest.mock('@/core/appWidget', () => ({
+    appWidget: { consumeNowPlayingRequest: jest.fn(async () => false) },
 }));
 jest.mock('@/core/localMusic', () => ({
     localMusic: { resolveMusicFile: jest.fn() },
@@ -38,6 +42,7 @@ jest.mock('@/infra/navigation', () => ({
 }));
 
 let emitUrl: (url: string) => void = () => {};
+let emitAppState: (state: string) => void = () => {};
 
 beforeAll(() => {
     jest.spyOn(Linking, 'addEventListener').mockImplementation(((
@@ -48,6 +53,13 @@ beforeAll(() => {
         return { remove: jest.fn() };
     }) as unknown as typeof Linking.addEventListener);
     jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(null);
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+        _type: string,
+        handler: (state: string) => void,
+    ) => {
+        emitAppState = handler;
+        return { remove: jest.fn() };
+    }) as unknown as typeof AppState.addEventListener);
     captureDeepLinks();
     activateDeepLinkHandling();
 });
@@ -145,4 +157,76 @@ it('文件解析失败：不清场、不换歌', async () => {
     await flush();
     expect(closeBlockingOverlays).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
+});
+
+it('小部件的正在播放页入口：有当前曲时清场并跳页，不走换歌', async () => {
+    jest.mocked(closeBlockingOverlays).mockClear();
+    jest.mocked(navigationRef.navigate).mockClear();
+    jest.mocked(player.play).mockClear();
+    jest.mocked(player.getCurrentMusic).mockReturnValue({
+        platform: '本地',
+        id: 'cur',
+        title: 'cur',
+    } as MusicItem);
+    jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValueOnce(true);
+
+    emitUrl('musicfree://app/now-playing');
+    await flush();
+
+    expect(player.play).not.toHaveBeenCalled();
+    expect(closeBlockingOverlays).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
+});
+
+it('小部件的正在播放页入口：没有当前曲时停在原页', async () => {
+    jest.mocked(closeBlockingOverlays).mockClear();
+    jest.mocked(navigationRef.navigate).mockClear();
+    jest.mocked(player.getCurrentMusic).mockReturnValue(null as never);
+    jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValueOnce(true);
+
+    emitUrl('musicfree://app/now-playing');
+    await flush();
+
+    expect(closeBlockingOverlays).not.toHaveBeenCalled();
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+});
+
+it('正在播放页入口已被处理过（原生记账已清）：同一次点击的重复通知不再跳页', async () => {
+    jest.mocked(navigationRef.navigate).mockClear();
+    jest.mocked(player.getCurrentMusic).mockReturnValue({
+        platform: '本地',
+        id: 'cur',
+        title: 'cur',
+    } as MusicItem);
+    jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValue(false);
+
+    emitUrl('musicfree://app/now-playing');
+    await flush();
+
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+});
+
+it('url 事件被丢掉（React 未就绪）：回到前台时补查原生记账并跳页', async () => {
+    jest.mocked(navigationRef.navigate).mockClear();
+    jest.mocked(player.getCurrentMusic).mockReturnValue({
+        platform: '本地',
+        id: 'cur',
+        title: 'cur',
+    } as MusicItem);
+    jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValueOnce(true);
+
+    emitAppState('active');
+    await flush();
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('MusicDetail');
+    jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValue(false);
+});
+
+it('其它 musicfree:// 地址照旧忽略', async () => {
+    jest.mocked(navigationRef.navigate).mockClear();
+    jest.mocked(localMusic.resolveMusicFile).mockClear();
+    emitUrl('musicfree://app/unknown');
+    await flush();
+    expect(localMusic.resolveMusicFile).not.toHaveBeenCalled();
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
 });

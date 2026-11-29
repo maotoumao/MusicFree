@@ -44,10 +44,13 @@ export interface ActiveLine {
 }
 
 /**
- * 消费方（桌面歌词等）要显示的当前歌词内容，由 lyric 算好
- * line=有一行可显示（定时当前行 或 纯文本歌词的开头）；none=无词/加载中/定时未进首行，消费方自行兜底歌名
+ * 消费方（桌面歌词、桌面小部件等）要显示的当前歌词内容，由 lyric 算好
+ * line=有一行可显示（定时当前行 或 纯文本歌词的开头），next 为紧随其后的一行（没有则 null）；
+ * none=无词/加载中/定时未进首行，消费方自行兜底歌名
  */
-export type LyricContent = { kind: 'line'; line: LyricLine } | { kind: 'none' };
+export type LyricContent =
+    | { kind: 'line'; line: LyricLine; next: LyricLine | null }
+    | { kind: 'none' };
 
 /** 歌词内容状态：loading=取词中，loaded=已解析出行，unavailable=无词 / 取词失败 */
 export type LyricStatus = 'loading' | 'loaded' | 'unavailable';

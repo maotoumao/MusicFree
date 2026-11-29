@@ -1719,6 +1719,16 @@
             },
             "keepScreenAwake": "Keep the screen on while now playing is open"
         },
+        "appWidget": {
+            "section": "Home screen widgets",
+            "backgroundStyle": "Background style",
+            "backgroundStyleHint": "Applies to all home screen widgets",
+            "backgroundStyleOption": {
+                "system": "Follow system (white or dark)",
+                "cover": "Dark cover tint (dark if no cover)"
+            },
+            "saveFailed": "Couldn't save the background style"
+        },
         "plugin": {
             "section": "Plugins",
             "autoUpdate": "Update plugins automatically on launch",

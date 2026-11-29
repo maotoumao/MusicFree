@@ -4,6 +4,7 @@
  */
 
 import { AppUpdate, provideAppUpdate } from '@/core/appUpdate';
+import { AppWidget, provideAppWidget } from '@/core/appWidget';
 import { AudioEffect, provideAudioEffect } from '@/core/audioEffect';
 import { Backup, provideBackup } from '@/core/backup';
 import { Config, provideConfig } from '@/core/config';
@@ -79,6 +80,9 @@ export function assembleContainer(): void {
     // —— 桌面歌词：依赖 config（读写配置）+ lyric（当前内容）+ player（兜底歌名 / 显隐）——
     const floatingLyric = new FloatingLyric({ config, lyric, player });
     provideFloatingLyric(floatingLyric);
+
+    // —— 桌面小部件：依赖 lyric（歌词卡两行）+ player（当前曲身份）+ playlist（收藏态）；背景风格由原生持有 ——
+    provideAppWidget(new AppWidget({ lyric, player, playlist }));
 
     // —— 本地音乐：懒加载库（不进浏览页不占内存）；依赖 mediaMeta 写本地路径供 player 音源 ——
     // getDownloadDir 取值函数在此闭合 download 单例（它下面才装配，故必须惰性取）：

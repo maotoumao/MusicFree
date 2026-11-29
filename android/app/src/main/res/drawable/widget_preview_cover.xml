@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小部件选择器预览的示例封面：抽象渐变，不含任何真实作品 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="135"
+        android:endColor="#3B2A6B"
+        android:startColor="#E8590C"
+        android:type="linear" />
+    <corners android:radius="12dp" />
+</shape>

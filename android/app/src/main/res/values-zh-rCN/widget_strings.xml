@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件文案（跟随系统语言） -->
+<resources>
+    <string name="app_widget_mini_label">迷你播放条</string>
+    <string name="app_widget_square_label">封面方块</string>
+    <string name="app_widget_standard_label">标准播放器</string>
+    <string name="app_widget_lyric_label">歌词卡</string>
+    <string name="app_widget_mini_description">一行显示封面、歌名和歌手，带上一首、播放 / 暂停和下一首按钮。</string>
+    <string name="app_widget_square_description">封面铺满方块，底部显示歌名和歌手，右上角有一个播放 / 暂停键。</string>
+    <string name="app_widget_standard_description">显示封面、歌名和进度条，右上角可收藏，并有上一首、播放 / 暂停和下一首按钮。</string>
+    <string name="app_widget_lyric_description">显示当前句和下一句歌词，带收藏、上一首、播放 / 暂停和下一首按钮。</string>
+    <string name="app_widget_empty_title">没有歌曲在播</string>
+    <string name="app_widget_empty_hint">点按打开 MusicFree</string>
+    <string name="app_widget_preview_title">纸月慢半拍</string>
+    <string name="app_widget_preview_artist">云钮乐队</string>
+    <string name="app_widget_preview_subtitle">云钮乐队 · 纽扣星图</string>
+    <string name="app_widget_preview_lyric">这里显示当前这句歌词</string>
+    <string name="app_widget_play">播放</string>
+    <string name="app_widget_pause">暂停</string>
+    <string name="app_widget_previous">上一首</string>
+    <string name="app_widget_next">下一首</string>
+    <string name="app_widget_favorite">收藏</string>
+    <string name="app_widget_unfavorite">取消收藏</string>
+    <string name="app_widget_preview_lyric_next">下一句歌词显示在这里</string>
+</resources>

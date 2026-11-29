@@ -26,6 +26,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -52,6 +53,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import `fun`.upup.musicfree.MainActivity
 import `fun`.upup.musicfree.R
+import `fun`.upup.musicfree.appWidget.PlaybackWidgets
+import `fun`.upup.musicfree.appWidget.TrackKey
+import `fun`.upup.musicfree.appWidget.WidgetCommand
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -258,6 +262,7 @@ object AudioEngine {
         listener = l
         lastState = null
         progressMailbox.reset()
+        PlaybackWidgets.onControllerChanged()
     }
 
     /** 仅当当前 listener 就是 l 时清除，避免新 module 覆盖后被旧实例误清；清空槽并取消在途解析（无 JS 可回填）。 */
@@ -267,6 +272,7 @@ object AudioEngine {
             progressMailbox.reset()
             slots = emptyList()
             cancelStalePending()
+            PlaybackWidgets.onControllerChanged()
         }
     }
 
@@ -321,6 +327,43 @@ object AudioEngine {
         session?.setMediaButtonPreferences(buttons)
     }
 
+    /** 引擎能否响应外部控制：播放器在、且 JS 已接上（队列与收藏的决策都在 JS） */
+    fun isControllable(): Boolean = player != null && listener != null
+
+    /**
+     * 播放器当前项对应的槽（身份、专辑、是否会回传内嵌封面）；当前项与槽对不上（过渡中）时为 null
+     * 专辑不放进 MediaMetadata，免得改变系统媒体控件的显示；须在主线程调用
+     */
+    fun currentSlot(): SlotItem? {
+        val cur = slots.firstOrNull() ?: return null
+        val tag = player?.currentMediaItem?.localConfiguration?.tag as? Long
+        return if (tag == cur.slotId) cur else null
+    }
+
+    /**
+     * 桌面小部件按钮：与通知栏同一条路径——播放三连交给会话持有的包装播放器（与系统媒体控制同口径，
+     * 停止 / 出错后的播放也会先 prepare），收藏走通知栏自定义按钮的回调。
+     * 收藏带着按下时小部件上那首歌的身份：与当前曲对不上（刚切了歌）就忽略；对得上就连同身份交给 JS，
+     * JS 在实际写入前再核一次（不走通知栏按钮回调，那条只传按钮名）。
+     * 引擎不可控时返回 false，由调用方降级为打开 App；须在主线程调用
+     */
+    internal fun handleWidgetCommand(command: WidgetCommand, favoriteKey: TrackKey?): Boolean {
+        if (!isControllable()) return false
+        val remote = session?.player ?: return false
+        when (command) {
+            WidgetCommand.PLAY_PAUSE -> Util.handlePlayPauseButtonAction(remote)
+            WidgetCommand.PREVIOUS -> remote.seekToPrevious()
+            WidgetCommand.NEXT -> remote.seekToNext()
+            WidgetCommand.FAVORITE -> {
+                val cur = currentSlot()
+                if (favoriteKey != null && cur != null && cur.platform == favoriteKey.platform && cur.id == favoriteKey.id) {
+                    PlaybackWidgets.requestFavoriteToggle(favoriteKey)
+                }
+            }
+        }
+        return true
+    }
+
     fun init(context: Context) = runOnMain {
         if (player != null) return@runOnMain
         val appCtx = context.applicationContext
@@ -366,6 +409,7 @@ object AudioEngine {
                 ) { placeholderBitmap(appCtx) },
             )
             .build()
+        PlaybackWidgets.attachPlayer(appCtx, forwarding)
         // 定死 audioSessionId：均衡器绑一次(固定 session)全程有效，无需随播放重挂
         val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val sid = am?.generateAudioSessionId() ?: AudioManager.ERROR
@@ -685,6 +729,7 @@ object AudioEngine {
         p.clearMediaItems()
         emitState()
         releaseRemoteSkipWakeLock()
+        PlaybackWidgets.onQueueCleared()
     }
 
     /** JS resolver 回填；source=null 或 requestId 对不上(stale/已取消)则该次解析失败；首个结果胜出。 */
@@ -727,6 +772,7 @@ object AudioEngine {
         keepAliveReleasing = true
         keepAliveController?.let { MediaController.releaseFuture(it) }
         keepAliveController = null
+        PlaybackWidgets.detachPlayer()
         session?.release()
         session = null
         player?.release()

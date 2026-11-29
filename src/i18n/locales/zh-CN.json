@@ -1584,6 +1584,16 @@
             },
             "keepScreenAwake": "正在播放页保持屏幕常亮"
         },
+        "appWidget": {
+            "section": "桌面小部件",
+            "backgroundStyle": "背景风格",
+            "backgroundStyleHint": "对所有桌面小部件同时生效",
+            "backgroundStyleOption": {
+                "system": "跟随系统（白底 / 深色底）",
+                "cover": "封面取色并压暗（无封面时用深色）"
+            },
+            "saveFailed": "背景风格保存失败"
+        },
         "plugin": {
             "section": "插件",
             "autoUpdate": "启动时自动更新插件",

@@ -115,6 +115,55 @@
         </intent-filter>
       </service>
 
+      <!-- 桌面小部件：四种尺寸各一个 provider，按钮统一落到不导出的 WidgetActionReceiver -->
+      <receiver
+        android:name=".appWidget.MiniPlaybackWidget"
+        android:exported="false"
+        android:label="@string/app_widget_mini_label">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_info_mini" />
+      </receiver>
+      <receiver
+        android:name=".appWidget.SquarePlaybackWidget"
+        android:exported="false"
+        android:label="@string/app_widget_square_label">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_info_square" />
+      </receiver>
+      <receiver
+        android:name=".appWidget.StandardPlaybackWidget"
+        android:exported="false"
+        android:label="@string/app_widget_standard_label">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_info_standard" />
+      </receiver>
+      <receiver
+        android:name=".appWidget.LyricPlaybackWidget"
+        android:exported="false"
+        android:label="@string/app_widget_lyric_label">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_info_lyric" />
+      </receiver>
+      <receiver
+        android:name=".appWidget.WidgetActionReceiver"
+        android:exported="false" />
+
       <!-- 下载前台服务：dataSync 类型，仅活动下载时存在 -->
       <service
         android:name=".download.MusicFreeDownloadService"

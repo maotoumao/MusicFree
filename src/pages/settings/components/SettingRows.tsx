@@ -100,27 +100,29 @@ export function SwitchRow({ configKey, label, description }: SwitchRowProps) {
     );
 }
 
-interface ChoiceRowProps<K extends ScalarConfigKey> {
-    configKey: K;
+interface ControlledChoiceRowProps<V extends string | number | boolean> {
     label: string;
     /** 可见副标题；后果无法从标题推断时给 */
     description?: string;
     /** 档位表；当前值不在其中时尾部留空（不硬造一个假当前值） */
-    options: readonly { value: ConfigSchema[K]; label: string }[];
+    options: readonly { value: V; label: string }[];
+    value: V | undefined;
+    onChange: (value: V) => void;
 }
 
-/** 单选行：右侧常驻当前值，整行点开 ActionSheet，选中即用 */
-export function ChoiceRow<K extends ScalarConfigKey>({
-    configKey,
+/**
+ * 受控单选行：右侧常驻当前值，整行点开 ActionSheet，选中即用
+ * 供值不存在 config 里的单选用（如真相源在原生的小部件背景风格）
+ */
+export function ControlledChoiceRow<V extends string | number | boolean>({
     label,
     description,
     options,
-}: ChoiceRowProps<K>) {
+    value,
+    onChange,
+}: ControlledChoiceRowProps<V>) {
     const t = useT();
-    const current = useConfig(configKey);
-    const currentLabel = options.find(
-        option => option.value === current,
-    )?.label;
+    const currentLabel = options.find(option => option.value === value)?.label;
     return (
         <ListItem
             title={<Text>{label}</Text>}
@@ -137,8 +139,8 @@ export function ChoiceRow<K extends ScalarConfigKey>({
                     title: label,
                     items: options.map(option => ({
                         label: option.label,
-                        selected: option.value === current,
-                        onPress: () => config.set(configKey, option.value),
+                        selected: option.value === value,
+                        onPress: () => onChange(option.value),
                     })),
                 })
             }
@@ -152,6 +154,34 @@ export function ChoiceRow<K extends ScalarConfigKey>({
                       })
             }
             accessibilityHint={description}
+        />
+    );
+}
+
+interface ChoiceRowProps<K extends ScalarConfigKey> {
+    configKey: K;
+    label: string;
+    /** 可见副标题；后果无法从标题推断时给 */
+    description?: string;
+    /** 档位表；当前值不在其中时尾部留空（不硬造一个假当前值） */
+    options: readonly { value: ConfigSchema[K]; label: string }[];
+}
+
+/** 单选行：绑一个标量 config key，选中即写入 */
+export function ChoiceRow<K extends ScalarConfigKey>({
+    configKey,
+    label,
+    description,
+    options,
+}: ChoiceRowProps<K>) {
+    const current = useConfig(configKey);
+    return (
+        <ControlledChoiceRow
+            label={label}
+            description={description}
+            options={options}
+            value={current}
+            onChange={next => config.set(configKey, next)}
         />
     );
 }

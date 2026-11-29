@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2 无封面底色；唱片图标是布局里的独立视图，按尺寸决定显隐 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="170dp"
+        android:height="170dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_dark_placeholder_bg" />
+            <corners android:radius="@dimen/widget_radius" />
+        </shape>
+    </item>
+</layer-list>
