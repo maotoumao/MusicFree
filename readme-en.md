@@ -39,10 +39,7 @@ This project is licensed under AGPL 3.0. In addition:
 3. License changes will be announced in this GitHub repository without separate notice.
 
 > [!CAUTION]
-> ### 👎 Hall of Shame
-> 👎 "MusicFree" apps on <ins>Xiaomi / Huawei / vivo app stores</ins> are not this app — **they are adware reusing its name and logo**.
->
-> 👎 速悦音乐 is a fork that only bundles plugins, tweaks the UI and adds traffic funnels. **It does not comply with this project's license and refuses to communicate.**
+> "MusicFree" apps on <ins>Xiaomi / Huawei / vivo app stores</ins> are not this app — **they are adware reusing its name and logo**.
 
 ## Features
 
