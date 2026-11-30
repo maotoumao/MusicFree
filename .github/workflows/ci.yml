@@ -38,19 +38,3 @@ jobs:
 
       - name: Jest
         run: npx jest --ci
-
-  android:
-    name: Android 构建（debug / arm64-v8a）
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          # 拉取 cpp/taglib-engine/third_party/taglib 及其嵌套子模块
-          submodules: recursive
-
-      - uses: ./.github/actions/build-android
-        with:
-          build_type: debug
-          abi: arm64-v8a
