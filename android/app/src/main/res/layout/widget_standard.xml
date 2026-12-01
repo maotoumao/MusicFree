@@ -26,7 +26,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="top"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <FrameLayout
@@ -90,50 +90,51 @@
                         android:padding="11dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_widget_favorite_filled"
-                        android:tint="@color/widget_text_primary" />
+                        android:tint="@color/widget_favorite_active" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/subtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="3dp"
                     android:ellipsize="end"
                     android:fallbackLineSpacing="false"
                     android:singleLine="true"
                     android:text="@string/app_widget_preview_subtitle"
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="12sp" />
-                <ProgressBar
-                    android:id="@+id/progress"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="6dp"
-                    android:importantForAccessibility="no"
-                    android:max="1000"
-                    android:progress="350"
-                    android:progressDrawable="@drawable/widget_progress" />
-
-                <ProgressBar
-                    android:id="@+id/progress_on_dark"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="3dp"
-                    android:layout_marginTop="6dp"
-                    android:importantForAccessibility="no"
-                    android:max="1000"
-                    android:progressDrawable="@drawable/widget_progress_on_dark"
-                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3.5dp"
+            android:layout_marginTop="6dp"
+            android:importantForAccessibility="no"
+            android:max="1000"
+            android:progress="350"
+            android:progressDrawable="@drawable/widget_progress" />
+
+        <ProgressBar
+            android:id="@+id/progress_on_dark"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3.5dp"
+            android:layout_marginTop="6dp"
+            android:importantForAccessibility="no"
+            android:max="1000"
+            android:progressDrawable="@drawable/widget_progress_on_dark"
+            android:visibility="gone" />
 
         <FrameLayout
             android:id="@+id/row_gap"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:minHeight="6dp" />
+            android:minHeight="4dp" />
 
         <LinearLayout
             android:id="@+id/controls"

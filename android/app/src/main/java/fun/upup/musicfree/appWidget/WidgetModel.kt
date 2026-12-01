@@ -283,9 +283,11 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         // 放大档要宽度也够：最窄档放大标题会把小封面挤掉
         val large = heightDp >= STANDARD_TALL && widthDp >= STANDARD_NARROW
         val titleSp = if (large) TITLE_SP_LARGE else TITLE_SP
-        val top = heightDp - 2 * CARD_PADDING - CONTROLS_HEIGHT - ROW_GAP
+        val top = heightDp - 2 * CARD_PADDING - CONTROLS_HEIGHT - STANDARD_ROW_GAP
         val title = line(titleSp)
         val subtitle = line(SUBTITLE_SP)
+        val showProgress = title + PROGRESS_BLOCK <= top
+        val topRowHeight = if (showProgress) top - PROGRESS_BLOCK else top
         // 顶部行右侧是收藏键
         val textWidth = widthDp - 2 * CARD_PADDING - ICON_TOUCH - COVER_GAP
         val candidates = if (large) {
@@ -295,13 +297,13 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         }
         // 最窄档（约 3 格）标题让到 4 个字也要留住小封面，免得上排只剩一行字、上松下紧
         val minTitle = titleMinWidth(titleSp, if (widthDp < STANDARD_NARROW) MIN_TITLE_CHARS_NARROW else MIN_TITLE_CHARS)
-        val cover = candidates.firstOrNull { it <= top && textWidth - it >= minTitle } ?: 0f
+        val cover = candidates.firstOrNull { it <= topRowHeight && textWidth - it >= minTitle } ?: 0f
         return base.copy(
             showCover = cover > 0f,
             coverSizeDp = cover.toInt(),
             titleSp = titleSp,
-            showProgress = title + PROGRESS_BLOCK <= top,
-            showSubtitle = title + TEXT_GAP + subtitle + PROGRESS_BLOCK <= top,
+            showProgress = showProgress,
+            showSubtitle = title + TEXT_GAP + subtitle <= topRowHeight,
             controlGapDp = controlGap(widthDp),
         )
     }
@@ -342,8 +344,8 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         const val TITLE_SP_LARGE = 16f
         const val SUBTITLE_SP = 12f
         const val SQUARE_TITLE_SP = 14f
-        const val LYRIC_SP = 17f
-        const val LYRIC_NEXT_SP = 14f
+        const val LYRIC_SP = 18f
+        const val LYRIC_NEXT_SP = 13.5f
 
         /**
          * 单行文字的实际高度（em）：关掉 fallbackLineSpacing 后中英同高，含 includeFontPadding；
@@ -370,7 +372,7 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         private const val MINI_COVER_GAP = 10f
 
         /** 左右内边距 + 标题与按钮的间隔 + 上一首 / 播放 / 下一首三个触控区 */
-        private const val MINI_FIXED = 8f + 4f + 3 * ICON_TOUCH + 4f
+        private const val MINI_FIXED = 10f + 6f + 3 * ICON_TOUCH + 4f
 
         private const val SQUARE_STRIP_PADDING_V = 10f
 
@@ -387,12 +389,14 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         private const val CARD_PADDING = 12f
         private const val CONTROLS_HEIGHT = 48f
         private const val ROW_GAP = 6f
+        private const val STANDARD_ROW_GAP = 4f
         private const val COVER_GAP = 12f
+
         private const val MIN_CONTROL_GAP = 8f
         private const val MAX_CONTROL_GAP = 28f
 
-        /** 标题与进度条间距 + 进度条本身 */
-        private const val PROGRESS_BLOCK = 9f
+        /** 通栏进度条间距 + 进度条本身 */
+        private const val PROGRESS_BLOCK = 9.5f
         private const val STANDARD_TALL = 170f
         private const val STANDARD_COVER_LARGE = 84f
         private const val STANDARD_COVER = 64f
@@ -402,7 +406,7 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         private const val MIN_TITLE_CHARS_NARROW = 4f
 
         private const val LYRIC_COVER = 40f
-        private const val LYRIC_NEXT_GAP = 4f
+        private const val LYRIC_NEXT_GAP = 5f
 
         /** 顶部行允许被两行文字撑到的最大高度，再高就只留标题 */
         private const val LYRIC_TOP_ROW_MAX = 48f

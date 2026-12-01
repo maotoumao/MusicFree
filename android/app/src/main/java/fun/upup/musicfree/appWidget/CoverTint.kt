@@ -9,12 +9,12 @@ import kotlin.math.pow
  * 纯 ARGB 整数运算，不碰 android.graphics，便于 JVM 单测
  */
 internal object CoverTint {
-    /** 封面取色背景上的主文字（白）与次要文字（浅灰） */
+    /** 封面取色背景上的主文字（白）与次要文字（柔和亮灰） */
     const val PRIMARY_TEXT = 0xFFFFFFFF.toInt()
-    const val SECONDARY_TEXT = 0xFFCCCCCC.toInt()
+    const val SECONDARY_TEXT = 0xFFDCDCE2.toInt()
 
-    /** 取色底面积大、又常叠在桌面壁纸上，按 AAA 档要求：白字 ≥ 7、浅灰字 ≥ 4.5 */
-    const val MIN_PRIMARY_CONTRAST = 7.0
+    /** 取色底需兼顾可读性与色彩氛围：白字 ≥ 5.2（高于 AA 4.5）、浅灰字 ≥ 4.5 */
+    const val MIN_PRIMARY_CONTRAST = 5.2
     const val MIN_SECONDARY_CONTRAST = 4.5
 
     /** 播放键实心圆的强调色 */

@@ -91,7 +91,7 @@
                         android:padding="11dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_widget_favorite_filled"
-                        android:tint="@color/widget_text_primary" />
+                        android:tint="@color/widget_favorite_active" />
                 </LinearLayout>
 
                 <TextView
@@ -125,11 +125,11 @@
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
                 android:fontFamily="sans-serif-medium"
-                android:gravity="center_horizontal|bottom"
-                android:lines="2"
+                android:gravity="center_horizontal"
+                android:maxLines="2"
                 android:text="@string/app_widget_preview_lyric"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="17sp" />
+                android:textSize="18sp" />
 
             <!-- 无词时的回退行（歌手 · 专辑）：次要色写在布局里，低版本跟随系统配色时不必远程设色 -->
             <TextView
@@ -139,8 +139,8 @@
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
                 android:fontFamily="sans-serif-medium"
-                android:gravity="center_horizontal|bottom"
-                android:lines="2"
+                android:gravity="center_horizontal"
+                android:maxLines="2"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="17sp"
                 android:visibility="gone" />
@@ -149,14 +149,14 @@
                 android:id="@+id/lyric_next"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
                 android:gravity="center_horizontal"
                 android:singleLine="true"
                 android:text="@string/app_widget_preview_lyric_next"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="14sp" />
+                android:textSize="13.5sp" />
         </LinearLayout>
 
         <LinearLayout

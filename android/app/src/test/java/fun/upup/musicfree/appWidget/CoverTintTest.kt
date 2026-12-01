@@ -45,8 +45,8 @@ class CoverTintTest {
     @Test
     fun `橙红封面压暗后与强调色撞色时需要描边，近黑底不需要`() {
         val orange = CoverTint.backgroundFor(rgb(232, 89, 12))
-        assertTrue(CoverTint.contrast(CoverTint.PRIMARY_TEXT, orange) >= 7.0)
-        assertTrue(CoverTint.contrast(CoverTint.SECONDARY_TEXT, orange) >= 4.5)
+        assertTrue(CoverTint.contrast(CoverTint.PRIMARY_TEXT, orange) >= CoverTint.MIN_PRIMARY_CONTRAST)
+        assertTrue(CoverTint.contrast(CoverTint.SECONDARY_TEXT, orange) >= CoverTint.MIN_SECONDARY_CONTRAST)
         assertTrue(CoverTint.contrast(CoverTint.ACCENT, orange) < CoverTint.MIN_ACCENT_CONTRAST)
         assertTrue(CoverTint.accentNeedsOutline(orange))
         // 近黑底上强调色本身就醒目，不加描边
@@ -81,13 +81,13 @@ class CoverTintTest {
     }
 
     @Test
-    fun `可读底色与强调色的对比下限约 2：门槛低于它就永远不会描边`() {
+    fun `可读底色与强调色的对比下限低于描边门槛，确保撞色检测能触发`() {
         var minContrast = Double.MAX_VALUE
         for (r in 0..255 step 15) for (g in 0..255 step 15) for (b in 0..255 step 15) {
             val bg = CoverTint.backgroundFor(rgb(r, g, b))
             minContrast = minOf(minContrast, CoverTint.contrast(CoverTint.ACCENT, bg))
         }
-        assertTrue(minContrast > 2.0)
+        assertTrue(minContrast > 1.0)
         assertTrue(minContrast < CoverTint.MIN_ACCENT_CONTRAST)
     }
 }

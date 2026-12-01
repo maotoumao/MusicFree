@@ -36,6 +36,7 @@ internal data class WidgetPalette(
     val secondary: ColorSpec,
     val onDark: Boolean,
     val accentOutlined: Boolean,
+    val onCoverTint: Boolean = false,
 ) {
     /** 资源色配色：颜色全写在布局里，低版本不远程设置，交给桌面按自己的深浅配置解析 */
     val usesLayoutColors: Boolean get() = background == null
@@ -65,6 +66,7 @@ internal data class WidgetPalette(
             secondary = ColorSpec.Fixed(CoverTint.SECONDARY_TEXT),
             onDark = true,
             accentOutlined = CoverTint.accentNeedsOutline(tint),
+            onCoverTint = true,
         )
 
         fun of(style: WidgetBackgroundStyle, @ColorInt coverTint: Int?, hasCover: Boolean): WidgetPalette =
@@ -73,8 +75,8 @@ internal data class WidgetPalette(
                 WidgetBackgroundStyle.COVER -> if (hasCover && coverTint != null) cover(coverTint) else DARK
             }
 
-        private const val DARK_BACKGROUND = 0xFF1C1C1C.toInt()
-        private const val DARK_SECONDARY = 0xFFB8B8B8.toInt()
+        private const val DARK_BACKGROUND = 0xFF1A1A1E.toInt()
+        private const val DARK_SECONDARY = 0xFFA8A8B2.toInt()
     }
 }
 
@@ -240,7 +242,7 @@ internal class WidgetRenderer(private val ctx: Context) {
         v.setViewVisibility(R.id.lyric, if (fallback) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.lyric_fallback, if (fallback) View.VISIBLE else View.GONE)
         v.setTextViewText(shownId, current.ifEmpty { BLANK_LINE })
-        v.setInt(shownId, "setLines", lines)
+        v.setInt(shownId, "setMaxLines", lines)
         textColor(v, shownId, if (fallback) palette.secondary else palette.primary)
         v.setViewVisibility(R.id.lyric_next, if (p.isEmpty || plan.showLyricNext) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.lyric_next, next.ifEmpty { BLANK_LINE })
@@ -256,8 +258,7 @@ internal class WidgetRenderer(private val ctx: Context) {
         hasCover: Boolean,
     ) {
         val showControls = !p.isEmpty
-        // 2×2 的播放圆压在封面上，任何封面色都可能与强调色撞色：有封面时一律加白描边
-        applyPlay(v, p.playback, outlined = palette.accentOutlined || (kind == WidgetKind.SQUARE && hasCover))
+        applyPlay(v, kind, p.playback, palette, hasCover)
         if (kind == WidgetKind.SQUARE) {
             v.setViewVisibility(R.id.btn_play, if (showControls) View.VISIBLE else View.GONE)
             return
@@ -284,13 +285,19 @@ internal class WidgetRenderer(private val ctx: Context) {
         tintImage(v, R.id.btn_next, palette.primary)
 
         if (kind == WidgetKind.STANDARD || kind == WidgetKind.LYRIC) {
-            // 收藏键位置固定：有曲就在，未收藏为描边、已收藏为实心，同一颜色
+            // 收藏键位置固定：有曲就在，已收藏使用暖珊瑚红高亮，未收藏为次要色描边
             v.setViewVisibility(R.id.btn_favorite, if (showControls) View.VISIBLE else View.INVISIBLE)
             v.setImageViewResource(
                 R.id.btn_favorite,
                 if (p.favorited) R.drawable.ic_widget_favorite_filled else R.drawable.ic_widget_favorite,
             )
-            tintImage(v, R.id.btn_favorite, palette.primary)
+            val favoriteColor = when {
+                p.favorited -> ColorSpec.Fixed(FAVORITE_ACTIVE_COLOR)
+                isS -> palette.secondary
+                palette.secondary is ColorSpec.Res -> ColorSpec.Fixed(ctx.getColor(palette.secondary.id))
+                else -> palette.secondary
+            }
+            tintImage(v, R.id.btn_favorite, favoriteColor)
             v.setContentDescription(
                 R.id.btn_favorite,
                 ctx.getString(if (p.favorited) R.string.app_widget_unfavorite else R.string.app_widget_favorite),
@@ -299,16 +306,44 @@ internal class WidgetRenderer(private val ctx: Context) {
     }
 
     /** 播放 / 暂停 / 缓冲共用同一个控件框，只换框里的图标或转圈 */
-    private fun applyPlay(v: RemoteViews, playback: WidgetPlayback, outlined: Boolean) {
+    private fun applyPlay(
+        v: RemoteViews,
+        kind: WidgetKind,
+        playback: WidgetPlayback,
+        palette: WidgetPalette,
+        hasCover: Boolean,
+    ) {
         val buffering = playback == WidgetPlayback.BUFFERING
         val playing = playback != WidgetPlayback.PAUSED
-        v.setImageViewResource(
-            R.id.play_circle,
-            if (outlined) R.drawable.widget_play_circle_outlined else R.drawable.widget_play_circle,
-        )
+        val isSquareCover = kind == WidgetKind.SQUARE && hasCover
+        // 低版本无法动态改 ProgressBar 的 indeterminateTint，缓冲态回退品牌色底圆以保证白圈可见
+        val isCoverTint = !isSquareCover && palette.onCoverTint && palette.background != null && (!buffering || isS)
+        val circleRes = when {
+            isSquareCover -> R.drawable.widget_play_circle_frosted
+            isCoverTint -> R.drawable.widget_play_circle_on_cover
+            palette.accentOutlined -> R.drawable.widget_play_circle_outlined
+            else -> R.drawable.widget_play_circle
+        }
+        val iconColor = if (isCoverTint) {
+            ColorSpec.Fixed(palette.background!!)
+        } else {
+            ColorSpec.Res(R.color.widget_on_accent)
+        }
+        v.setImageViewResource(R.id.play_circle, circleRes)
         v.setViewVisibility(R.id.play_icon, if (buffering) View.INVISIBLE else View.VISIBLE)
         v.setViewVisibility(R.id.play_spinner, if (buffering) View.VISIBLE else View.GONE)
         v.setImageViewResource(R.id.play_icon, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+        tintImage(v, R.id.play_icon, iconColor)
+        if (isS) {
+            when (iconColor) {
+                is ColorSpec.Res -> v.setColorStateList(R.id.play_spinner, "setIndeterminateTintList", iconColor.id)
+                is ColorSpec.Fixed -> v.setColorStateList(
+                    R.id.play_spinner,
+                    "setIndeterminateTintList",
+                    ColorStateList.valueOf(iconColor.color),
+                )
+            }
+        }
         v.setContentDescription(
             R.id.btn_play,
             ctx.getString(if (playing) R.string.app_widget_pause else R.string.app_widget_play),
@@ -378,9 +413,12 @@ internal class WidgetRenderer(private val ctx: Context) {
         const val PROGRESS_MAX = 1000
 
         /** 迷你条横排的内边距（与 widget_mini.xml 一致；紧凑档去掉上下） */
-        const val MINI_PADDING_START_DP = 8f
-        const val MINI_PADDING_END_DP = 4f
+        const val MINI_PADDING_START_DP = 10f
+        const val MINI_PADDING_END_DP = 6f
         const val MINI_PADDING_V_DP = 6f
+
+        /** 已收藏高亮珊瑚红（与 widget_colors.xml 中 widget_favorite_active 一致） */
+        const val FAVORITE_ACTIVE_COLOR = 0xFFF24C58.toInt()
 
         /** 低版本 2×2 封面的外圆角（S+ 由系统按自己的半径裁） */
         const val SQUARE_RADIUS_DP = 20f

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 封面取色背景上的播放键圆底：柔和纯白，避免与专辑色相冲突 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#F2FFFFFF" />
+</shape>

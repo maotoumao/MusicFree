@@ -64,13 +64,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_scrim"
-            android:minHeight="56dp"
+            android:gravity="bottom"
+            android:minHeight="72dp"
             android:orientation="vertical"
-            android:gravity="center_vertical"
             android:paddingStart="12dp"
-            android:paddingTop="10dp"
+            android:paddingTop="22dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="10dp">
+            android:paddingBottom="11dp">
 
             <TextView
                 android:id="@+id/title"
@@ -113,7 +113,7 @@
             android:layout_height="40dp"
             android:layout_gravity="center"
             android:importantForAccessibility="no"
-            android:src="@drawable/widget_play_circle_outlined" />
+            android:src="@drawable/widget_play_circle_frosted" />
 
         <ImageView
             android:id="@+id/play_icon"

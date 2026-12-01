@@ -20,8 +20,8 @@ internal object CoverBitmaps {
     /** 其余三种的小封面：最大显示 64dp，480dpi 下约 192px */
     const val THUMB_PX = 192
 
-    /** 小封面圆角 = 边长的 1/4（48dp 显示时即 12dp） */
-    const val THUMB_RADIUS_FRACTION = 0.25f
+    /** 小封面圆角 = 边长的 17%（64dp 时约 10.9dp，与 20dp 外圆角 + 12dp 内边距形成同心比例） */
+    const val THUMB_RADIUS_FRACTION = 0.17f
 
     private const val SAMPLE_PX = 24
 
