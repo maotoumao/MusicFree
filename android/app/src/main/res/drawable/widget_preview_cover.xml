@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小部件选择器预览的示例封面：三段丝滑渐变 + 柔和同心圆角 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="135"
+        android:centerColor="#7B3FA0"
+        android:endColor="#241E4E"
+        android:startColor="#F26B3A"
+        android:type="linear" />
+    <corners android:radius="10dp" />
+</shape>

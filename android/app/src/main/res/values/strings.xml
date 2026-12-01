@@ -1,9 +1,10 @@
 <resources>
     <string name="app_name">MusicFree</string>
-    <string name="expo_splash_screen_status_bar_translucent">true</string>
-    <!-- rtnp channel id -->
-    <string name="rntp_temporary_channel_id">musicfree_temporary_channel</string>
-    <!-- rtnp channel name -->
-    <string name="rntp_temporary_channel_name">musicfree_temporary_channel</string>
-    <string name="playback_channel_name">MusicFree</string>
+    <string name="playback_channel_name">正在播放</string>
+    <!-- 车机 / 系统浏览树 -->
+    <string name="media_library_queue">Now playing</string>
+    <string name="media_library_favorite">Favorites</string>
+    <string name="media_library_history">Recently played</string>
+    <string name="media_library_not_ready_title">Open MusicFree on your phone</string>
+    <string name="media_library_not_ready_subtitle">Lists appear here automatically</string>
 </resources>

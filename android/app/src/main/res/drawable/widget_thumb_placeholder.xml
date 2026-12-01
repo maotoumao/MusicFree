@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 给定固有尺寸：ImageView 按比例缩放整张图，图标占边长约 40% -->
+    <item
+        android:width="64dp"
+        android:height="64dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_placeholder_bg" />
+            <corners android:radius="11dp" />
+        </shape>
+    </item>
+    <item
+        android:width="26dp"
+        android:height="26dp"
+        android:drawable="@drawable/widget_placeholder_glyph"
+        android:gravity="center" />
+</layer-list>

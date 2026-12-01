@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2 方块：封面铺满，播放键在封面右上角，底部固定深色压条整行给标题与歌手（不随背景风格变化）；无封面时唱片图标落在两者之间。默认内容即选择器预览 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_system"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/bg_tinted"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_fill"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/widget_preview_cover" />
+
+    <ImageView
+        android:id="@+id/cover_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/widget_square_placeholder"
+        android:visibility="gone" />
+
+    <!-- 纵向三段：播放键让出的顶部、无封面时唱片图标所在的中段、底部压条；图标只在中段放得下时显示 -->
+    <!-- 贴底排列：极矮时溢出的是顶部留白，压条不被裁 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="bottom"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/cover_glyph"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_placeholder_glyph"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_scrim"
+            android:gravity="bottom"
+            android:minHeight="72dp"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="22dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="11dp">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:fontFamily="sans-serif-medium"
+                android:singleLine="true"
+                android:text="@string/app_widget_preview_title"
+                android:textColor="@color/widget_scrim_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:singleLine="true"
+                android:text="@string/app_widget_preview_artist"
+                android:textColor="@color/widget_scrim_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/btn_play"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="@string/app_widget_pause">
+
+        <ImageView
+            android:id="@+id/play_circle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_play_circle_frosted" />
+
+        <ImageView
+            android:id="@+id/play_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_widget_pause"
+            android:tint="@color/widget_on_accent" />
+
+        <ProgressBar
+            android:id="@+id/play_spinner"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/widget_on_accent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+</FrameLayout>

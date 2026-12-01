@@ -1,0 +1,8 @@
+<resources>
+    <!-- 车机 / 系统浏览树 -->
+    <string name="media_library_queue">正在播放</string>
+    <string name="media_library_favorite">我喜歡</string>
+    <string name="media_library_history">最近播放</string>
+    <string name="media_library_not_ready_title">請先在手機上開啟 MusicFree</string>
+    <string name="media_library_not_ready_subtitle">開啟後自動顯示清單</string>
+</resources>

@@ -1,0 +1,24 @@
+name: 关闭 Pull Request
+
+# 本仓库不接受 Pull Request，只接受 Issue。
+# 用 pull_request_target 只为拿到可写 token 来评论和关闭；不检出、不运行 PR 里的任何代码。
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    # 仓库所有者与 github-actions[bot]（发版流程开的更新清单 PR，被维护者重新打开时）不关闭
+    if: github.event.pull_request.user.login != github.repository_owner && github.event.pull_request.user.login != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr close "$PR_URL" --comment "感谢你的时间与贡献！本仓库目前**不接受 Pull Request**，只接受 Issue。如果这里有值得修复的问题或值得加入的功能，请按模板提交 Issue 描述现象、复现步骤或使用场景，维护者会评估后自行实现。详见 [CONTRIBUTING.md](https://github.com/${{ github.repository }}/blob/HEAD/CONTRIBUTING.md)。
+
+          Thanks for your time! This repository does **not accept pull requests** — issues only. Please open an issue describing the bug or the use case instead; see CONTRIBUTING.md."

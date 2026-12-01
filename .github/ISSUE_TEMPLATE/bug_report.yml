@@ -1,0 +1,73 @@
+name: 反馈问题 / Bug report
+description: 应用本身的缺陷（与具体插件无关）/ A defect in the app itself, not in a plugin
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **不要在此仓库反馈具体插件的问题**（搜索结果不全、无法播放某音源、IP 被封禁等请联系插件作者），这类 issue 会被直接关闭。
+        **Plugin-specific problems are out of scope** and will be closed — please contact the plugin author.
+
+  - type: checkboxes
+    attributes:
+      label: 提交前确认 / Before submitting
+      options:
+        - label: 已阅读 Q&A / I have read the FAQ (https://musicfree.catcat.work/qa/mobile.html)
+          required: true
+        - label: 问题与具体插件无关 / The problem is not caused by a specific plugin
+          required: true
+        - label: 已搜索过现有 issue，没有重复 / I searched existing issues and found no duplicate
+          required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: 软件版本 / App version
+      description: 「关于」页点版本号即可复制 / Tap the version on the About page to copy it
+      placeholder: 1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 系统与设备 / OS and device
+      placeholder: Android 15 · Pixel 8 / HyperOS 2 · Redmi K70
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述 / What happened
+      description: 实际现象与预期行为 / Actual vs. expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. 打开…
+        2. 点击…
+        3. …
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 错误报告 / Error report
+      description: 「关于 → 错误日志」可复制完整报告；公开前可删去「设备标识」一行 / Copy the report from About → Error log; you may remove the 「设备标识」 (device identifier) line before posting
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏 / Screenshots or recordings
+      description: 可直接拖入图片或视频 / Drag images or videos here
+    validations:
+      required: false

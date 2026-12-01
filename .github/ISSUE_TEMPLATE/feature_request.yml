@@ -1,0 +1,35 @@
+name: 功能建议 / Feature request
+description: 新功能或改进建议 / Suggest a new feature or an improvement
+labels: ["feature"]
+body:
+  - type: checkboxes
+    attributes:
+      label: 提交前确认 / Before submitting
+      options:
+        - label: 已阅读 Q&A / I have read the FAQ (https://musicfree.catcat.work/qa/mobile.html)
+          required: true
+        - label: 已搜索过现有 issue，没有重复 / I searched existing issues and found no duplicate
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景 / Use case
+      description: 现在遇到了什么不便，在什么情况下需要它 / What is inconvenient today and when would you need this
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的效果 / Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 补充材料（可选）/ Additional context (optional)
+      description: 示意图、参考应用的截图等 / Mockups, screenshots of reference apps, etc.
+    validations:
+      required: false

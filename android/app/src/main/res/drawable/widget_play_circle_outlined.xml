@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 封面取色底与强调色太接近时的播放圆：外加白描边 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_accent" />
+    <stroke android:width="1.5dp" android:color="#FFFFFFFF" />
+</shape>

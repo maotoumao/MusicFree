@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件文案（跟随系统语言） -->
+<resources>
+    <string name="app_widget_mini_label">Mini player</string>
+    <string name="app_widget_square_label">Cover player</string>
+    <string name="app_widget_standard_label">Player</string>
+    <string name="app_widget_lyric_label">Lyrics card</string>
+    <string name="app_widget_mini_description">Shows the cover, title, and artist in one row with previous, play/pause, and next buttons.</string>
+    <string name="app_widget_square_description">The cover fills the square, with the title and artist at the bottom and a single play/pause button at the top right.</string>
+    <string name="app_widget_standard_description">Shows the cover, title, and progress bar with a favorite button at the top right and previous, play/pause, and next buttons.</string>
+    <string name="app_widget_lyric_description">Shows the current and next lyric lines with favorite, previous, play/pause, and next buttons.</string>
+    <string name="app_widget_empty_title">Nothing playing</string>
+    <string name="app_widget_empty_hint">Tap to open MusicFree</string>
+    <string name="app_widget_preview_title">Moonlag</string>
+    <string name="app_widget_preview_artist">Cloudbuttons</string>
+    <string name="app_widget_preview_subtitle">Cloudbuttons · Button Star Atlas</string>
+    <string name="app_widget_preview_lyric">The current lyric line appears here</string>
+    <string name="app_widget_play">Play</string>
+    <string name="app_widget_pause">Pause</string>
+    <string name="app_widget_previous">Previous track</string>
+    <string name="app_widget_next">Next track</string>
+    <string name="app_widget_favorite">Add to favorites</string>
+    <string name="app_widget_unfavorite">Remove from favorites</string>
+    <string name="app_widget_preview_lyric_next">The next lyric line appears here</string>
+</resources>

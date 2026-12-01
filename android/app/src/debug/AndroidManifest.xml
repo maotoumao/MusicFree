@@ -1,9 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
-    <application
-        android:usesCleartextTraffic="true"
-        tools:targetApi="28"
-        tools:ignore="GoogleAppIndexingWarning"/>
+    <application>
+        <!-- 仅 debug：用 adb 广播请求把某种小部件钉到桌面，便于验证；release 不含 -->
+        <receiver
+            android:name=".appWidget.DebugPinWidgetReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+        <!-- 仅 debug：浏览树 / 会话元数据探针，经 adb 广播触发，结果打到 logcat（tag MFProbe） -->
+        <receiver
+            android:name=".debug.MediaLibraryProbeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
 </manifest>

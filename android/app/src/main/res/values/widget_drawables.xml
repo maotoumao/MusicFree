@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小部件播放三连与悬浮歌词同一套实心图标，直接别名复用 -->
+<resources>
+    <drawable name="ic_widget_play">@drawable/ic_floating_lyric_play</drawable>
+    <drawable name="ic_widget_pause">@drawable/ic_floating_lyric_pause</drawable>
+    <drawable name="ic_widget_previous">@drawable/ic_floating_lyric_previous</drawable>
+    <drawable name="ic_widget_next">@drawable/ic_floating_lyric_next</drawable>
+</resources>

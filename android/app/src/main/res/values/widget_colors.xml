@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小部件配色；随系统深浅的一组在 values-night 覆盖，widget_dark_* 与强调色不随深浅变 -->
+<resources>
+    <color name="widget_background">#FCFCFD</color>
+    <color name="widget_stroke">#14000000</color>
+    <color name="widget_text_primary">#151518</color>
+    <color name="widget_text_secondary">#6B6B73</color>
+    <color name="widget_track">#1A000000</color>
+    <color name="widget_placeholder_bg">#EFEFF2</color>
+    <color name="widget_placeholder_fg">#7C7C85</color>
+
+    <color name="widget_accent">#E8590C</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_favorite_active">#F24C58</color>
+    <color name="widget_dark_placeholder_bg">#2A2A30</color>
+    <color name="widget_dark_placeholder_fg">#9A9AA6</color>
+    <color name="widget_on_dark_track">#38FFFFFF</color>
+    <!-- 2×2 封面上的底部渐变遮罩文字 -->
+    <color name="widget_scrim">#B80A0E15</color>
+    <color name="widget_scrim_text_primary">#FFFFFF</color>
+    <color name="widget_scrim_text_secondary">#D6D8E0</color>
+    <!-- 2×2 封面右上角半透明磨砂播放按钮 -->
+    <color name="widget_cover_play_bg">#9E101218</color>
+    <color name="widget_cover_play_stroke">#38FFFFFF</color>
+</resources>

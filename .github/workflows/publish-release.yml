@@ -1,0 +1,331 @@
+name: Publish Release
+
+# 从已通过验证的 "Build Android" 运行中拉取 release APK 产物，并发布到 GitHub Release。
+# 与构建解耦，确保发布的二进制与本地冒烟测试过的是完全同一份签名产物。
+#
+# 权限与安全：
+#   - 仅仓库拥有者（github.repository_owner）可执行。
+#   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
+#
+# 更新清单（release/version.json，App 更新检查从 master 读取，0.x 也读）：
+#   - 只为正式版生成：版本号带预发布标识时必须勾选「预发布」，否则直接失败。
+#   - 在创建 Release 之前生成并校验；不高于 master 当前清单的版本（如补发旧 tag）跳过。
+#   - Release 创建后向 master 开 PR，由维护者审阅合并；重跑会更新同一个 PR。
+#   - 生成脚本取自本工作流所在提交，版本号与 changelog 取自构建提交。
+#   - 草稿不生成清单；草稿在网页上手动发布后，需以 draft=false 重跑本流程补开 PR。
+#   - 前提：本工作流与 purge-update-manifest.yml 已在默认分支上；仓库 Settings → Actions →
+#     General 勾选 "Allow GitHub Actions to create and approve pull requests"。
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Build Android 工作流的 run ID（运行页面 URL 末尾的数字）'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag（例如 v1.0.0-beta.4），不存在时会自动创建'
+        required: true
+        type: string
+      name:
+        description: 'Release 标题（留空默认使用 tag）'
+        required: false
+        type: string
+      prerelease:
+        description: '标记为预发布（Pre-release）'
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: '创建为草稿（不立即公开）'
+        required: false
+        default: false
+        type: boolean
+      extra_download_urls:
+        description: '更新清单的额外下载地址（https，空格分隔，排在 Release 页之前；留空沿用当前清单里的通用地址）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: write
+
+jobs:
+  publish:
+    name: Publish GitHub Release
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-release-${{ inputs.tag }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Verify build run metadata
+        id: build_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::run_id must be a numeric workflow run ID, got: ${RUN_ID}"
+            exit 1
+          fi
+
+          run_json=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")
+          wf_path=$(printf '%s' "$run_json" | jq -r '.path')
+          event=$(printf '%s' "$run_json" | jq -r '.event')
+          status=$(printf '%s' "$run_json" | jq -r '.status')
+          conclusion=$(printf '%s' "$run_json" | jq -r '.conclusion')
+          actor=$(printf '%s' "$run_json" | jq -r '.actor.login')
+          head_sha=$(printf '%s' "$run_json" | jq -r '.head_sha')
+
+          if [ "$wf_path" != ".github/workflows/build-android.yml" ]; then
+            echo "::error::Run ${RUN_ID} belongs to '${wf_path}', expected '.github/workflows/build-android.yml'."
+            exit 1
+          fi
+          if [ "$event" != "workflow_dispatch" ]; then
+            echo "::error::Run ${RUN_ID} event is '${event}', expected 'workflow_dispatch'."
+            exit 1
+          fi
+          if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
+            echo "::error::Run ${RUN_ID} is not a successful completed run (status=${status}, conclusion=${conclusion})."
+            exit 1
+          fi
+          if [ "$actor" != "$OWNER" ]; then
+            echo "::error::Run ${RUN_ID} was triggered by '${actor}', expected repository owner '${OWNER}'."
+            exit 1
+          fi
+          if [ -z "$head_sha" ] || [ "$head_sha" = "null" ]; then
+            echo "::error::Could not resolve head_sha for run ${RUN_ID}."
+            exit 1
+          fi
+
+          echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
+          echo "Verified Build Android run ${RUN_ID} at commit ${head_sha}"
+
+      - name: Checkout build commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.build_run.outputs.head_sha }}
+
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
+      - name: Verify tag matches package.json version
+        env:
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          pkg_version=$(node -p "require('./package.json').version")
+          if [ "${TAG}" != "v${pkg_version}" ]; then
+            echo "::error::Tag '${TAG}' must be 'v' + package.json version ('v${pkg_version}') at the build commit."
+            exit 1
+          fi
+          if [[ "${pkg_version%%+*}" == *-* ]] && [ "${PRERELEASE}" != "true" ]; then
+            echo "::error::Version '${pkg_version}' has a prerelease identifier; tick 'prerelease' so it stays out of release/version.json."
+            exit 1
+          fi
+
+      - name: Verify existing tag points to build commit
+        env:
+          TAG: ${{ inputs.tag }}
+          HEAD_SHA: ${{ steps.build_run.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/${TAG}" > /dev/null || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+            echo "::error::Could not query remote tags (git ls-remote exit ${rc})."
+            exit 1
+          fi
+          if [ "$rc" -eq 0 ]; then
+            git fetch --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            tag_commit=$(git rev-parse "${TAG}^{commit}")
+            if [ "$tag_commit" != "$HEAD_SHA" ]; then
+              echo "::error::Tag '${TAG}' already exists and points to ${tag_commit}, which does not match build commit ${HEAD_SHA}."
+              exit 1
+            fi
+            echo "Existing tag '${TAG}' matches build commit ${HEAD_SHA}."
+          else
+            echo "Tag '${TAG}' does not exist yet; will be created at ${HEAD_SHA}."
+          fi
+
+      - name: Download Android release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: musicfree-android-release
+          path: dist/apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify downloaded artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(dist/apk/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No APK files found in downloaded artifact musicfree-android-release"
+            exit 1
+          fi
+          ls -lh dist/apk
+
+      - name: Extract release notes from CHANGELOG
+        id: notes
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          # 兼容 Keep a Changelog 的 "## [1.0.0-beta.4] - YYYY-MM-DD" 与无括号的 "## 1.0.0-beta.4"
+          # 使用字面量前缀匹配，避免版本中的 "-" / "." / "+" 触发正则元字符问题
+          notes=$(awk -v h1="## [${version}]" -v h2="## ${version}" '
+            # 代码块内的行不当作标题：同字符、不短于开围栏的围栏才闭合
+            match($0, /^ ? ? ?(```+|~~~+)/) {
+              m = substr($0, RSTART, RLENGTH); sub(/^ +/, "", m)
+              if (fence == "") { fence = m } else if (substr(m, 1, 1) == substr(fence, 1, 1) && length(m) >= length(fence)) { fence = "" }
+              if (capture) print
+              next
+            }
+            fence == "" && ($0 == h1 || index($0, h1 " ") == 1 || $0 == h2 || index($0, h2 " ") == 1) { capture = 1; next }
+            fence == "" && capture && /^## / { exit }
+            capture { print }
+          ' changelog.md | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
+
+          if [ -n "$notes" ]; then
+            printf '%s\n' "$notes" > release-notes.md
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Extracted release notes for ${version} from changelog.md:"
+            echo "----"
+            cat release-notes.md
+            echo "----"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No changelog.md section found for ${version}; will fall back to auto-generated notes."
+          fi
+
+      - name: Require changelog section for stable releases
+        if: ${{ !inputs.prerelease && !inputs.draft && steps.notes.outputs.found != 'true' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          echo "::error::Stable releases need a '## [${TAG#v}]' section in changelog.md; it feeds the release notes and release/version.json."
+          exit 1
+
+      - name: Build release/version.json
+        id: manifest
+        if: ${{ !inputs.prerelease && !inputs.draft }}
+        env:
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+          EXTRA_URLS: ${{ inputs.extra_download_urls }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "+refs/heads/master:refs/remotes/origin/master"
+          git rev-parse --verify --quiet origin/master > /dev/null
+          if git cat-file -e origin/master:release/version.json 2>/dev/null; then
+            git show origin/master:release/version.json > previous-version.json
+          fi
+          rc=0
+          node .release-tools/scripts/release/build-version-manifest.mjs \
+            --version "${TAG}" \
+            --notes release-notes.md \
+            --release-url "https://github.com/${REPO}/releases/tag/${TAG}" \
+            --previous previous-version.json \
+            --extra "${EXTRA_URLS}" > version.json || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::notice::master already points to the same or a newer version; release/version.json is left unchanged."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+          node -e "const m=require('./version.json'); if (!m.version || !m.changeLog.length || !m.download.length) process.exit(1)"
+          {
+            echo "### release/version.json"
+            echo '```json'
+            cat version.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ steps.build_run.outputs.head_sha }}
+          name: ${{ inputs.name || inputs.tag }}
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ inputs.prerelease }}
+          body_path: ${{ steps.notes.outputs.found == 'true' && 'release-notes.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.found != 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/apk/*.apk
+            dist/apk/SHA256SUMS.txt
+
+      - name: Open PR to update release/version.json
+        if: ${{ steps.manifest.outputs.ready == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          branch="release-manifest/${version}"
+
+          bot_email='41898282+github-actions[bot]@users.noreply.github.com'
+
+          # 分支已存在：内容相同就不推；最新提交不是本流程生成的（维护者改过）就保留，不覆盖
+          push=true
+          remote_sha=$(git ls-remote origin "refs/heads/${branch}" | cut -f1)
+          if [ -n "${remote_sha}" ]; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+            head_email=$(git log -1 --format='%ae' "origin/${branch}")
+            if git show "origin/${branch}:release/version.json" 2>/dev/null | cmp -s - version.json; then
+              echo "::notice::Branch ${branch} already has this release/version.json."
+              push=false
+            elif [ "${head_email}" != "${bot_email}" ]; then
+              echo "::warning::Branch ${branch} has manual edits (last commit by ${head_email}); left unchanged. Close the PR and delete the branch to regenerate."
+              push=false
+            fi
+          fi
+
+          if [ "${push}" = true ]; then
+            # checkout 把推送凭据写在仓库 .git/config，worktree 共用；升级 actions/checkout 时需复核
+            git worktree add -B "${branch}" ../manifest origin/master
+            mkdir -p ../manifest/release
+            cp version.json ../manifest/release/version.json
+            git -C ../manifest add release/version.json
+            if git -C ../manifest diff --cached --quiet; then
+              echo "::notice::master already has this release/version.json."
+              exit 0
+            fi
+            git -C ../manifest -c user.name='github-actions[bot]' -c user.email="${bot_email}" \
+              commit -m "release: 更新清单指向 ${TAG}"
+            git -C ../manifest push --force-with-lease="refs/heads/${branch}:${remote_sha}" \
+              origin "HEAD:refs/heads/${branch}"
+          fi
+
+          existing=$(gh pr list --repo "${REPO}" --base master --head "${branch}" --state open --json url -q '.[0].url')
+          if [ -n "${existing}" ]; then
+            echo "::notice::Updated existing PR: ${existing}"
+            exit 0
+          fi
+          gh pr create --repo "${REPO}" --base master --head "${branch}" \
+            --title "release: 更新清单指向 ${TAG}" \
+            --body "由 Publish Release 生成。合并后所有客户端（含 0.x）会提示升级到 ${version}。
+
+          - 合并前请确认 Release 附件与各额外下载地址（如网盘）里都已有新版，并按需精简 changeLog（App 最多显示 30 行、每行 200 字）。
+          - 下载地址：额外地址（未填写时沿用当前清单的通用地址）在前，本次 Release 页在后；0.x 客户端以首个地址为首选。
+          - 合并后 jsDelivr 缓存由 Purge Update Manifest 工作流刷新；gitee 镜像需等同步。"

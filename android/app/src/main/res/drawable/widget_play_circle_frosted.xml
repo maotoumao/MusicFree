@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2 全幅封面上的播放键圆底：半透明深色磨砂 + 微亮描边，适配任意封面色调 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_cover_play_bg" />
+    <stroke android:width="0.75dp" android:color="@color/widget_cover_play_stroke" />
+</shape>

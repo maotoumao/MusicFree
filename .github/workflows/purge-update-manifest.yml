@@ -1,0 +1,20 @@
+name: Purge Update Manifest
+
+# release/version.json 合并到 master 后刷新 jsDelivr 缓存，让客户端尽快读到新清单（App 只读 master）。
+on:
+  push:
+    branches: [master]
+    paths: [release/version.json]
+
+permissions: {}
+
+jobs:
+  purge:
+    if: github.repository == 'maotoumao/MusicFree'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 "https://purge.jsdelivr.net/gh/${REPO}@master/release/version.json"

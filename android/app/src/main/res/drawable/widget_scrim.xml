@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2 底部垂直渐变遮罩：顶部全透明平滑过渡到底部深色，消除硬切线 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:centerColor="#8C0A0E15"
+        android:centerY="0.48"
+        android:endColor="#DE0A0E15"
+        android:startColor="#000A0E15"
+        android:type="linear" />
+    <corners
+        android:bottomLeftRadius="@dimen/widget_radius"
+        android:bottomRightRadius="@dimen/widget_radius"
+        android:topLeftRadius="0dp"
+        android:topRightRadius="0dp" />
+</shape>

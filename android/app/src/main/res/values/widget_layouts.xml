@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以下：固定色配色（封面取色）用别名布局 id，与资源色配色区分开，桌面见 id 不同会重新 inflate -->
+<resources>
+    <item name="widget_mini_fixed_colors" type="layout">@layout/widget_mini</item>
+    <item name="widget_square_fixed_colors" type="layout">@layout/widget_square</item>
+    <item name="widget_standard_fixed_colors" type="layout">@layout/widget_standard</item>
+    <item name="widget_lyric_fixed_colors" type="layout">@layout/widget_lyric</item>
+</resources>
