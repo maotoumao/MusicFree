@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="./src/assets/images/app-icon.png" width="120" alt="">
+
 # MusicFree
 
 [中文](./readme.md) | **English**
@@ -13,6 +17,8 @@
 
 <a href="https://trendshift.io/repositories/1028" target="_blank"><img src="https://trendshift.io/api/badge/repositories/1028" alt="maotoumao%2FMusicFree | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
+</div>
+
 ## Introduction
 
 A free, plugin-based, customizable, ad-free music player. It supports Android and HarmonyOS, with dedicated layouts for phones, tablets, foldables and in-car landscape screens.
@@ -21,7 +27,7 @@ A free, plugin-based, customizable, ad-free music player. It supports Android an
 
 Downloads, plugin usage and plugin development docs live at <https://musicfree.catcat.work>. For news, follow the WeChat official account 「一只猫头猫」.
 
-<img src="./src/assets/images/official-account-qr.png" width="200px" alt="WeChat official account QR code">
+<p align="center"><img src="./src/assets/images/official-account-qr.png" width="200px" alt="WeChat official account QR code"></p>
 
 > [!NOTE]
 > - Any paid, "ad-free" or "cracked" version you find elsewhere is fake — this is an open-source project. **Please report paid versions.**
@@ -79,6 +85,7 @@ See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replac
 
 **The screenshots below show UI samples using a demo plugin with fictional data. The app itself ships no music sources.**
 
+<div align="center">
 <table>
 <tr>
 <td><img src="./.imgs/v1/01-home.jpg" width="240" alt="Home"></td>
@@ -105,10 +112,11 @@ See the [releases page](https://github.com/maotoumao/MusicFree/releases) (replac
 <td align="center">Search</td><td align="center">Local music</td><td align="center">Appearance and themes</td>
 </tr>
 </table>
+</div>
 
 The chart and recommended playlist grids add columns as the available width increases. In landscape or wide, short windows with around 600 dp or more of available width, playlist / album / chart details use a two-pane layout, as shown below.
 
-<img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="Chart detail in phone landscape">
+<p align="center"><img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="Chart detail in phone landscape"></p>
 
 ## Building from source
 

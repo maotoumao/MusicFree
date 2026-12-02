@@ -5,6 +5,9 @@ name: Publish Release
 #
 # 权限与安全：
 #   - 仅仓库拥有者（github.repository_owner）可执行。
+#   - 绑定 github-release 环境，在仓库后台给它配置必需审批人，对外发版前人工放行。
+#     不要勾选 "Prevent self-review"：触发人与审批人都是仓库拥有者，勾上会卡住。
+#     该环境须事先建好：工作流引用不存在的环境时 GitHub 会自动创建一个不带任何保护的同名环境。
 #   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
 #
 # 更新清单（release/version.json，App 更新检查从 master 读取，0.x 也读）：
@@ -55,6 +58,7 @@ jobs:
     name: Publish GitHub Release
     if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
+    environment: github-release
     concurrency:
       group: publish-release-${{ inputs.tag }}
       cancel-in-progress: false
