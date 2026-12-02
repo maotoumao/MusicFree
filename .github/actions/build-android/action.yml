@@ -8,6 +8,10 @@ inputs:
   abi:
     description: 'all or arm64-v8a'
     required: true
+  native_only:
+    description: 'true = 只编译原生代码（预热 ccache，不出 APK、不上传）；须配合 build_type release、abi all'
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -26,19 +30,71 @@ runs:
 
     - name: Setup Android SDK components
       shell: bash
+      env:
+        # 改 NDK 版本时 ccache 的编译器标识跟着变（见 Setup ccache），旧缓存自然失效
+        NDK_VERSION: '27.1.12297006'
       run: |
         set -euo pipefail
         yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
           "platforms;android-37.0" \
           "build-tools;37.0.0" \
-          "ndk;27.1.12297006" \
+          "ndk;${NDK_VERSION}" \
           "cmake;3.31.6"
+        echo "NDK_VERSION=${NDK_VERSION}" >> "$GITHUB_ENV"
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '9.4.1'
+
+    # 各 ABI 的 C++ 编译（reanimated / skia / app 等）占构建大半时间，用 ccache 缓存编译结果。
+    # CMake 3.17+ 读环境变量 CMAKE_<LANG>_COMPILER_LAUNCHER 作默认值，第三方模块的 CMake 也一并生效。
+    - name: Setup ccache
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v ccache > /dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache > /dev/null
+        fi
+        ccache --version | head -n 1
+        {
+          echo "CCACHE_DIR=${HOME}/.ccache"
+          # 源码路径按工作区改写成相对路径；-g 时不把编译目录算进哈希，调试信息里的路径每次构建都一样
+          echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+          echo "CCACHE_NOHASHDIR=true"
+          # NDK 每次由 sdkmanager 重新安装，按默认的修改时间判断编译器会次次不命中；改按 NDK 版本
+          echo "CCACHE_COMPILERCHECK=string:ndk-${NDK_VERSION}"
+          echo "CCACHE_MAXSIZE=3G"
+          # reanimated / worklets / expo-modules-core 用预编译头（已带 -fno-pch-timestamp，并为 ccache 生成 .pch.sum）。
+          # ccache 手册：预编译头须设 pch_defines,time_macros，否则这些源文件不进缓存；
+          # 不加 include_file_mtime/ctime，保留「编译期间文件被改」的保护
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          # 对应 pch_external_checksum：按 .pch.sum 而不是整个 .pch 计算哈希
+          echo "CCACHE_PCH_EXTSUM=true"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"
+
+    # 读默认分支上存下的缓存（tag 与其他分支都能读到），只有 abi=all 的构建写（见最后的 Save ccache）；
+    # 只编 arm64 的构建退回读 all 的缓存，同一 ABI 的编译参数相同
+    - name: Restore ccache
+      id: ccache_restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.ccache
+        key: ccache-android-${{ inputs.build_type }}-${{ inputs.abi }}-${{ github.sha }}
+        restore-keys: |
+          ccache-android-${{ inputs.build_type }}-${{ inputs.abi }}-
+          ccache-android-${{ inputs.build_type }}-all-
+
+    - name: Reset ccache statistics
+      shell: bash
+      run: |
+        ccache --zero-stats > /dev/null
+        # 保存前按这个时间淘汰本次没用到的条目（ccache 命中时会刷新条目的修改时间）
+        echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
 
     - name: Install JS dependencies
       shell: bash
@@ -50,14 +106,19 @@ runs:
       env:
         BUILD_TYPE: ${{ inputs.build_type }}
         TARGET_ABI: ${{ inputs.abi }}
+        NATIVE_ONLY: ${{ inputs.native_only }}
       run: |
         set -euo pipefail
-        if [ "$BUILD_TYPE" = "release" ]; then
+        if [ "$NATIVE_ONLY" = "true" ]; then
+          # 与 assembleRelease 里的原生编译是同一批任务（各模块的 buildCMakeRelWithDebInfo），不需要签名
+          task="externalNativeBuildRelease"
+        elif [ "$BUILD_TYPE" = "release" ]; then
           task="assembleRelease"
         else
           task="assembleDebug"
         fi
 
+        # 不开 --parallel：AGP 每个原生任务各起一个 ninja（并发为 CPU 数 + 2），多个模块同时编会在 16GB 的 runner 上占满内存
         args=("$task" "--no-daemon")
         if [ "$TARGET_ABI" != "all" ]; then
           args+=("-PreactNativeArchitectures=${TARGET_ABI}")
@@ -65,7 +126,13 @@ runs:
 
         gradle "${args[@]}"
 
+    - name: Show ccache statistics
+      if: always()
+      shell: bash
+      run: ccache --show-stats || true
+
     - name: Collect and rename APKs
+      if: inputs.native_only != 'true'
       shell: bash
       env:
         BUILD_TYPE: ${{ inputs.build_type }}
@@ -103,9 +170,31 @@ runs:
         cat "${out_dir}/SHA256SUMS.txt"
 
     - name: Upload APK artifacts
+      if: inputs.native_only != 'true'
       uses: actions/upload-artifact@v5
       with:
         name: musicfree-android-${{ inputs.build_type }}
         path: dist/apk/*
         retention-days: 30
         if-no-files-found: error
+
+    # 只有默认分支上、abi=all、构建成功且没有精确命中时写缓存：签名构建会读它，写入者只能是已合入 master 的代码；
+    # 失败的构建不占这个提交的 key。先淘汰本次没用到的条目，存下的只是这一版的编译结果，控制缓存体积
+    - name: Prune ccache
+      if: >-
+        success() && inputs.abi == 'all' && steps.ccache_restore.outputs.cache-hit != 'true' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      shell: bash
+      run: |
+        set -euo pipefail
+        ccache --evict-older-than "$(( $(date +%s) - CCACHE_BUILD_START + 60 ))s"
+        ccache --show-stats | grep -iE 'cache size|files' || true
+
+    - name: Save ccache
+      if: >-
+        success() && inputs.abi == 'all' && steps.ccache_restore.outputs.cache-hit != 'true' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.ccache
+        key: ccache-android-${{ inputs.build_type }}-${{ inputs.abi }}-${{ github.sha }}

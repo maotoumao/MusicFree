@@ -12,6 +12,7 @@ name: Build Android
 #     构建产物只上传为 Artifact、不发布 Release（公开仓库的 Artifact 登录用户也能下载）；
 #     审批门放在 "Publish Release" 的 github-release 环境上。
 #   - debug 构建不绑定环境、无需签名密钥。
+#   - 原生编译走 ccache：缓存由 master 上的构建与 "Android Native Cache" 预热写入，tag 构建只读（见 .github/actions/build-android）。
 on:
   push:
     tags: ['v*']
