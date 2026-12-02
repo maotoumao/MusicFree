@@ -1,0 +1,386 @@
+name: Sync R2
+
+# 把一个已发布的 GitHub Release 同步到 Cloudflare R2，更新 musicfree/android/latest.json；
+# 正式版再把 release/version.json 直接提交到 master；最后清理旧版本。契约见 scripts/release/DISTRIBUTION.md。
+#
+# 入口：
+#   - "Publish Release" 发布后直接调用（GITHUB_TOKEN 发布的 Release 不会触发 release 事件）。
+#   - 在网页上手动发布 Release（含草稿转正）时由 release 事件触发；前提是该 tag 的提交里已有本文件，
+#     否则手动运行本工作流补同步。
+#   - 手动触发并填 tag：补传 / 重传某个版本（不会让 latest.json 回退；补传的旧版本会在下次同步时被清理）。
+#     在网页上改了预发布标记、或要改已发布正式版 version.json 的额外地址时，同步不会自动发生：
+#     前者手动运行本工作流（标记须与版本号一致），后者直接改 master 上的 release/version.json。
+#   请从 master 手动触发：r2-sync 环境只允许 master 与 tag v*。
+#
+# 配置（r2-sync 环境，不设审批人；Deployment branches and tags 允许 master 与 tag v*）：
+#   secrets  R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY（R2 API Token，只授权本存储桶的对象读写）
+#            被 Publish Release 调用时由调用方按名传入（可复用工作流不会自动拿到环境 secret）。
+#   可选仓库变量 R2_BUCKET（默认 musicfree-dist）、DL_BASE（默认 https://dl.catcat.work）、
+#   DOWNLOAD_PAGE_URL（默认 https://musicfree.catcat.work/download，写在 version.json 下载地址第一位）。
+#
+# 顺序保证：版本内文件不可变校验 → 上传 → 经下载域名校验可达 → latest.json → 下载页可达校验 → version.json → 清理旧版本。
+# 任何一步失败都不会让 App 提示升级到下载不到的版本；清理失败只告警。
+# version.json 只在本次 tag 就是 latest.json 的 stable 时写入，补传旧版本不会让 App 清单与下载页错开。
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      extra_download_urls:
+        required: false
+        type: string
+        default: ''
+    secrets:
+      R2_ACCOUNT_ID:
+        required: false
+      R2_ACCESS_KEY_ID:
+        required: false
+      R2_SECRET_ACCESS_KEY:
+        required: false
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要同步的 Release tag（例如 v1.0.0）'
+        required: true
+        type: string
+      extra_download_urls:
+        description: '更新清单的额外下载地址（https，空格分隔，排在下载页之后、Release 页之前）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Sync R2 (android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: r2-sync
+    # 串行，避免两次同步交错读写 latest.json；queue: max 让排队的同步不被后来者顶掉
+    concurrency:
+      group: sync-r2-android
+      cancel-in-progress: false
+      queue: max
+    env:
+      # R2 路径为 <APP>/<PRODUCT>/...；别的应用复用本工作流时改 APP 与 PRODUCT
+      APP: musicfree
+      PRODUCT: android
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      EXTRA_URLS: ${{ inputs.extra_download_urls || '' }}
+      DOWNLOAD_PAGE: ${{ vars.DOWNLOAD_PAGE_URL || 'https://musicfree.catcat.work/download' }}
+      # App 固定从 master 读 release/version.json
+      MANIFEST_BRANCH: master
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'musicfree-dist' }}
+      DL_BASE: ${{ vars.DL_BASE || 'https://dl.catcat.work' }}
+      AWS_DEFAULT_REGION: auto
+      # 新版 AWS CLI 默认附带 R2 不认的校验头
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      GH_TOKEN: ${{ github.token }}
+      # 与 Build / Publish / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
+      TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+
+    steps:
+      # 用显式失败代替 job 级 if：被调用时条件不满足会静默跳过，Release 已发而同步没跑
+      - name: Verify actor
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERING_ACTOR" != "$OWNER" ]; then
+            echo "::error::Only the repository owner can sync releases (actor=${ACTOR}, triggering_actor=${TRIGGERING_ACTOR})."
+            exit 1
+          fi
+
+      - name: Validate configuration
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          for name in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing ${name}; configure the r2-sync environment (see header of sync-r2.yml)."
+              exit 1
+            fi
+          done
+          if [[ ! "$R2_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "::error::R2_ACCOUNT_ID should be the 32-character Cloudflare account ID."
+            exit 1
+          fi
+          if [[ ! "$DL_BASE" =~ ^https://[^/]+$ ]]; then
+            echo "::error::DL_BASE must be https://<host> without a trailing slash, got: ${DL_BASE}"
+            exit 1
+          fi
+          if [[ ! "$APP" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::APP must be lowercase letters, digits and dashes, got: ${APP}"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "::error::Tag must look like v1.2.3 or v1.2.3-beta.1, got: ${TAG}"
+            exit 1
+          fi
+          echo "AWS_ENDPOINT_URL=https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" >> "$GITHUB_ENV"
+
+      - name: Checkout manifest branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.MANIFEST_BRANCH }}
+
+      # 脚本取自本工作流所在提交，与工作流文件同版本
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
+      - name: Fetch release and assets
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,body,publishedAt,url,isPrerelease,isDraft,assets > "$RUNNER_TEMP/release.json"
+          if [ "$(jq -r '.isDraft' "$RUNNER_TEMP/release.json")" = "true" ]; then
+            echo "::error::Release ${TAG} is still a draft."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets"
+          shopt -s nullglob
+          for f in "$RUNNER_TEMP"/assets/*; do
+            if [[ ! "$(basename "$f")" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Unsupported asset name: $(basename "$f")"
+              exit 1
+            fi
+          done
+          ls -l "$RUNNER_TEMP/assets"
+
+      - name: Read current latest.json
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          key="${APP}/${PRODUCT}/latest.json"
+          if aws s3api head-object --bucket "$R2_BUCKET" --key "$key" > /dev/null 2> "$RUNNER_TEMP/head.err"; then
+            aws s3 cp "s3://${R2_BUCKET}/${key}" "$RUNNER_TEMP/previous-latest.json" --no-progress
+          elif grep -qE '\(404\)|Not Found' "$RUNNER_TEMP/head.err"; then
+            echo "No ${key} yet; starting a new one."
+          else
+            cat "$RUNNER_TEMP/head.err"
+            exit 1
+          fi
+
+      - name: Build latest.json
+        run: |
+          set -euo pipefail
+          node .release-tools/scripts/release/build-latest-manifest.mjs latest \
+            --product "$PRODUCT" \
+            --release "$RUNNER_TEMP/release.json" \
+            --assets-dir "$RUNNER_TEMP/assets" \
+            --dl-base "${DL_BASE}/${APP}" \
+            --previous "$RUNNER_TEMP/previous-latest.json" > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+
+      # 版本内文件按一年 immutable 缓存：已存在且内容相同就跳过，内容不同直接失败，整批检查完才开始写
+      - name: Upload assets to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          to_upload=()
+          for f in "$RUNNER_TEMP"/assets/*; do
+            name=$(basename "$f")
+            key="${APP}/${PRODUCT}/${TAG}/${name}"
+            sha=$(sha256sum "$f" | cut -d' ' -f1)
+            if out=$(aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --query 'Metadata.sha256' --output text 2> "$RUNNER_TEMP/head.err"); then
+              if [ "$out" = "$sha" ]; then
+                echo "Unchanged ${key}"
+                continue
+              fi
+              echo "::error::${key} already exists with different content (sha256 ${out}). Files under a version are immutable and cached for a year; publish a new tag instead."
+              exit 1
+            elif ! grep -qE '\(404\)|Not Found' "$RUNNER_TEMP/head.err"; then
+              cat "$RUNNER_TEMP/head.err"
+              exit 1
+            fi
+            to_upload+=("$f")
+          done
+          for f in "${to_upload[@]}"; do
+            name=$(basename "$f")
+            case "$name" in
+              *.apk) type='application/vnd.android.package-archive' ;;
+              *.exe) type='application/vnd.microsoft.portable-executable' ;;
+              *.zip) type='application/zip' ;;
+              *.dmg) type='application/x-apple-diskimage' ;;
+              *.deb) type='application/vnd.debian.binary-package' ;;
+              *.rpm) type='application/x-rpm' ;;
+              *.txt) type='text/plain; charset=utf-8' ;;
+              *) type='application/octet-stream' ;;
+            esac
+            aws s3 cp "$f" "s3://${R2_BUCKET}/${APP}/${PRODUCT}/${TAG}/${name}" --no-progress \
+              --content-type "$type" \
+              --cache-control 'public, max-age=31536000, immutable' \
+              --metadata "sha256=$(sha256sum "$f" | cut -d' ' -f1)"
+          done
+
+      # 经下载域名取首字节核对总长（206 看 Content-Range，忽略 Range 的 200 看 Content-Length）；顺带预热离 runner 最近的节点
+      - name: Verify downloads through DL_BASE
+        run: |
+          set -euo pipefail
+          # 边缘节点可能缓存了上传前的 404（Cloudflare 默认约 3 分钟），整步最多重试 5 分钟
+          deadline=$((SECONDS + 300))
+          for f in "$RUNNER_TEMP"/assets/*; do
+            name=$(basename "$f")
+            url="${DL_BASE}/${APP}/${PRODUCT}/${TAG}/${name}"
+            expected=$(stat -c %s "$f")
+            ok=false
+            attempt=0
+            while :; do
+              attempt=$((attempt + 1))
+              if headers=$(curl -fsS --connect-timeout 10 --max-time 30 -r 0-0 -o /dev/null -D - "$url" 2>/dev/null); then
+                headers=$(tr -d '\r' <<< "$headers")
+                status=$(awk 'toupper($1) ~ /^HTTP\// {code=$2} END {print code}' <<< "$headers")
+                total=''
+                if [ "$status" = "206" ]; then
+                  # Content-Range: bytes 0-0/<总长>
+                  total=$(awk 'tolower($1) == "content-range:" && $NF ~ /^0-0\// {split($NF, a, "/"); print a[2]}' <<< "$headers" | tail -n 1)
+                elif [ "$status" = "200" ]; then
+                  total=$(awk 'tolower($1) == "content-length:" {print $2}' <<< "$headers" | tail -n 1)
+                fi
+                if [ "$total" = "$expected" ]; then
+                  ok=true
+                  break
+                fi
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                break
+              fi
+              sleep $((attempt < 6 ? attempt * 5 : 30))
+            done
+            if [ "$ok" != true ]; then
+              echo "::error::${url} is not downloadable or has the wrong size (expected ${expected} bytes)."
+              exit 1
+            fi
+            echo "OK ${url} (${expected} bytes)"
+          done
+
+      - name: Publish latest.json
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "$RUNNER_TEMP/latest.json" "s3://${R2_BUCKET}/${APP}/${PRODUCT}/latest.json" --no-progress \
+            --content-type 'application/json; charset=utf-8' \
+            --cache-control 'public, max-age=300'
+          {
+            echo "### ${APP}/${PRODUCT}/latest.json"
+            echo '```json'
+            cat "$RUNNER_TEMP/latest.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update release/version.json
+        id: manifest
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == *-* ]]; then
+            echo "Prerelease ${TAG}; release/version.json is left unchanged."
+            exit 0
+          fi
+          # 补传旧版本时 latest.json 的 stable 仍是更新的版本，App 清单跟着它走，不跟本次 tag
+          stable_tag=$(jq -r '.stable.tag // ""' "$RUNNER_TEMP/latest.json")
+          if [ "$stable_tag" != "$TAG" ]; then
+            echo "::notice::${TAG} is not the current stable (${stable_tag:-none}); release/version.json is left unchanged. Re-run Sync R2 for ${stable_tag} if its manifest update failed."
+            exit 0
+          fi
+          urls="${DOWNLOAD_PAGE} ${EXTRA_URLS}"
+          # download[0] 会被 App 直接打开：每个地址都要当场可达
+          for url in $urls; do
+            if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 -o /dev/null "$url"; then
+              echo "::error::${url} is not reachable; release/version.json is left unchanged. Fix it and re-run Sync R2."
+              exit 1
+            fi
+          done
+          jq -r '.body // ""' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/notes.md"
+          release_url=$(jq -r '.url' "$RUNNER_TEMP/release.json")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # 推送被拒时以远端最新的清单为基线重新生成，远端已是同版本或更新就安全结束
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin "$MANIFEST_BRANCH"
+            git reset --hard FETCH_HEAD
+            rc=0
+            node .release-tools/scripts/release/build-version-manifest.mjs \
+              --version "$TAG" \
+              --notes "$RUNNER_TEMP/notes.md" \
+              --release-url "$release_url" \
+              --previous release/version.json \
+              --extra "$urls" > "$RUNNER_TEMP/version.json" || rc=$?
+            if [ "$rc" -eq 3 ]; then
+              echo "::notice::${MANIFEST_BRANCH} already points to the same or a newer version; release/version.json is left unchanged."
+              exit 0
+            fi
+            if [ "$rc" -ne 0 ]; then
+              exit "$rc"
+            fi
+            mkdir -p release
+            cp "$RUNNER_TEMP/version.json" release/version.json
+            git add -- release/version.json
+            if git diff --cached --quiet -- release/version.json; then
+              echo "release/version.json already up to date."
+              exit 0
+            fi
+            git commit -m "release: 更新清单指向 ${TAG}" -- release/version.json
+            if git push origin "HEAD:refs/heads/${MANIFEST_BRANCH}"; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              {
+                echo "### release/version.json"
+                echo '```json'
+                cat release/version.json
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Push rejected; retrying on top of the latest ${MANIFEST_BRANCH}."
+          done
+          echo "::error::Could not push release/version.json to ${MANIFEST_BRANCH}."
+          exit 1
+
+      # GITHUB_TOKEN 的推送不会触发 purge-update-manifest.yml，在这里直接刷新
+      - name: Purge jsDelivr cache
+        if: steps.manifest.outputs.pushed == 'true'
+        run: |
+          curl -fsS --retry 3 --connect-timeout 10 --max-time 60 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${MANIFEST_BRANCH}/release/version.json" \
+            || echo "::warning::jsDelivr purge failed; clients will pick up the new manifest after the CDN cache expires."
+
+      # 只回收空间，放在最后且失败不挡发布
+      - name: Prune old versions (keep latest 2)
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          aws s3 ls "s3://${R2_BUCKET}/${APP}/${PRODUCT}/" > "$RUNNER_TEMP/listing.txt"
+          node .release-tools/scripts/release/build-latest-manifest.mjs prune \
+            --latest "$RUNNER_TEMP/latest.json" \
+            --listing "$RUNNER_TEMP/listing.txt" \
+            --current "$TAG" \
+            --previous "$RUNNER_TEMP/previous-latest.json" \
+            --keep 2 > "$RUNNER_TEMP/prune.txt"
+          while read -r old; do
+            if [ -n "$old" ]; then
+              echo "Removing ${APP}/${PRODUCT}/${old}/"
+              aws s3 rm "s3://${R2_BUCKET}/${APP}/${PRODUCT}/${old}/" --recursive --only-show-errors
+            fi
+          done < "$RUNNER_TEMP/prune.txt"

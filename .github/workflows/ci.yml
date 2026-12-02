@@ -38,3 +38,6 @@ jobs:
 
       - name: Jest
         run: npx jest --ci
+
+      - name: 发布脚本单测
+        run: node --test 'scripts/release/test/*.test.mjs'

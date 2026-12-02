@@ -24,7 +24,10 @@ const SECTION_TAGS = new Map([
     ['修复', '修复'],
     ['移除', '移除'],
     ['安全', '安全'],
+    ['弃用', '弃用'],
 ]);
+// 桌面版 CHANGELOG 中英双语：中文小节之后的英文小节是同一批条目的译文，不重复收
+const ENGLISH_SECTIONS = new Set(['Added', 'Changed', 'Deprecated', 'Fixed', 'Removed', 'Security']);
 
 class InputError extends Error {}
 
@@ -100,14 +103,18 @@ function truncate(line) {
     return `${line.slice(0, end)}…`;
 }
 
-/** 更新说明 → changeLog：顶层列表项（含续行），按所在小节加【新增】等前缀，跳过代码块 */
+/** 更新说明 → changeLog：顶层列表项（含续行），按所在小节加【新增】等前缀，跳过代码块与中文之后的英文译文小节 */
 export function changeLogFromNotes(notes) {
     const items = [];
     let tag = '';
+    let seenChinese = false;
+    let skip = false;
+    /** 当前小节标题的级别；更深的子标题（如 #### Windows）沿用小节的前缀与跳过状态 */
+    let sectionLevel = 0;
     let fence = null;
     let current = null;
     const flush = () => {
-        if (current) {
+        if (current && !skip) {
             const text = plainText(current.text);
             if (text) {
                 const prefixed =
@@ -138,10 +145,18 @@ export function changeLogFromNotes(notes) {
             fence = marker[1];
             continue;
         }
-        const heading = raw.match(/^#{2,6}\s+(.+?)\s*$/);
+        const heading = raw.match(/^(#{2,6})\s+(.+?)\s*$/);
         if (heading) {
             flush();
-            tag = SECTION_TAGS.get(plainText(heading[1])) ?? '';
+            const level = heading[1].length;
+            if (sectionLevel && level > sectionLevel) {
+                continue;
+            }
+            const title = plainText(heading[2]);
+            tag = SECTION_TAGS.get(title) ?? '';
+            seenChinese ||= Boolean(tag);
+            skip = seenChinese && ENGLISH_SECTIONS.has(title);
+            sectionLevel = tag || skip ? level : 0;
             continue;
         }
         const item = raw.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);

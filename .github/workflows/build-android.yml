@@ -1,15 +1,19 @@
 name: Build Android
 
-# 手动触发构建 Android APK 并上传为 Artifact（保留 30 天），不直接对外发版。
-# 下载真机冒烟测试通过后，再通过 "Publish Release" 工作流按 run_id 发布 GitHub Release。
+# 构建 Android APK 并上传为 Artifact（保留 30 天），不直接对外发版。
+#   - 手动触发：可选 release / debug、全 ABI / 仅 arm64；冒烟测试通过后手动运行 "Publish Release" 并填 run_id。
+#   - 推 tag v*：固定 release + 全 ABI，tag 须等于 v + package.json 版本；成功后 "Publish Release" 自动排队等审批。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）可执行。
-#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，只做分支限制（master / v1）。
+#   - 仅仓库拥有者（github.repository_owner）可执行；actor 与 triggering_actor（重跑者）都须是仓库拥有者。
+#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，只做分支与 tag 限制
+#     （master / v1 与 tag v*；漏配 tag 规则时推 tag 的构建拿不到签名密钥）。
 #     构建产物只上传为 Artifact、不发布 Release（公开仓库的 Artifact 登录用户也能下载）；
 #     审批门放在 "Publish Release" 的 github-release 环境上。
 #   - debug 构建不绑定环境、无需签名密钥。
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       build_type:
@@ -34,8 +38,11 @@ permissions:
 
 jobs:
   build-release:
-    name: Build Android (release / ${{ inputs.abi }})
-    if: github.actor == github.repository_owner && inputs.build_type == 'release'
+    name: Build Android (release / ${{ inputs.abi || 'all' }})
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'push' || inputs.build_type == 'release')
     runs-on: ubuntu-latest
     environment: android-release
 
@@ -45,6 +52,24 @@ jobs:
         with:
           # 拉取 cpp/taglib-engine/third_party/taglib 及其嵌套子模块
           submodules: recursive
+
+      - name: Verify tag matches package.json version
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+          # 与 Publish Release / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
+          TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "::error::Tag must look like v1.2.3 or v1.2.3-beta.1, got: ${TAG}"
+            exit 1
+          fi
+          pkg_version=$(node -p "require('./package.json').version")
+          if [ "${TAG}" != "v${pkg_version}" ]; then
+            echo "::error::Tag '${TAG}' must be 'v' + package.json version ('v${pkg_version}')."
+            exit 1
+          fi
 
       - name: Prepare release signing config
         env:
@@ -76,7 +101,7 @@ jobs:
         uses: ./.github/actions/build-android
         with:
           build_type: release
-          abi: ${{ inputs.abi }}
+          abi: ${{ inputs.abi || 'all' }}
 
       - name: Clean up signing files
         if: always()
@@ -85,7 +110,10 @@ jobs:
 
   build-debug:
     name: Build Android (debug / ${{ inputs.abi }})
-    if: github.actor == github.repository_owner && inputs.build_type == 'debug'
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      inputs.build_type == 'debug'
     runs-on: ubuntu-latest
 
     steps:

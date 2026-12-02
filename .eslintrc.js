@@ -46,7 +46,7 @@ module.exports = {
         {
             // Node 构建脚本（ESM）：允许 import.meta / 顶层 import
             files: ['scripts/**/*.mjs'],
-            env: { node: true },
+            env: { node: true, es2022: true },
             parserOptions: { sourceType: 'module', ecmaVersion: 2022 },
         },
     ],
