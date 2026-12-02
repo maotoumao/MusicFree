@@ -1,0 +1,49 @@
+name: Android Native Cache
+
+# 预热 Android 原生编译（各模块各 ABI 的 C++）的 ccache，让 Build Android 少编约 20 分钟。
+# Build Android 平时由推 tag 触发，tag 上存的缓存别的 tag 读不到；所以由本工作流在 master 上编一遍原生代码并保存，
+# tag 与手动构建都能读到。只在可能改动原生代码的提交上运行（依赖、Codegen 规格、android/、cpp/、构建 action）。
+# 只读令牌、不绑定环境、不签名、不出 APK；缓存的 key 与 Build Android 的 release / all 构建相同，见 .github/actions/build-android。
+on:
+  push:
+    branches: [master]
+    paths:
+      - package.json
+      - package-lock.json
+      # RN Codegen 的输入（package.json 的 codegenConfig.jsSrcsDir），会生成 C++
+      - src/native/specs/**
+      - android/**
+      - cpp/**
+      - .gitmodules
+      - .github/actions/build-android/**
+      - .github/workflows/android-native-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # 按分支分组：别的分支手动运行不会取消 master 上的预热
+  group: android-native-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Warm Android native cache
+    if: github.repository == 'maotoumao/MusicFree'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # 拉取 cpp/taglib-engine/third_party/taglib 及其嵌套子模块
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build native code
+        uses: ./.github/actions/build-android
+        with:
+          build_type: release
+          abi: all
+          native_only: 'true'
