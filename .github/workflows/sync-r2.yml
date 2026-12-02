@@ -1,20 +1,27 @@
 name: Sync R2
 
 # 把一个已发布的 GitHub Release 同步到 Cloudflare R2，更新 musicfree/android/latest.json；
-# 正式版再把 release/version.json 直接提交到 master；最后清理旧版本。契约见 scripts/release/DISTRIBUTION.md。
+# 正式版再由 bot 开 PR 把 release/version.json 合入 master；最后清理旧版本。契约见 scripts/release/DISTRIBUTION.md。
 #
 # 入口：
 #   - "Publish Release" 发布后直接调用（GITHUB_TOKEN 发布的 Release 不会触发 release 事件）。
-#   - 在网页上手动发布 Release（含草稿转正）时由 release 事件触发；前提是该 tag 的提交里已有本文件，
-#     否则手动运行本工作流补同步。
+#   - 在网页上手动发布 Release（含草稿转正）时由 release 事件触发，用的是该 tag 提交里的本文件；
+#     tag 早于本版本时（旧版直推 master，会被 ruleset 拒绝）改为手动运行本工作流补同步。仅放行仓库拥有者。
 #   - 手动触发并填 tag：补传 / 重传某个版本（不会让 latest.json 回退；补传的旧版本会在下次同步时被清理）。
 #     在网页上改了预发布标记、或要改已发布正式版 version.json 的额外地址时，同步不会自动发生：
-#     前者手动运行本工作流（标记须与版本号一致），后者直接改 master 上的 release/version.json。
+#     前者手动运行本工作流（标记须与版本号一致），后者提 PR 改 master 上的 release/version.json。
 #   请从 master 手动触发：r2-sync 环境只允许 master 与 tag v*。
 #
 # 配置（r2-sync 环境，不设审批人；Deployment branches and tags 允许 master 与 tag v*）：
 #   secrets  R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY（R2 API Token，只授权本存储桶的对象读写）
 #            被 Publish Release 调用时由调用方按名传入（可复用工作流不会自动拿到环境 secret）。
+#   secret   RELEASE_BOT_PRIVATE_KEY + 仓库变量 RELEASE_BOT_CLIENT_ID：发版 bot（GitHub App，maotoumao[bot]）。
+#            App 只给 Pull requests 读写（不给 Contents），安装到本仓库，不放进 ruleset 的 Bypass list。
+#            master 的 ruleset 要求 PR、至少 1 个审批、必需检查 "PR gate"（pr-gate.yml）；仓库设置里打开
+#            "Allow GitHub Actions to create and approve pull requests"。GITHUB_TOKEN 推清单分支，bot 开 PR（PR 作者
+#            不能批准自己的 PR，所以作者要换个身份），本工作流核对后用 GITHUB_TOKEN 批准，等 PR gate 通过再合并。
+#            bot 的私钥因此只能开 PR：推不了分支、合并不了，它的批准也不计数。
+#            只有正式版写清单时才用到；secret 同样由 Publish Release 按名传入。
 #   可选仓库变量 R2_BUCKET（默认 musicfree-dist）、DL_BASE（默认 https://dl.catcat.work）、
 #   DOWNLOAD_PAGE_URL（默认 https://musicfree.catcat.work/download，写在 version.json 下载地址第一位）。
 #
@@ -38,6 +45,8 @@ on:
         required: false
       R2_SECRET_ACCESS_KEY:
         required: false
+      RELEASE_BOT_PRIVATE_KEY:
+        required: false
   release:
     types: [published]
   workflow_dispatch:
@@ -51,8 +60,11 @@ on:
         required: false
         type: string
 
+# GITHUB_TOKEN 推清单分支、批准并合并清单 PR、读 PR gate 的结果；bot 只开 PR
 permissions:
   contents: write
+  pull-requests: write
+  checks: read
 
 jobs:
   sync:
@@ -81,6 +93,13 @@ jobs:
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
       AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
       GH_TOKEN: ${{ github.token }}
+      # 发版 bot：可以和仓库拥有者一样触发同步，并负责开 / 合更新清单 PR
+      RELEASE_BOT: 'maotoumao[bot]'
+      # bot 只能经这个工作流调用本同步（它带 github-release 审批）
+      APPROVED_CALLER: publish-release.yml
+      # master ruleset 的必需检查（pr-gate.yml 的 job 名），只认 GitHub Actions（app_id 15368）跑出来的
+      GATE_CHECK: PR gate
+      GATE_APP_ID: '15368'
       # 与 Build / Publish / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
       TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
 
@@ -92,9 +111,22 @@ jobs:
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
-          if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERING_ACTOR" != "$OWNER" ]; then
-            echo "::error::Only the repository owner can sync releases (actor=${ACTOR}, triggering_actor=${TRIGGERING_ACTOR})."
+          allowed() { [ "$1" = "$OWNER" ] || [ "$1" = "$RELEASE_BOT" ]; }
+          if ! allowed "$ACTOR" || ! allowed "$TRIGGERING_ACTOR"; then
+            echo "::error::Only the repository owner or ${RELEASE_BOT} can sync releases (actor=${ACTOR}, triggering_actor=${TRIGGERING_ACTOR})."
             exit 1
+          fi
+          # bot 的令牌能直接发布 Release；那样的 Release 没经过审批，不能进 R2 和更新清单。
+          # 所以 bot 只能经 master 上已审批的发布工作流调用本同步（被调用时 GITHUB_WORKFLOW_REF 是调用方），
+          # 直接发布 Release（release 事件）或手动运行本工作流只放行仓库拥有者
+          if [ "$ACTOR" = "$RELEASE_BOT" ] || [ "$TRIGGERING_ACTOR" = "$RELEASE_BOT" ]; then
+            case "$GITHUB_WORKFLOW_REF" in
+              "${GITHUB_REPOSITORY}/.github/workflows/${APPROVED_CALLER}@refs/heads/${MANIFEST_BRANCH}") ;;
+              *)
+                echo "::error::${RELEASE_BOT} can only sync through ${APPROVED_CALLER} (workflow_ref=${GITHUB_WORKFLOW_REF})."
+                exit 1
+                ;;
+            esac
           fi
 
       - name: Validate configuration
@@ -102,8 +134,19 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          BOT_CLIENT_ID: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          # 正式版要写清单：上传之前就确认 bot 配好了，免得 latest.json 已更新而 version.json 写不进去
+          if [[ "$TAG" != *-* ]]; then
+            for name in BOT_CLIENT_ID BOT_PRIVATE_KEY; do
+              if [ -z "${!name}" ]; then
+                echo "::error::Missing ${name/BOT_/RELEASE_BOT_}; stable releases need the release bot to update release/version.json (see header of sync-r2.yml)."
+                exit 1
+              fi
+            done
+          fi
           for name in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing ${name}; configure the r2-sync environment (see header of sync-r2.yml)."
@@ -127,6 +170,29 @@ jobs:
             exit 1
           fi
           echo "AWS_ENDPOINT_URL=https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" >> "$GITHUB_ENV"
+
+      # 正式版要写清单：上传之前先按开 PR 时的权限取一次令牌，确认 App 已安装、权限够、身份对，
+      # 免得 latest.json 已更新而 version.json 写不进去。写清单前再重新取（安装令牌一小时后过期）
+      - name: Check release bot
+        id: bot_check
+        if: ${{ !contains(env.TAG, '-') }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Verify release bot identity
+        if: ${{ !contains(env.TAG, '-') }}
+        env:
+          BOT_SLUG: ${{ steps.bot_check.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          # 关闭外部 PR 的工作流与 PR gate 只放过 RELEASE_BOT，换了别的 App 开的清单 PR 会被关掉 / 拦下
+          if [ "${BOT_SLUG}[bot]" != "$RELEASE_BOT" ]; then
+            echo "::error::RELEASE_BOT_CLIENT_ID belongs to ${BOT_SLUG}[bot], expected ${RELEASE_BOT}."
+            exit 1
+          fi
 
       - name: Checkout manifest branch
         uses: actions/checkout@v5
@@ -289,8 +355,20 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # 写清单前才取令牌（安装令牌一小时后过期）；预发布不写清单，不需要
+      - name: Create release bot token
+        id: bot
+        if: ${{ !contains(env.TAG, '-') }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
       - name: Update release/version.json
         id: manifest
+        env:
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           set -euo pipefail
           if [[ "$TAG" == *-* ]]; then
@@ -313,9 +391,93 @@ jobs:
           done
           jq -r '.body // ""' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/notes.md"
           release_url=$(jq -r '.url' "$RUNNER_TEMP/release.json")
+
+          # 分工：GITHUB_TOKEN（作业默认的 GH_TOKEN）推分支、批准、合并；bot 只开 PR，作者与审批人是两个身份
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          # 推送被拒时以远端最新的清单为基线重新生成，远端已是同版本或更新就安全结束
+          repo_api="repos/${GITHUB_REPOSITORY}"
+          title="release: 更新清单指向 ${TAG}"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          # 关掉本仓库里 bot 开的清单 PR（之前失败留下的），免得被误合、把清单改回旧版本；失败只告警
+          close_stale_prs() {
+            local list n ref
+            if ! list=$(gh api --paginate "${repo_api}/pulls?state=open&base=${MANIFEST_BRANCH}&per_page=100" \
+              | jq -r --arg bot "$RELEASE_BOT" --arg repo "$GITHUB_REPOSITORY" \
+                '.[] | select(.user.login == $bot and .head.repo.full_name == $repo and (.head.ref | startswith("release-manifest/"))) | "\(.number) \(.head.ref)"'); then
+              echo "::warning::Could not list stale manifest PRs."
+              return 0
+            fi
+            while read -r n ref; do
+              [ -n "$n" ] || continue
+              echo "Closing stale manifest PR #${n} (${ref})"
+              if gh api -X PATCH "${repo_api}/pulls/${n}" -f state=closed --silent; then
+                gh api -X DELETE "${repo_api}/git/refs/heads/${ref}" --silent || echo "::warning::Could not delete branch ${ref}."
+              else
+                echo "::warning::Could not close PR #${n}."
+              fi
+            done <<< "$list"
+          }
+          # 清单已在 master 上时的收尾，可重复执行：合并后中断再重跑也会补上
+          finish() {
+            echo "purge=true" >> "$GITHUB_OUTPUT"
+            close_stale_prs
+            # 本版本各次运行留下的分支（PR 已关掉或已合并）；只认本工作流的命名，不碰手动建的同前缀分支
+            local refs ref pattern
+            if ! refs=$(gh api "${repo_api}/git/matching-refs/heads/release-manifest/${TAG}-" --jq '.[].ref'); then
+              echo "::warning::Could not list release-manifest/${TAG}-* branches."
+              return 0
+            fi
+            pattern="^refs/heads/release-manifest/${TAG//./\\.}-[0-9]+-[0-9]+-[0-9]+$"
+            for ref in $refs; do
+              if [[ "$ref" =~ $pattern ]]; then
+                gh api -X DELETE "${repo_api}/git/${ref}" --silent || echo "::warning::Could not delete ${ref}."
+              fi
+            done
+          }
+          # 放弃本次尝试的 PR 与分支
+          drop_attempt() {
+            gh api -X PATCH "${repo_api}/pulls/${pr}" -f state=closed --silent || echo "::warning::Could not close PR #${pr}."
+            gh api -X DELETE "${repo_api}/git/refs/heads/${branch}" --silent || echo "::warning::Could not delete ${branch}."
+          }
+          # 等 PR gate 跑完：输出 success / failure；超时输出空
+          wait_gate() {
+            local sha=$1 run
+            for _ in $(seq 1 60); do
+              run=$(gh api -X GET "${repo_api}/commits/${sha}/check-runs" -f check_name="$GATE_CHECK" -f app_id="$GATE_APP_ID" \
+                --jq '.check_runs | sort_by(.started_at) | last | if . == null then "" else "\(.status) \(.conclusion)" end')
+              case "$run" in
+                "completed success") echo success; return 0 ;;
+                "completed "*) echo failure; return 0 ;;
+              esac
+              sleep 5
+            done
+          }
+          # GitHub 异步计算能否合并：在同一提交上等它算完、且连续两次结果一致（刚换头时可能读到上一个头的旧值）。
+          # PR 的目标分支被改走时不算。输出 true / false；超时输出空
+          wait_mergeable() {
+            local sha=$1 json head base value last=
+            for _ in $(seq 1 36); do
+              json=$(gh api "${repo_api}/pulls/${pr}")
+              head=$(jq -r '.head.sha' <<< "$json")
+              base=$(jq -r '.base.ref' <<< "$json")
+              value=$(jq -r '.mergeable' <<< "$json")
+              if [ "$head" = "$sha" ] && [ "$base" = "$MANIFEST_BRANCH" ] && [ "$value" != null ]; then
+                if [ "$value" = "$last" ]; then
+                  echo "$value"
+                  return 0
+                fi
+                last=$value
+              else
+                last=
+              fi
+              sleep 5
+            done
+          }
+
+          # master 只收 PR：每次尝试把清单提交推到新分支、由 bot 开新 PR（GITHUB_TOKEN 的推送不触发工作流，
+          # 在旧 PR 上换头 PR gate 不会重跑）；确认 PR 只改了清单后批准、等 PR gate、合并。
+          # 与 master 冲突（master 上的清单被改过）时以最新 master 重新生成；master 已是同版本或更新就安全结束
           for attempt in 1 2 3; do
             git fetch --no-tags --depth=1 origin "$MANIFEST_BRANCH"
             git reset --hard FETCH_HEAD
@@ -328,6 +490,7 @@ jobs:
               --extra "$urls" > "$RUNNER_TEMP/version.json" || rc=$?
             if [ "$rc" -eq 3 ]; then
               echo "::notice::${MANIFEST_BRANCH} already points to the same or a newer version; release/version.json is left unchanged."
+              finish
               exit 0
             fi
             if [ "$rc" -ne 0 ]; then
@@ -338,27 +501,91 @@ jobs:
             git add -- release/version.json
             if git diff --cached --quiet -- release/version.json; then
               echo "release/version.json already up to date."
+              finish
               exit 0
             fi
-            git commit -m "release: 更新清单指向 ${TAG}" -- release/version.json
-            if git push origin "HEAD:refs/heads/${MANIFEST_BRANCH}"; then
-              echo "pushed=true" >> "$GITHUB_OUTPUT"
-              {
-                echo "### release/version.json"
-                echo '```json'
-                cat release/version.json
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+            git commit -m "$title" -- release/version.json
+            head_sha=$(git rev-parse HEAD)
+            branch="release-manifest/${TAG}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
+            git push origin "HEAD:refs/heads/${branch}"
+            pr=$(GH_TOKEN="$BOT_TOKEN" gh api -X POST "${repo_api}/pulls" \
+              -f title="$title" -f head="$branch" -f base="$MANIFEST_BRANCH" \
+              -f body="Sync R2 自动生成并合并，只改 release/version.json。运行记录：${run_url}" \
+              --jq '.number')
+
+            mergeable=$(wait_mergeable "$head_sha")
+            if [ -z "$mergeable" ]; then
+              echo "::error::GitHub has not reported whether PR #${pr} (${head_sha} into ${MANIFEST_BRANCH}) can be merged; re-run Sync R2."
+              exit 1
             fi
-            echo "Push rejected; retrying on top of the latest ${MANIFEST_BRANCH}."
+            # 按固定的提交核对改动（PR 的文件列表跟着当前头走）：只有 release/version.json 一项，修改或新增
+            files=$(gh api "${repo_api}/compare/${MANIFEST_BRANCH}...${head_sha}" --jq '[.files[] | "\(.status):\(.filename)"] | join(" ")')
+            if [ "$files" != "modified:release/version.json" ] && [ "$files" != "added:release/version.json" ]; then
+              echo "::error::PR #${pr} must change only release/version.json (changes: ${files}); not merging."
+              exit 1
+            fi
+            if [ "$mergeable" = false ]; then
+              echo "PR #${pr} conflicts with ${MANIFEST_BRANCH}; regenerating on top of it."
+              drop_attempt
+              continue
+            fi
+            gate=$(wait_gate "$head_sha")
+            if [ "$gate" != success ]; then
+              echo "::error::Check \"${GATE_CHECK}\" ${gate:-did not finish} on PR #${pr}; see pr-gate.yml, then re-run Sync R2."
+              exit 1
+            fi
+            # 核对过内容、PR gate 通过才批准，批准钉在这次提交上
+            if ! out=$(gh api -X POST "${repo_api}/pulls/${pr}/reviews" \
+              -f event=APPROVE -f commit_id="$head_sha" \
+              -f body="Sync R2 已核对：只改 release/version.json，内容由 ${TAG} 生成。" 2>&1); then
+              echo "$out"
+              echo "::error::Could not approve PR #${pr}. Enable \"Allow GitHub Actions to create and approve pull requests\" in the repository's Actions settings, then re-run Sync R2."
+              exit 1
+            fi
+
+            for _ in 1 2 3; do
+              # 目标分支可能在等待期间被改走：合并前再确认一次
+              if [ "$(gh api "${repo_api}/pulls/${pr}" --jq '.base.ref')" != "$MANIFEST_BRANCH" ]; then
+                echo "::error::PR #${pr} no longer targets ${MANIFEST_BRANCH}; not merging."
+                exit 1
+              fi
+              # sha 钉住核对过的提交：分支在这之后被改动则合并失败
+              if out=$(gh api -X PUT "${repo_api}/pulls/${pr}/merge" \
+                -f merge_method=squash -f sha="$head_sha" -f commit_title="${title} (#${pr})" 2>&1); then
+                # 确认合并结果确实进了 master（PR 的目标分支可能在等待期间被改走）
+                merged_sha=$(jq -r '.sha' <<< "$out")
+                status=$(gh api "${repo_api}/compare/${merged_sha}...${MANIFEST_BRANCH}" --jq '.status')
+                if [ "$status" != ahead ] && [ "$status" != identical ]; then
+                  echo "::error::PR #${pr} was merged as ${merged_sha}, which is not on ${MANIFEST_BRANCH} (${status})."
+                  exit 1
+                fi
+                {
+                  echo "### release/version.json（PR #${pr}）"
+                  echo '```json'
+                  cat release/version.json
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+                finish
+                exit 0
+              fi
+              echo "$out"
+              # 批准之后 master 上的清单才被改动：回到外层重新生成
+              if [ "$(wait_mergeable "$head_sha")" = false ]; then
+                echo "PR #${pr} now conflicts with ${MANIFEST_BRANCH}; regenerating on top of it."
+                drop_attempt
+                continue 2
+              fi
+              sleep 5
+            done
+            echo "::error::Could not merge PR #${pr}. Check that the ${MANIFEST_BRANCH} ruleset needs only 1 approval and the \"${GATE_CHECK}\" check, and that squash merging is allowed, then re-run Sync R2."
+            exit 1
           done
-          echo "::error::Could not push release/version.json to ${MANIFEST_BRANCH}."
+          echo "::error::release/version.json still conflicted with ${MANIFEST_BRANCH} after 3 attempts; re-run Sync R2."
           exit 1
 
-      # GITHUB_TOKEN 的推送不会触发 purge-update-manifest.yml，在这里直接刷新
+      # GITHUB_TOKEN 的合并不会触发 purge-update-manifest.yml，在这里直接刷新（含重跑补收尾）
       - name: Purge jsDelivr cache
-        if: steps.manifest.outputs.pushed == 'true'
+        if: steps.manifest.outputs.purge == 'true'
         run: |
           curl -fsS --retry 3 --connect-timeout 10 --max-time 60 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${MANIFEST_BRANCH}/release/version.json" \
             || echo "::warning::jsDelivr purge failed; clients will pick up the new manifest after the CDN cache expires."
