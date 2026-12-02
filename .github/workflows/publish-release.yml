@@ -1,23 +1,33 @@
 name: Publish Release
 
-# 从已通过验证的 "Build Android" 运行中拉取 release APK 产物，并发布到 GitHub Release。
-# 与构建解耦，确保发布的二进制与本地冒烟测试过的是完全同一份签名产物。
+# 从已通过验证的 "Build Android" 运行中拉取 release APK 产物，发布到 GitHub Release，
+# 随后调用 "Sync R2" 同步到 Cloudflare R2 并更新清单。整体流程与契约见 scripts/release/DISTRIBUTION.md。
+# 与构建解耦，确保发布的二进制与冒烟测试过的是完全同一份签名产物。
+#
+# 触发方式：
+#   - 手动（只能从 master 触发，r2-sync 环境只允许 master 与 tag v*）：填 Build Android 的 run_id 与 tag。
+#   - 自动：推 tag v* 触发的 Build Android 成功后自动排队，tag 即该 tag（排队期间 tag 被删则失败）。
+#     workflow_run 只认默认分支上的本文件，本文件须先合入 master。
+#   预发布只看版本号：带 "-"（如 1.1.0-beta.1）即预发布，不写 release/version.json。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）可执行。
+#   - 仅仓库拥有者（github.repository_owner）可执行：本次运行的 actor 与 triggering_actor（重跑者）都须是仓库拥有者，
+#     被发布的 Build Android 运行的发起人与重跑者也须是仓库拥有者。
 #   - 绑定 github-release 环境，在仓库后台给它配置必需审批人，对外发版前人工放行。
 #     不要勾选 "Prevent self-review"：触发人与审批人都是仓库拥有者，勾上会卡住。
 #     该环境须事先建好：工作流引用不存在的环境时 GitHub 会自动创建一个不带任何保护的同名环境。
 #   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
+#   - 同一 tag 重发时，已有同名附件的内容必须一致，否则失败（安装包发布后不可变，要改就发新版本）。
 #
 # 更新清单（release/version.json，App 更新检查从 master 读取，0.x 也读）：
-#   - 只为正式版生成：版本号带预发布标识时必须勾选「预发布」，否则直接失败。
-#   - 在创建 Release 之前生成并校验；不高于 master 当前清单的版本（如补发旧 tag）跳过。
-#   - Release 创建后向 master 开 PR，由维护者审阅合并；重跑会更新同一个 PR。
-#   - 生成脚本取自本工作流所在提交，版本号与 changelog 取自构建提交。
-#   - 草稿不生成清单；草稿在网页上手动发布后，需以 draft=false 重跑本流程补开 PR。
-#   - 前提：本工作流与 purge-update-manifest.yml 已在默认分支上；仓库 Settings → Actions →
-#     General 勾选 "Allow GitHub Actions to create and approve pull requests"。
+#   - 只为正式版生成。
+#   - 在创建 Release 之前用 master 当前清单试生成一次做校验；真正写入由 Sync R2 在安装包上传到 R2 之后完成，
+#     直接提交到 master，保证 App 提示升级时安装包已可下载。
+#   - 下载地址第一位是官网下载页（仓库变量 DOWNLOAD_PAGE_URL，默认 https://musicfree.catcat.work/download），
+#     App 会直接打开它：校验时要求当场可达，下载页上线前不要发正式版。
+#   - 正式版必须带齐 5 个 APK（arm64-v8a / armeabi-v7a / x86_64 / x86 / universal），下载页按此推荐。
+#   - 草稿不同步，也不能填额外下载地址（草稿转正时拿不到这些输入）；草稿在网页上发布后 Sync R2 由 release 事件触发
+#     （前提是该 tag 的提交里已有 sync-r2.yml，否则手动运行 Sync R2）。
 on:
   workflow_dispatch:
     inputs:
@@ -33,48 +43,86 @@ on:
         description: 'Release 标题（留空默认使用 tag）'
         required: false
         type: string
-      prerelease:
-        description: '标记为预发布（Pre-release）'
-        required: false
-        default: false
-        type: boolean
       draft:
-        description: '创建为草稿（不立即公开）'
+        description: '创建为草稿（不立即公开，也不同步 R2）'
         required: false
         default: false
         type: boolean
       extra_download_urls:
-        description: '更新清单的额外下载地址（https，空格分隔，排在 Release 页之前；留空沿用当前清单里的通用地址）'
+        description: '更新清单的额外下载地址（https，空格分隔，排在下载页之后、Release 页之前）'
         required: false
         type: string
+  workflow_run:
+    workflows: [Build Android]
+    types: [completed]
 
 permissions:
   contents: write
   actions: read
-  pull-requests: write
+
+env:
+  RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+  TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+  RELEASE_NAME: ${{ inputs.name || inputs.tag || github.event.workflow_run.head_branch }}
+  PRERELEASE: ${{ contains(inputs.tag || github.event.workflow_run.head_branch, '-') }}
+  DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
+  EXTRA_URLS: ${{ inputs.extra_download_urls || '' }}
+  DOWNLOAD_PAGE: ${{ vars.DOWNLOAD_PAGE_URL || 'https://musicfree.catcat.work/download' }}
+  # 与 Build / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
+  TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
 
 jobs:
   publish:
     name: Publish GitHub Release
-    if: github.actor == github.repository_owner
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        startsWith(github.event.workflow_run.head_branch, 'v') &&
+        github.event.workflow_run.actor.login == github.repository_owner &&
+        github.event.workflow_run.triggering_actor.login == github.repository_owner))
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     environment: github-release
     concurrency:
-      group: publish-release-${{ inputs.tag }}
+      group: publish-release-${{ inputs.tag || github.event.workflow_run.head_branch }}
       cancel-in-progress: false
+    outputs:
+      tag: ${{ env.TAG }}
 
     steps:
+      - name: Verify trigger
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # 被调用的 Sync R2 继承本次运行的 ref，r2-sync 环境只放行默认分支与 tag v*
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]; then
+            echo "::error::Run Publish Release from ${DEFAULT_BRANCH}; Sync R2 cannot use the r2-sync environment from ${GITHUB_REF}."
+            exit 1
+          fi
+          if [ "$DRAFT" = "true" ] && [ -n "$EXTRA_URLS" ]; then
+            echo "::error::Drafts cannot carry extra_download_urls: publishing the draft later triggers Sync R2 without them. Publish directly, or edit release/version.json on master after publishing the draft."
+            exit 1
+          fi
+
       - name: Verify build run metadata
         id: build_run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ inputs.run_id }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "::error::run_id must be a numeric workflow run ID, got: ${RUN_ID}"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
+            echo "::error::Tag must look like v1.2.3 or v1.2.3-beta.1, got: ${TAG}"
             exit 1
           fi
 
@@ -84,22 +132,30 @@ jobs:
           status=$(printf '%s' "$run_json" | jq -r '.status')
           conclusion=$(printf '%s' "$run_json" | jq -r '.conclusion')
           actor=$(printf '%s' "$run_json" | jq -r '.actor.login')
+          triggering_actor=$(printf '%s' "$run_json" | jq -r '.triggering_actor.login')
           head_sha=$(printf '%s' "$run_json" | jq -r '.head_sha')
+          head_branch=$(printf '%s' "$run_json" | jq -r '.head_branch')
 
           if [ "$wf_path" != ".github/workflows/build-android.yml" ]; then
             echo "::error::Run ${RUN_ID} belongs to '${wf_path}', expected '.github/workflows/build-android.yml'."
             exit 1
           fi
-          if [ "$event" != "workflow_dispatch" ]; then
-            echo "::error::Run ${RUN_ID} event is '${event}', expected 'workflow_dispatch'."
+          # 手动构建（workflow_dispatch）可发布为任意 tag；推 tag 触发的构建（push）只能发布为它自己的 tag
+          if [ "$event" = "push" ]; then
+            if [ "$head_branch" != "$TAG" ]; then
+              echo "::error::Run ${RUN_ID} was built for tag '${head_branch}', cannot publish it as '${TAG}'."
+              exit 1
+            fi
+          elif [ "$event" != "workflow_dispatch" ]; then
+            echo "::error::Run ${RUN_ID} event is '${event}', expected 'workflow_dispatch' or 'push'."
             exit 1
           fi
           if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
             echo "::error::Run ${RUN_ID} is not a successful completed run (status=${status}, conclusion=${conclusion})."
             exit 1
           fi
-          if [ "$actor" != "$OWNER" ]; then
-            echo "::error::Run ${RUN_ID} was triggered by '${actor}', expected repository owner '${OWNER}'."
+          if [ "$actor" != "$OWNER" ] || [ "$triggering_actor" != "$OWNER" ]; then
+            echo "::error::Run ${RUN_ID} was triggered by '${actor}' (rerun by '${triggering_actor}'), expected repository owner '${OWNER}'."
             exit 1
           fi
           if [ -z "$head_sha" ] || [ "$head_sha" = "null" ]; then
@@ -108,6 +164,7 @@ jobs:
           fi
 
           echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
+          echo "event=${event}" >> "$GITHUB_OUTPUT"
           echo "Verified Build Android run ${RUN_ID} at commit ${head_sha}"
 
       - name: Checkout build commit
@@ -124,9 +181,6 @@ jobs:
           persist-credentials: false
 
       - name: Verify tag matches package.json version
-        env:
-          TAG: ${{ inputs.tag }}
-          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           pkg_version=$(node -p "require('./package.json').version")
@@ -134,15 +188,11 @@ jobs:
             echo "::error::Tag '${TAG}' must be 'v' + package.json version ('v${pkg_version}') at the build commit."
             exit 1
           fi
-          if [[ "${pkg_version%%+*}" == *-* ]] && [ "${PRERELEASE}" != "true" ]; then
-            echo "::error::Version '${pkg_version}' has a prerelease identifier; tick 'prerelease' so it stays out of release/version.json."
-            exit 1
-          fi
 
       - name: Verify existing tag points to build commit
         env:
-          TAG: ${{ inputs.tag }}
           HEAD_SHA: ${{ steps.build_run.outputs.head_sha }}
+          BUILD_EVENT: ${{ steps.build_run.outputs.event }}
         run: |
           set -euo pipefail
           rc=0
@@ -159,6 +209,10 @@ jobs:
               exit 1
             fi
             echo "Existing tag '${TAG}' matches build commit ${HEAD_SHA}."
+          elif [ "$BUILD_EVENT" = "push" ]; then
+            # 构建排队期间 tag 被删掉，说明拥有者撤回了这次发布，不要按旧构建重建
+            echo "::error::Tag '${TAG}' no longer exists; it was probably deleted on purpose. Push the tag again or publish manually."
+            exit 1
           else
             echo "Tag '${TAG}' does not exist yet; will be created at ${HEAD_SHA}."
           fi
@@ -168,7 +222,7 @@ jobs:
         with:
           name: musicfree-android-release
           path: dist/apk
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ env.RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify downloaded artifacts
@@ -181,28 +235,74 @@ jobs:
             exit 1
           fi
           ls -lh dist/apk
+          # 正式版要带齐全部 ABI，下载页与 latest.json 都按这 5 个包推荐（Sync R2 也会再校验一次）
+          if [ "$PRERELEASE" != "true" ]; then
+            for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+              if [ ! -f "dist/apk/MusicFree-${TAG}-${abi}.apk" ]; then
+                echo "::error::Stable releases need dist/apk/MusicFree-${TAG}-${abi}.apk; build with abi=all."
+                exit 1
+              fi
+            done
+          fi
+
+      # 同一 tag 重发时不许换掉已发布的附件：GitHub 附件与 R2 必须是同一份文件
+      - name: Verify existing release assets are unchanged
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # releases/tags/<tag> 不返回草稿，所以在列表里按 tag 找
+          gh api --paginate "repos/${REPO}/releases?per_page=100" \
+            | jq -s --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // null' > "$RUNNER_TEMP/existing-release.json"
+          # 已公开的 Release 不能被重发成草稿：softprops 会把 draft 一并写回，下载页与清单里的链接随之失效
+          if [ "$(jq -r 'if . == null then "none" else (.draft | tostring) end' "$RUNNER_TEMP/existing-release.json")" = "false" ] && [ "$DRAFT" = "true" ]; then
+            echo "::error::Release ${TAG} is already public; re-running with draft=true would unpublish it."
+            exit 1
+          fi
+          jq '.assets // []' "$RUNNER_TEMP/existing-release.json" > "$RUNNER_TEMP/existing-assets.json"
+          for f in dist/apk/*; do
+            name=$(basename "$f")
+            found=$(jq --arg n "$name" 'map(select(.name == $n)) | length' "$RUNNER_TEMP/existing-assets.json")
+            if [ "$found" = "0" ]; then
+              continue
+            fi
+            remote=$(jq -r --arg n "$name" 'map(select(.name == $n)) | first | .digest // ""' "$RUNNER_TEMP/existing-assets.json")
+            local_digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            if [ "$remote" != "$local_digest" ]; then
+              echo "::error::Release ${TAG} already has ${name} with different or unknown content (${remote:-no digest}). Published APKs are immutable; bump the version instead."
+              exit 1
+            fi
+            echo "Unchanged ${name}"
+          done
 
       - name: Extract release notes from CHANGELOG
         id: notes
-        env:
-          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
           # 兼容 Keep a Changelog 的 "## [1.0.0-beta.4] - YYYY-MM-DD" 与无括号的 "## 1.0.0-beta.4"
           # 使用字面量前缀匹配，避免版本中的 "-" / "." / "+" 触发正则元字符问题
           notes=$(awk -v h1="## [${version}]" -v h2="## ${version}" '
+            # CRLF 的 CHANGELOG 先去掉行尾 \r，否则标题与围栏都匹配不上
+            { sub(/\r$/, "") }
             # 代码块内的行不当作标题：同字符、不短于开围栏的围栏才闭合
             match($0, /^ ? ? ?(```+|~~~+)/) {
-              m = substr($0, RSTART, RLENGTH); sub(/^ +/, "", m)
-              if (fence == "") { fence = m } else if (substr(m, 1, 1) == substr(fence, 1, 1) && length(m) >= length(fence)) { fence = "" }
+              m = substr($0, RSTART, RLENGTH); rest = substr($0, RSTART + RLENGTH); sub(/^ +/, "", m)
+              if (fence == "") { fence = m } else if (substr(m, 1, 1) == substr(fence, 1, 1) && length(m) >= length(fence) && rest ~ /^[ \t]*$/) { fence = "" }
               if (capture) print
               next
             }
             fence == "" && ($0 == h1 || index($0, h1 " ") == 1 || $0 == h2 || index($0, h2 " ") == 1) { capture = 1; next }
             fence == "" && capture && /^## / { exit }
             capture { print }
-          ' changelog.md | sed '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba}')
+          ' changelog.md | sed '/./,$!d' \
+            | awk '
+              # 去掉末尾的空行与分隔线（CHANGELOG 每个小节后的 ---，最多 3 个空格缩进，更深的是代码块）；不用 {3,}，mawk 不支持
+              function tail(l) { return l ~ /^[ \t]*$/ || l ~ /^ ? ? ?-[ \t]*-[ \t]*-[- \t]*$/ || l ~ /^ ? ? ?\*[ \t]*\*[ \t]*\*[* \t]*$/ || l ~ /^ ? ? ?_[ \t]*_[ \t]*_[_ \t]*$/ }
+              { line[NR] = $0 }
+              END { n = NR; while (n > 0 && tail(line[n])) n--; for (i = 1; i <= n; i++) print line[i] }
+            ')
 
           if [ -n "$notes" ]; then
             printf '%s\n' "$notes" > release-notes.md
@@ -217,22 +317,26 @@ jobs:
           fi
 
       - name: Require changelog section for stable releases
-        if: ${{ !inputs.prerelease && !inputs.draft && steps.notes.outputs.found != 'true' }}
-        env:
-          TAG: ${{ inputs.tag }}
+        if: ${{ env.PRERELEASE != 'true' && steps.notes.outputs.found != 'true' }}
         run: |
           echo "::error::Stable releases need a '## [${TAG#v}]' section in changelog.md; it feeds the release notes and release/version.json."
           exit 1
 
-      - name: Build release/version.json
-        id: manifest
-        if: ${{ !inputs.prerelease && !inputs.draft }}
+      # 只校验能否生成；真正写入 master 由 Sync R2 在安装包上传到 R2 之后完成
+      - name: Validate release/version.json
+        if: ${{ env.PRERELEASE != 'true' && env.DRAFT != 'true' }}
         env:
-          TAG: ${{ inputs.tag }}
           REPO: ${{ github.repository }}
-          EXTRA_URLS: ${{ inputs.extra_download_urls }}
         run: |
           set -euo pipefail
+          urls="${DOWNLOAD_PAGE} ${EXTRA_URLS}"
+          # download[0] 会被 App 直接打开：每个地址都要当场可达
+          for url in $urls; do
+            if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 -o /dev/null "$url"; then
+              echo "::error::${url} is not reachable; deploy the download page (or fix DOWNLOAD_PAGE_URL / extra_download_urls) before a stable release."
+              exit 1
+            fi
+          done
           git fetch --no-tags --depth=1 origin "+refs/heads/master:refs/remotes/origin/master"
           git rev-parse --verify --quiet origin/master > /dev/null
           if git cat-file -e origin/master:release/version.json 2>/dev/null; then
@@ -244,10 +348,9 @@ jobs:
             --notes release-notes.md \
             --release-url "https://github.com/${REPO}/releases/tag/${TAG}" \
             --previous previous-version.json \
-            --extra "${EXTRA_URLS}" > version.json || rc=$?
+            --extra "${urls}" > version.json || rc=$?
           if [ "$rc" -eq 3 ]; then
-            echo "::notice::master already points to the same or a newer version; release/version.json is left unchanged."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::master already points to the same or a newer version; release/version.json will be left unchanged."
             exit 0
           fi
           if [ "$rc" -ne 0 ]; then
@@ -255,21 +358,20 @@ jobs:
           fi
           node -e "const m=require('./version.json'); if (!m.version || !m.changeLog.length || !m.download.length) process.exit(1)"
           {
-            echo "### release/version.json"
+            echo "### release/version.json（预览，Sync R2 写入）"
             echo '```json'
             cat version.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag }}
+          tag_name: ${{ env.TAG }}
           target_commitish: ${{ steps.build_run.outputs.head_sha }}
-          name: ${{ inputs.name || inputs.tag }}
-          draft: ${{ inputs.draft }}
-          prerelease: ${{ inputs.prerelease }}
+          name: ${{ env.RELEASE_NAME }}
+          draft: ${{ env.DRAFT }}
+          prerelease: ${{ env.PRERELEASE }}
           body_path: ${{ steps.notes.outputs.found == 'true' && 'release-notes.md' || '' }}
           generate_release_notes: ${{ steps.notes.outputs.found != 'true' }}
           fail_on_unmatched_files: true
@@ -277,59 +379,19 @@ jobs:
             dist/apk/*.apk
             dist/apk/SHA256SUMS.txt
 
-      - name: Open PR to update release/version.json
-        if: ${{ steps.manifest.outputs.ready == 'true' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          branch="release-manifest/${version}"
-
-          bot_email='41898282+github-actions[bot]@users.noreply.github.com'
-
-          # 分支已存在：内容相同就不推；最新提交不是本流程生成的（维护者改过）就保留，不覆盖
-          push=true
-          remote_sha=$(git ls-remote origin "refs/heads/${branch}" | cut -f1)
-          if [ -n "${remote_sha}" ]; then
-            git fetch --no-tags --depth=1 origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
-            head_email=$(git log -1 --format='%ae' "origin/${branch}")
-            if git show "origin/${branch}:release/version.json" 2>/dev/null | cmp -s - version.json; then
-              echo "::notice::Branch ${branch} already has this release/version.json."
-              push=false
-            elif [ "${head_email}" != "${bot_email}" ]; then
-              echo "::warning::Branch ${branch} has manual edits (last commit by ${head_email}); left unchanged. Close the PR and delete the branch to regenerate."
-              push=false
-            fi
-          fi
-
-          if [ "${push}" = true ]; then
-            # checkout 把推送凭据写在仓库 .git/config，worktree 共用；升级 actions/checkout 时需复核
-            git worktree add -B "${branch}" ../manifest origin/master
-            mkdir -p ../manifest/release
-            cp version.json ../manifest/release/version.json
-            git -C ../manifest add release/version.json
-            if git -C ../manifest diff --cached --quiet; then
-              echo "::notice::master already has this release/version.json."
-              exit 0
-            fi
-            git -C ../manifest -c user.name='github-actions[bot]' -c user.email="${bot_email}" \
-              commit -m "release: 更新清单指向 ${TAG}"
-            git -C ../manifest push --force-with-lease="refs/heads/${branch}:${remote_sha}" \
-              origin "HEAD:refs/heads/${branch}"
-          fi
-
-          existing=$(gh pr list --repo "${REPO}" --base master --head "${branch}" --state open --json url -q '.[0].url')
-          if [ -n "${existing}" ]; then
-            echo "::notice::Updated existing PR: ${existing}"
-            exit 0
-          fi
-          gh pr create --repo "${REPO}" --base master --head "${branch}" \
-            --title "release: 更新清单指向 ${TAG}" \
-            --body "由 Publish Release 生成。合并后所有客户端（含 0.x）会提示升级到 ${version}。
-
-          - 合并前请确认 Release 附件与各额外下载地址（如网盘）里都已有新版，并按需精简 changeLog（App 最多显示 30 行、每行 200 字）。
-          - 下载地址：额外地址（未填写时沿用当前清单的通用地址）在前，本次 Release 页在后；0.x 客户端以首个地址为首选。
-          - 合并后 jsDelivr 缓存由 Purge Update Manifest 工作流刷新；gitee 镜像需等同步。"
+  # GITHUB_TOKEN 发布的 Release 不会触发 release 事件，所以在这里直接调用
+  sync:
+    name: Sync R2
+    needs: publish
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.draft) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-r2.yml
+    with:
+      tag: ${{ needs.publish.outputs.tag }}
+      extra_download_urls: ${{ inputs.extra_download_urls || '' }}
+    # 可复用工作流拿不到调用方的环境 secret，须按名传入（值来自 r2-sync 环境，由被调用方的 environment 解析）
+    secrets:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
