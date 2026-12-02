@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="./src/assets/images/app-icon.png" width="120" alt="">
+
 # MusicFree
 
 **中文** | [English](./readme-en.md)
@@ -13,6 +17,8 @@
 
 <a href="https://trendshift.io/repositories/1028" target="_blank"><img src="https://trendshift.io/api/badge/repositories/1028" alt="maotoumao%2FMusicFree | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
+</div>
+
 ## 简介
 
 一个插件化、定制化、无广告的免费音乐播放器，目前支持 Android 与 HarmonyOS，适配手机、平板、折叠屏与车机横屏。
@@ -21,7 +27,7 @@
 
 软件下载方式、插件使用说明、插件开发文档可去站点 <https://musicfree.catcat.work> 查看；后续进展可以关注公众号「一只猫头猫」。
 
-<img src="./src/assets/images/official-account-qr.png" width="200px" alt="公众号二维码">
+<p align="center"><img src="./src/assets/images/official-account-qr.png" width="200px" alt="公众号二维码"></p>
 
 > [!NOTE]
 > - 如果你在其他的平台看到收费版/无广告版/破解版，都是假的，本来就是开源项目，**遇到收费版请直接举报**；
@@ -85,6 +91,7 @@
 
 **以下截图仅为 UI 样例，使用的是虚构数据的演示插件，软件内部不提供任何音源。**
 
+<div align="center">
 <table>
 <tr>
 <td><img src="./.imgs/v1/01-home.jpg" width="240" alt="首页"></td>
@@ -111,10 +118,11 @@
 <td align="center">搜索</td><td align="center">本地音乐</td><td align="center">外观与主题</td>
 </tr>
 </table>
+</div>
 
 榜单与推荐歌单的网格随可用宽度增加列数。横屏或宽而矮的窗口中，可用宽度约 600dp 以上时，歌单 / 专辑 / 榜单详情采用左右分栏，如下图所示。
 
-<img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="手机横屏的榜单详情">
+<p align="center"><img src="./.imgs/v1/11-collection-landscape.jpg" width="720" alt="手机横屏的榜单详情"></p>
 
 ## 从源码构建
 
