@@ -5,7 +5,9 @@ name: Build Android
 #
 # 权限与安全：
 #   - 仅仓库拥有者（github.repository_owner）可执行。
-#   - release 构建绑定 android-release 环境（存放签名密钥，可在 GitHub 后台配置审批门与分支限制）。
+#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，只做分支限制（master / v1）。
+#     构建产物只上传为 Artifact、不发布 Release（公开仓库的 Artifact 登录用户也能下载）；
+#     审批门放在 "Publish Release" 的 github-release 环境上。
 #   - debug 构建不绑定环境、无需签名密钥。
 on:
   workflow_dispatch:
