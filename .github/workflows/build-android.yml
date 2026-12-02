@@ -5,7 +5,8 @@ name: Build Android
 #   - 推 tag v*：固定 release + 全 ABI，tag 须等于 v + package.json 版本；成功后 "Publish Release" 自动排队等审批。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）可执行；actor 与 triggering_actor（重跑者）都须是仓库拥有者。
+#   - 仅仓库拥有者（github.repository_owner）与发版 bot（maotoumao[bot]）可执行；actor 与 triggering_actor（重跑者）都须是二者之一。
+#     bot 只能手动运行（它没有 Contents 权限，推不了 tag），且只构建已在 master 上的提交。
 #   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，只做分支与 tag 限制
 #     （master / v1 与 tag v*；漏配 tag 规则时推 tag 的构建拿不到签名密钥）。
 #     构建产物只上传为 Artifact、不发布 Release（公开仓库的 Artifact 登录用户也能下载）；
@@ -40,13 +41,29 @@ jobs:
   build-release:
     name: Build Android (release / ${{ inputs.abi || 'all' }})
     if: >-
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
+      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
       (github.event_name == 'push' || inputs.build_type == 'release')
     runs-on: ubuntu-latest
     environment: android-release
 
     steps:
+      # bot 触发时只构建已在默认分支上的提交（走过 PR 的代码）；放在拉代码、取签名密钥之前
+      - name: Verify bot build source
+        if: github.actor == 'maotoumao[bot]' || github.triggering_actor == 'maotoumao[bot]'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # 比较「本提交...默认分支」：ahead / identical 表示本提交已在默认分支上
+          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${DEFAULT_BRANCH}" --jq '.status')
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::maotoumao[bot] can only build commits already on ${DEFAULT_BRANCH} (${GITHUB_SHA} is ${status} relative to it)."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
@@ -111,12 +128,28 @@ jobs:
   build-debug:
     name: Build Android (debug / ${{ inputs.abi }})
     if: >-
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
+      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
       inputs.build_type == 'debug'
     runs-on: ubuntu-latest
 
     steps:
+      # bot 触发时只构建已在默认分支上的提交（走过 PR 的代码）；放在拉代码、取签名密钥之前
+      - name: Verify bot build source
+        if: github.actor == 'maotoumao[bot]' || github.triggering_actor == 'maotoumao[bot]'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # 比较「本提交...默认分支」：ahead / identical 表示本提交已在默认分支上
+          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${DEFAULT_BRANCH}" --jq '.status')
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::maotoumao[bot] can only build commits already on ${DEFAULT_BRANCH} (${GITHUB_SHA} is ${status} relative to it)."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v5
         with:

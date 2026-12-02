@@ -11,10 +11,10 @@ name: Publish Release
 #   预发布只看版本号：带 "-"（如 1.1.0-beta.1）即预发布，不写 release/version.json。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）可执行：本次运行的 actor 与 triggering_actor（重跑者）都须是仓库拥有者，
-#     被发布的 Build Android 运行的发起人与重跑者也须是仓库拥有者。
+#   - 仅仓库拥有者（github.repository_owner）与发版 bot（maotoumao[bot]）可执行：本次运行的 actor 与
+#     triggering_actor（重跑者）都须是二者之一，被发布的 Build Android 运行的发起人与重跑者也是。
 #   - 绑定 github-release 环境，在仓库后台给它配置必需审批人，对外发版前人工放行。
-#     不要勾选 "Prevent self-review"：触发人与审批人都是仓库拥有者，勾上会卡住。
+#     不要勾选 "Prevent self-review"：仓库拥有者自己触发、自己审批时，勾上会卡住。
 #     该环境须事先建好：工作流引用不存在的环境时 GitHub 会自动创建一个不带任何保护的同名环境。
 #   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
 #   - 同一 tag 重发时，已有同名附件的内容必须一致，否则失败（安装包发布后不可变，要改就发新版本）。
@@ -22,7 +22,7 @@ name: Publish Release
 # 更新清单（release/version.json，App 更新检查从 master 读取，0.x 也读）：
 #   - 只为正式版生成。
 #   - 在创建 Release 之前用 master 当前清单试生成一次做校验；真正写入由 Sync R2 在安装包上传到 R2 之后完成，
-#     直接提交到 master，保证 App 提示升级时安装包已可下载。
+#     由发版 bot 开 PR 合入 master（master 不收直推），保证 App 提示升级时安装包已可下载。
 #   - 下载地址第一位是官网下载页（仓库变量 DOWNLOAD_PAGE_URL，默认 https://musicfree.catcat.work/download），
 #     App 会直接打开它：校验时要求当场可达，下载页上线前不要发正式版。
 #   - 正式版必须带齐 5 个 APK（arm64-v8a / armeabi-v7a / x86_64 / x86 / universal），下载页按此推荐。
@@ -67,6 +67,8 @@ env:
   PRERELEASE: ${{ contains(inputs.tag || github.event.workflow_run.head_branch, '-') }}
   DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
   EXTRA_URLS: ${{ inputs.extra_download_urls || '' }}
+  # 发版 bot：可以和仓库拥有者一样触发发布
+  RELEASE_BOT: 'maotoumao[bot]'
   DOWNLOAD_PAGE: ${{ vars.DOWNLOAD_PAGE_URL || 'https://musicfree.catcat.work/download' }}
   # 与 Build / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
   TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
@@ -75,15 +77,15 @@ jobs:
   publish:
     name: Publish GitHub Release
     if: >-
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
+      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'workflow_run' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success' &&
         startsWith(github.event.workflow_run.head_branch, 'v') &&
-        github.event.workflow_run.actor.login == github.repository_owner &&
-        github.event.workflow_run.triggering_actor.login == github.repository_owner))
+        (github.event.workflow_run.actor.login == github.repository_owner || github.event.workflow_run.actor.login == 'maotoumao[bot]') &&
+        (github.event.workflow_run.triggering_actor.login == github.repository_owner || github.event.workflow_run.triggering_actor.login == 'maotoumao[bot]')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: github-release
@@ -115,6 +117,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
@@ -154,13 +157,33 @@ jobs:
             echo "::error::Run ${RUN_ID} is not a successful completed run (status=${status}, conclusion=${conclusion})."
             exit 1
           fi
-          if [ "$actor" != "$OWNER" ] || [ "$triggering_actor" != "$OWNER" ]; then
-            echo "::error::Run ${RUN_ID} was triggered by '${actor}' (rerun by '${triggering_actor}'), expected repository owner '${OWNER}'."
+          allowed() { [ "$1" = "$OWNER" ] || [ "$1" = "$RELEASE_BOT" ]; }
+          if ! allowed "$actor" || ! allowed "$triggering_actor"; then
+            echo "::error::Run ${RUN_ID} was triggered by '${actor}' (rerun by '${triggering_actor}'), expected repository owner '${OWNER}' or '${RELEASE_BOT}'."
             exit 1
           fi
           if [ -z "$head_sha" ] || [ "$head_sha" = "null" ]; then
             echo "::error::Could not resolve head_sha for run ${RUN_ID}."
             exit 1
+          fi
+          # bot 发起或重跑过（任意一次）的构建只认已在 master 上的提交：别的分支上的 Build 工作流不一定有来源校验，
+          # 只重跑失败任务时早先各次的产物也会留在这次运行里
+          bot_involved=false
+          if [ "$actor" = "$RELEASE_BOT" ] || [ "$triggering_actor" = "$RELEASE_BOT" ]; then
+            bot_involved=true
+          fi
+          attempts=$(printf '%s' "$run_json" | jq -r '.run_attempt')
+          for n in $(seq 1 "$attempts"); do
+            if [ "$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${n}" --jq '.triggering_actor.login')" = "$RELEASE_BOT" ]; then
+              bot_involved=true
+            fi
+          done
+          if [ "$bot_involved" = true ]; then
+            on_default=$(gh api "repos/${REPO}/compare/${head_sha}...${DEFAULT_BRANCH}" --jq '.status')
+            if [ "$on_default" != ahead ] && [ "$on_default" != identical ]; then
+              echo "::error::Run ${RUN_ID} was started by ${RELEASE_BOT} at ${head_sha}, which is not on ${DEFAULT_BRANCH} (${on_default})."
+              exit 1
+            fi
           fi
 
           echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
@@ -386,6 +409,8 @@ jobs:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.draft) }}
     permissions:
       contents: write
+      pull-requests: write
+      checks: read
     uses: ./.github/workflows/sync-r2.yml
     with:
       tag: ${{ needs.publish.outputs.tag }}
@@ -395,3 +420,4 @@ jobs:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
