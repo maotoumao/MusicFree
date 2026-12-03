@@ -217,6 +217,14 @@ export interface LocalMusicDeps {
     };
 }
 
+/** addFile 的一项：一个已知存在的文件及其身份 */
+export interface LocalFileInput {
+    item: DeepReadonly<MusicItem>;
+    path: string;
+    sizeBytes: number;
+    addedAt: number;
+}
+
 /**
  * 本地音乐库端口：扫描设备音频 → 组装 MusicItem → 维护 library + 多视图 + 增删
  * 扫描在原生 TagLib 批量做（native/mediaScanner 引擎桥，core/localMusic 属主），core 订阅事件、
@@ -281,13 +289,9 @@ export interface ILocalMusic {
      * 路径落在用户明确排除的目录里也不写。目前唯一调用方是下载入账，
      * 故这两道门与方法语义一致；将来若出现别的来源（如「把这个文件导入我的音乐库」），
      * 得先把门的含义重新表达清楚，别让新调用方静默无效
+     * 可一次传一批：整库只提交一次（逐个调用每次都整库复制、落库）
      */
-    addFile(input: {
-        item: DeepReadonly<MusicItem>;
-        path: string;
-        sizeBytes: number;
-        addedAt: number;
-    }): void;
+    addFile(input: LocalFileInput | readonly LocalFileInput[]): void;
 
     /**
      * 把系统交来的文件位置（content:// / file:// / 裸路径）解析成歌曲身份 + 物理路径

@@ -5,11 +5,13 @@
 import { showToast } from '@/components/overlay';
 import { appWidget } from '@/core/appWidget';
 import { audioEffect } from '@/core/audioEffect';
-import { download } from '@/core/download';
+import { download, downloadFileNameOf } from '@/core/download';
 import { floatingLyric } from '@/core/floatingLyric';
 import { history } from '@/core/history';
+import { localMusic, migrateLegacyDownloads } from '@/core/localMusic';
 import { lyric } from '@/core/lyric';
 import { mediaLibrary } from '@/core/mediaLibrary';
+import { mediaMeta } from '@/core/mediaMeta';
 import { player } from '@/core/player';
 import { playlist } from '@/core/playlist';
 import { pluginManager } from '@/core/plugin';
@@ -126,6 +128,15 @@ export async function bootstrap(): Promise<void> {
     // 下载：初始化引擎 + 清上次进程残留的 `.part`
     // 放最后：它要扫盘，不该拖住前面那些用户能直接感知的初始化；内部恒 resolve
     await download.setup();
+    // 0.x 旧下载迁成新版下载并入库：要用到已就绪的下载目录；不 await，纯后台
+    migrateLegacyDownloads({
+        localMusic,
+        mediaMeta,
+        downloadDir: download.getDownloadDir(),
+        downloadFileNameOf,
+        hasPluginPlatform: platform =>
+            pluginManager.getByPlatform(platform) !== undefined,
+    }).catch(() => undefined);
 
     // 插件自动更新：开关开且距上次满一天才跑，全程静默；不 await，纯后台（内部恒 resolve）
     pluginManager.autoUpdate();

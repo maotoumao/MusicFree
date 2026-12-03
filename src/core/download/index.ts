@@ -524,6 +524,9 @@ export type {
 
 export { useDownloadedCount, useDownloadedList } from './downloaded/hooks';
 
+/** 下载发布时的文件名规则；本地音乐迁移 0.x 旧下载时按它改名，与新版下载同构 */
+export { finalNameOf as downloadFileNameOf } from './transfer/identity';
+
 export {
     useDownloadPendingPhase,
     useDownloadProgress,
