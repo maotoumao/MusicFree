@@ -94,7 +94,7 @@ import type {
     ScanErrorEvent,
     ScanProgressEvent,
 } from '@/native/mediaScanner';
-import type { DeepReadonly, MediaRef, MusicItem } from '@/types';
+import type { MediaRef, MusicItem } from '@/types';
 import type { MMKV } from 'react-native-mmkv';
 
 /** 支持的音频扩展名（小写无点） */
@@ -677,60 +677,58 @@ export class LocalMusic implements ILocalMusic {
      * 元数据是此刻能拿到的近似值（封面标记、专辑艺术家都取不到），故指纹刻意标记为
      * 「未经扫描确认」，让下次扫描必定重读这个文件、用原生给出的真实值校正
      */
-    addFile(input: {
-        item: DeepReadonly<MusicItem>;
-        path: string;
-        sizeBytes: number;
-        addedAt: number;
-    }): void {
+    addFile(inputs: Parameters<ILocalMusic['addFile']>[0]): void {
         // 开关关掉 = 用户说「下载完成不要自动写进本地库」
         const settings = this.getScanSettings();
         if (!settings.includeDownloadDir) {
             return;
         }
-        // 落在用户明确排除的目录里就不写：排除压过这个开关（扫描侧同样如此），
-        // 否则每下一首都写进库、下一次扫描又按排除清掉，来回打架
-        if (settings.excludedDirs.some(dir => isUnderDir(input.path, dir))) {
-            return;
-        }
-        const item = {
-            ...(input.item as MusicItem),
-            url: localPathToUri(input.path),
-        };
-        const meta: LocalFileMeta = {
-            // 0 = 未经扫描确认：真实 mtime 绝不会是 0，故指纹必不匹配、下次扫描必重读
-            mtimeMs: UNSCANNED_MTIME,
-            sizeBytes: input.sizeBytes,
-            addedAt: input.addedAt,
-            hasCoverArt: false,
-            albumArtist: item.artist,
-            folderPath: dirnameOf(input.path),
-        };
-        // 扫描进行中：草稿会在扫描结束时整体回写，不同步写进去这条就会被覆盖掉、凭空消失
-        const draft = this.#pendingLibrary;
-        if (draft !== null && !(input.path in draft.musicByPath)) {
-            this.#pendingCount++;
-        }
-        if (draft !== null) {
-            draft.musicByPath[input.path] = item;
-            draft.files[input.path] = {
-                ...meta,
-                addedAt: draft.files[input.path]?.addedAt ?? input.addedAt,
-            };
-        }
         const library = getLibrary();
+        // 一批文件一次提交：整库只复制、落库一次（逐个提交会随文件数平方增长）
         const next: LocalLibrary = {
             version: library.version,
-            musicByPath: { ...library.musicByPath, [input.path]: item },
-            files: {
-                ...library.files,
-                [input.path]: {
-                    ...meta,
-                    addedAt:
-                        library.files[input.path]?.addedAt ?? input.addedAt,
-                },
-            },
+            musicByPath: { ...library.musicByPath },
+            files: { ...library.files },
         };
+        const draft = this.#pendingLibrary;
+        for (const input of [inputs].flat()) {
+            // 落在用户明确排除的目录里就不写：排除压过这个开关（扫描侧同样如此），
+            // 否则每下一首都写进库、下一次扫描又按排除清掉，来回打架
+            if (
+                settings.excludedDirs.some(dir => isUnderDir(input.path, dir))
+            ) {
+                continue;
+            }
+            const item = {
+                ...(input.item as MusicItem),
+                url: localPathToUri(input.path),
+            };
+            const meta: LocalFileMeta = {
+                // 0 = 未经扫描确认：真实 mtime 绝不会是 0，故指纹必不匹配、下次扫描必重读
+                mtimeMs: UNSCANNED_MTIME,
+                sizeBytes: input.sizeBytes,
+                addedAt: input.addedAt,
+                hasCoverArt: false,
+                albumArtist: item.artist,
+                folderPath: dirnameOf(input.path),
+            };
+            // 扫描进行中：草稿会在扫描结束时整体回写，不同步写进去这条就会被覆盖掉、凭空消失
+            if (draft !== null && !(input.path in draft.musicByPath)) {
+                this.#pendingCount++;
+            }
+            if (draft !== null) {
+                draft.musicByPath[input.path] = item;
+                draft.files[input.path] = {
+                    ...meta,
+                    addedAt: draft.files[input.path]?.addedAt ?? input.addedAt,
+                };
+            }
+            next.musicByPath[input.path] = item;
+            next.files[input.path] = {
+                ...meta,
+                addedAt: library.files[input.path]?.addedAt ?? input.addedAt,
+            };
+        }
         // 落库失败就不改内存，避免两者不一致；下次扫描会把这个文件收进来
         if (!setObject(this.#store, LOCAL_LIBRARY_KEY, next)) {
             return;
@@ -1236,6 +1234,7 @@ export {
 } from './hooks';
 
 export { DEFAULT_SORT } from './types';
+export { migrateLegacyDownloads } from './legacyDownload';
 
 export type {
     ILocalMusic,
