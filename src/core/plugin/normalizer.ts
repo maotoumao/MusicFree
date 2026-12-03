@@ -52,7 +52,7 @@ export function normalizeMediaItem<T extends object>(
 }
 
 /** 列表条目须是带有效 id（非空字符串或有限数字）的对象；缺 id 的条目会在列表 key 与身份上撞车 */
-function hasValidId(item: unknown): item is Record<string, unknown> {
+export function hasValidId(item: unknown): item is Record<string, unknown> {
     return (
         isRecord(item) && (isNonEmptyString(item.id) || isFiniteNumber(item.id))
     );

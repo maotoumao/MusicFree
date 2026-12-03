@@ -22,9 +22,18 @@ export interface MethodContext {
     getDefinition(): PluginDefinition | undefined;
     /** 触发懒编译（幂等） */
     ensureLoaded(): Promise<void>;
+    /** 换掉实际调用的插件函数（0.x 兼容插件由 legacyCompat 按实例提供）；缺省原样调用 */
+    adaptFn?: MethodAdapter;
 }
 
-type PluginFn = (...args: unknown[]) => unknown;
+export type PluginFn = (...args: unknown[]) => unknown;
+
+/** 按方法名换函数：入参是解析出的插件函数（可能缺失），返回实际调用的函数；缺失照旧兜底 */
+export type MethodAdapter = (
+    method: keyof PluginMethods,
+    fn: PluginFn | undefined,
+    def: PluginDefinition,
+) => PluginFn | undefined;
 
 /** 解析实际调用的插件函数：优先规范名，缺失则回退 deprecated 旧名 */
 function resolveFn(
@@ -45,6 +54,16 @@ function resolveFn(
         : undefined;
 }
 
+/** 解析出的插件函数经适配（有的话）后的实际调用函数；插件没编译出来时不适配 */
+function adaptedFn(
+    ctx: MethodContext,
+    def: PluginDefinition | undefined,
+    method: keyof PluginMethods,
+): PluginFn | undefined {
+    const fn = resolveFn(def, method);
+    return def && ctx.adaptFn ? ctx.adaptFn(method, fn, def) : fn;
+}
+
 /** 归口单次调用：懒编译 → 解析函数 → 出站整形 → 调用 → 入站整形 / 兜底 */
 async function callPluginMethod<R>(
     ctx: MethodContext,
@@ -55,7 +74,7 @@ async function callPluginMethod<R>(
     const def = ctx.getDefinition();
     // 运行时 method 是 union key，索引得到强类型 union——擦除为消费视图后统一 dispatch
     const spec = methodNormalizers[method] as MethodNormalizer;
-    const fn = resolveFn(def, method);
+    const fn = adaptedFn(ctx, def, method);
     if (!fn) {
         return spec.defaultResult() as R;
     }

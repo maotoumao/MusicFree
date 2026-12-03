@@ -125,6 +125,16 @@ export function coerceMusicItem(value: unknown): MusicItem | null {
     return null;
 }
 
+/** 歌词正文：非空白字符串（插件常给只有空白的占位） */
+export function isNonBlankLyric(value: unknown): value is string {
+    return typeof value === 'string' && value.trim() !== '';
+}
+
+/** 旧歌词协议里的歌词地址：只认 http(s) */
+export function isLyricUrl(value: unknown): value is string {
+    return typeof value === 'string' && /^https?:\/\//i.test(value);
+}
+
 /** 裸本地路径 → file:// URI：已带 scheme 原样返回，否则每段 encodeURIComponent 编码（含 # ? % 空格 中文安全，media3 会解码） */
 export function localPathToUri(path: string): string {
     if (/^[a-z]+:\/\//i.test(path)) {

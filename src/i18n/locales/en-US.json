@@ -1167,6 +1167,13 @@
         "updating": "Updating plugins…",
         "syncing": "Syncing subscriptions…",
         "opInProgress": "A plugin operation is already in progress",
+        "legacyAppOnly": "For app 0.x only · Some features may not work",
+        "installConfirm": {
+            "title": "Confirm Plugin Installation",
+            "fromUrls": "MusicFree will install from the following:\n{urls}",
+            "fromFile": "MusicFree will install the plugin from “{name}”.",
+            "confirm": "Install"
+        },
         "updateResult": {
             "updated": {
                 "one": "Updated {count} plugin",

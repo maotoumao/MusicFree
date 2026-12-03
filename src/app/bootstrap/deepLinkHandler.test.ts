@@ -28,6 +28,13 @@ jest.mock('@/core/player', () => ({
     player: { play: jest.fn(), getCurrentMusic: jest.fn() },
 }));
 jest.mock('@/i18n', () => ({ t: (key: string) => key }));
+// 插件安装入口另见 pluginInstallLink.test.ts；这里只测音频与正在播放页入口
+jest.mock('./pluginInstallLink', () => ({
+    isPluginInstallLink: () => false,
+    pluginFileNameOf: async () => null,
+    scheduleInstallLink: () => undefined,
+    schedulePluginFileInstall: () => undefined,
+}));
 jest.mock('@/infra/navigation', () => ({
     navigationRef: {
         isReady: jest.fn(() => true),

@@ -68,6 +68,27 @@ function createPluginAdapter(
     };
 }
 
+/**
+ * 插件 axios 实例的 create：走 axios 原生语义——以本实例当前的 defaults 为底合并
+ * （插件常先改 defaults 再 create，删掉的默认头也保持删除）；拦截器照 axios 语义不继承
+ * 要在 configure 刚给实例装上插件 adapter 时调用：那时的 adapter 就是插件 adapter
+ */
+function inheritingCreate(
+    instance: AxiosInstance,
+    baseAdapter: CreateAxiosDefaults['adapter'],
+): AxiosInstance['create'] {
+    const pluginAdapter = instance.defaults.adapter;
+    const nativeCreate = instance.create.bind(instance);
+    return (config?: CreateAxiosDefaults) => {
+        // 底层 adapter：create 显式传的 > 插件后来自己换到本实例上的 > 本实例的底层 adapter
+        const ownAdapter = instance.defaults.adapter;
+        const childBase =
+            config?.adapter ??
+            (ownAdapter !== pluginAdapter ? ownAdapter : baseAdapter);
+        return configurePluginAxiosInstance(nativeCreate(config), childBase);
+    };
+}
+
 function configurePluginAxiosInstance<T extends AxiosInstance>(
     instance: T,
     baseAdapter?: CreateAxiosDefaults['adapter'],
@@ -84,11 +105,8 @@ function configurePluginAxiosInstance<T extends AxiosInstance>(
         }
         return response;
     });
-    instance.create = (config?: CreateAxiosDefaults) =>
-        configurePluginAxiosInstance(
-            axios.create({ timeout: 2000, ...config }),
-            config?.adapter,
-        );
+    // 子实例以本实例当前的 defaults 为底
+    instance.create = inheritingCreate(instance, baseAdapter);
     return instance;
 }
 

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
@@ -159,6 +160,39 @@ class NativeSharedStorageModule(private val reactContext: ReactApplicationContex
             } catch (e: Exception) {
                 promise.reject(ERROR_LOCATE, e.message, e)
             }
+        }
+    }
+
+    override fun findDisplayName(fileLocation: String, promise: Promise) {
+        locatorExecutor.execute {
+            try {
+                promise.resolve(displayNameOf(fileLocation))
+            } catch (e: Exception) {
+                promise.reject(ERROR_LOCATE, e.message, e)
+            }
+        }
+    }
+
+    /** 只要名字、不碰文件内容：content:// 查 DISPLAY_NAME，其余取路径末段 */
+    private fun displayNameOf(fileLocation: String): String {
+        if (fileLocation.startsWith("/")) {
+            return File(fileLocation).name
+        }
+        val uri = runCatching { Uri.parse(fileLocation) }.getOrNull() ?: return ""
+        return when (uri.scheme?.lowercase()) {
+            "file" -> uri.lastPathSegment ?: ""
+            "content" -> runCatching {
+                reactContext.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: ""
+            else -> ""
         }
     }
 

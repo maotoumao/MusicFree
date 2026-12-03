@@ -9,6 +9,7 @@ import { Loading } from '@/components/ui/Loading';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { Text } from '@/components/ui/Text';
 import { useHasCurrentMusic } from '@/core/player';
+import { defaultRecommendTagOf } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useEmptyPageContinuation } from '@/hooks/useEmptyPageContinuation';
@@ -72,7 +73,9 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         tags,
     );
 
-    const listQuery = useRecommendPlaylists(plugin, selectedTag);
+    // 插件没给任何分类：0.x 插件按默认分类取，其余照旧显示「无分类」
+    const listTag = selectedTag ?? (tags && defaultRecommendTagOf(plugin));
+    const listQuery = useRecommendPlaylists(plugin, listTag);
     // 拼接各页、按 mediaKey 去重（保首现）——聚合插件常跨页返回同 id
     const items = useMemo<readonly PlaylistItemBase[]>(() => {
         const pages = listQuery.data?.pages;
@@ -191,7 +194,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
             />
         );
     }
-    if (!selectedTag) {
+    if (!listTag) {
         return (
             <ContentUnavailable
                 icon="list-music"
@@ -246,7 +249,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         listContent = (
             <FlashList
                 // 切分类重建：回顶 + 展示新分类首屏，不把旧分类结果留在新分类名下
-                key={selectedTag.id}
+                key={listTag.id}
                 data={gridRows}
                 // 条目已按 mediaKey 去重，行内各格身份按数组结构编码即全表唯一
                 keyExtractor={row => JSON.stringify(row.map(mediaKey))}
@@ -287,12 +290,14 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
 
     return (
         <View style={styles.root}>
-            <CategoryBar
-                pinned={pinnedTags}
-                selectedTag={selectedTag}
-                onSelect={selectTag}
-                onOpenAll={openAllCategories}
-            />
+            {selectedTag ? (
+                <CategoryBar
+                    pinned={pinnedTags}
+                    selectedTag={selectedTag}
+                    onSelect={selectTag}
+                    onOpenAll={openAllCategories}
+                />
+            ) : null}
             {/* 列数按网格容器实测宽算（见 useFullWidthGridColumns） */}
             <View style={styles.listArea} onLayout={onGridLayout}>
                 {listContent}

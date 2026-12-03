@@ -8,9 +8,8 @@ import { useCallback } from 'react';
 import { showToast } from '@/components/overlay';
 import { pluginManager } from '@/core/plugin';
 import { t } from '@/i18n';
-
-import { summarizeInstall } from '../lib/installSummary';
-import { pluginOpAtom, startPluginOp } from '../lib/pluginOp';
+import { summarizeInstall } from '@/widgets/overlays/installSummary';
+import { pluginOpAtom, startPluginOp } from '@/widgets/overlays/pluginOp';
 
 export function useSyncSubscriptions(): {
     syncSubscriptions: () => void;

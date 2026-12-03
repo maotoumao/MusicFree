@@ -193,6 +193,8 @@ function SourceTabBar({
 interface PluginSourcePagerProps {
     /** 源资格：具备这些方法（全部）的启用插件才作为源（如榜单 [getTopLists, getTopListDetail]） */
     methods: readonly PluginMethodName[];
+    /** 方法集之外的源资格（可选；须为稳定引用） */
+    filter?: (plugin: Plugin) => boolean;
     /** 渲染单个源的内容（该源自持数据 / 状态；每源一个 scene 实例，切回恢复） */
     renderSource: (plugin: Plugin) => ReactNode;
 }
@@ -204,13 +206,18 @@ interface PluginSourcePagerProps {
  */
 export function PluginSourcePager({
     methods,
+    filter,
     renderSource,
 }: PluginSourcePagerProps) {
     const t = useT();
     const navigation = useNavigation();
     const { width } = useWindowDimensions();
 
-    const sources = usePluginsWithMethods(methods);
+    const withMethods = usePluginsWithMethods(methods);
+    const sources = useMemo(
+        () => (filter ? withMethods.filter(filter) : withMethods),
+        [withMethods, filter],
+    );
     // 记当前源 platform（稳定身份；下标随源增删失配）
     const [activePlatform, setActivePlatform] = useState<string>();
 

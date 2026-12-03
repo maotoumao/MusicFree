@@ -2,7 +2,7 @@
  * Plugin 实体：pending 即可读缓存元数据，方法调用时自动懒编译（幂等记忆化 + 并发去重）
  * 无定时器、无 Initializing/Loading 中间态；纯事件驱动（首次使用触发编译）
  */
-import { buildMethods } from './methods';
+import { buildMethods, type MethodAdapter } from './methods';
 import { normalizeSearchTypes } from './normalizer';
 import { compile, createSandboxEnv } from './sandbox';
 
@@ -21,12 +21,15 @@ export interface PluginRuntimeDeps {
     readSource(file: string): Promise<string>;
     /** 该插件的用户变量（注入沙箱 env） */
     getUserVariables(): Record<string, string>;
+    /** 方法归口的调用适配（见 MethodContext.adaptFn） */
+    adaptFn?: MethodAdapter;
 }
 
 export class PluginImpl implements Plugin {
     readonly platform: string;
     readonly hash: string;
     readonly version?: string;
+    readonly appVersion?: string;
     readonly author?: string;
     readonly description?: string;
     readonly srcUrl?: string;
@@ -51,6 +54,7 @@ export class PluginImpl implements Plugin {
         this.platform = platform;
         this.hash = meta.hash;
         this.version = meta.version;
+        this.appVersion = meta.appVersion;
         this.author = meta.author;
         this.description = meta.description;
         this.srcUrl = meta.srcUrl;
@@ -72,6 +76,7 @@ export class PluginImpl implements Plugin {
         this.methods = buildMethods({
             platform: this.platform,
             supportedSearchTypes: meta.supportedSearchTypes,
+            adaptFn: deps.adaptFn,
             getDefinition: () => this.#definition,
             ensureLoaded: () => this.load(),
         });

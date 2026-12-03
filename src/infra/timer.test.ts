@@ -1,3 +1,4 @@
+const mockNativeSetTimeout = jest.fn();
 jest.mock('@/native/specs/NativeTimer', () => {
     const handles = new Map<number, ReturnType<typeof setTimeout>>();
     let listener: ((event: { id: number }) => void) | undefined;
@@ -8,6 +9,7 @@ jest.mock('@/native/specs/NativeTimer', () => {
                 listener = callback;
             },
             setTimeout: (id: number, ms: number) => {
+                mockNativeSetTimeout(id, ms);
                 handles.set(
                     id,
                     setTimeout(() => {
@@ -52,5 +54,17 @@ describe('withTimeout', () => {
         await jest.advanceTimersByTimeAsync(1000);
 
         await expect(settled).resolves.toEqual(expect.any(TimeoutError));
+    });
+
+    it('runInBackground: false 走 JS 计时器，不经原生', async () => {
+        mockNativeSetTimeout.mockClear();
+        const settled = withTimeout(new Promise<void>(() => {}), 1000, {
+            runInBackground: false,
+        }).catch(error => error);
+
+        await jest.advanceTimersByTimeAsync(1000);
+
+        await expect(settled).resolves.toEqual(expect.any(TimeoutError));
+        expect(mockNativeSetTimeout).not.toHaveBeenCalled();
     });
 });
