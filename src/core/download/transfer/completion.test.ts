@@ -117,7 +117,7 @@ const mockDeleteFilesAt = jest.fn(async (paths: readonly string[]) => ({
 const deps = {
     // 本组用例只走完成入账，调度相关依赖不参与
     config: { get: () => undefined, subscribe: () => () => undefined },
-    pluginManager: { getByMediaItem: () => undefined },
+    pluginManager: { pickSourcePlugin: () => undefined },
     localMusic: {
         addFile: jest.fn(),
         subscribeFilesDeleted: () => () => undefined,

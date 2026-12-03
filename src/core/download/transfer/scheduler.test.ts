@@ -233,7 +233,7 @@ function makeDeps(overrides?: {
             },
         },
         pluginManager: {
-            getByMediaItem: () =>
+            pickSourcePlugin: () =>
                 overrides && 'plugin' in overrides
                     ? overrides.plugin
                     : pluginWithSource(),

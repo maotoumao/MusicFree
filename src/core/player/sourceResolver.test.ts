@@ -121,7 +121,7 @@ function createResolver(over: {
     const plugins = {
         getAlternative: () => null,
         getByPlatform: () => undefined,
-        getByMediaItem: () => over.plugin,
+        pickSourcePlugin: () => over.plugin,
         getAll: () => over.similarPlugins ?? [],
         isEnabled: () => true,
     } as unknown as IPluginManager;
