@@ -259,6 +259,8 @@ export interface IPlaylist {
     // favorite
     // 「加/删指定状态」用通用的 addMusicToLocalPlaylist / removeMusicFromLocalPlaylist（favorite 就是一个本地歌单）
     isFavorite(ref: MediaRef): boolean;
+    /** 已包含这首歌的本地歌单 id（含「我喜欢」）；存储降级 / 有歌单读不出来时 reject */
+    getPlaylistIdsContaining(ref: MediaRef): Promise<ReadonlySet<string>>;
     /**
      * 翻转收藏态，返回翻转后的状态（true=已收藏）。
      * 当前态在串行队列内读取，故连点不会因读到旧值而丢掉一次

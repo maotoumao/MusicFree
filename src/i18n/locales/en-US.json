@@ -379,6 +379,8 @@
             "other": "Added {count} songs; songs with incomplete information were skipped"
         },
         "allExist": "All selected songs are already in the playlist",
+        "alreadyIn": "Already in this playlist",
+        "alreadyInLabel": "Contains this song",
         "createdAddFailed": "Playlist created, but adding songs failed"
     },
     "recommendTagPanel": {

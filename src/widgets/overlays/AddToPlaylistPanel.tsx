@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { definePanel, showToast } from '@/components/overlay';
@@ -23,20 +23,42 @@ export interface AddToPlaylistInput {
     items: readonly MusicItem[];
     /** 「新建歌单」时预填的名称（如来源集合标题），用户可改 */
     suggestedPlaylistName?: string;
+    /** 单曲入口：标出已包含这首歌的歌单（批量入口不标，哪怕只选了一首） */
+    markAdded?: boolean;
 }
 
 function AddToPlaylistPanelView({
     payload,
     close,
 }: OverlayProps<AddToPlaylistInput, void>) {
-    const { items, suggestedPlaylistName } = payload;
+    const { items, suggestedPlaylistName, markAdded } = payload;
     const t = useT();
     const colors = useColors();
     const playlists = useLocalPlaylists();
     // 串行 core 写入期间防重入：避免多行连点把歌加到多个歌单
     const pendingRef = useRef(false);
+    // #705 单曲入口查出已包含它的歌单（异步，回来前照常显示）；批量添加不查
+    const single = markAdded && items.length === 1 ? items[0] : undefined;
+    const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(new Set());
+    useEffect(() => {
+        if (!single) {
+            return;
+        }
+        let alive = true;
+        playlist
+            .getPlaylistIdsContaining(single)
+            .then(ids => alive && setAddedIds(ids))
+            .catch(() => undefined);
+        return () => {
+            alive = false;
+        };
+    }, [single]);
 
     const addTo = async (id: string) => {
+        if (addedIds.has(id)) {
+            showToast(t('addToPlaylistPanel.alreadyIn'), { type: 'info' });
+            return;
+        }
         if (pendingRef.current) {
             return;
         }
@@ -164,6 +186,7 @@ function AddToPlaylistPanelView({
                     <LocalPlaylistRow
                         key={p.id}
                         item={p}
+                        added={addedIds.has(p.id)}
                         onPress={() => addTo(p.id)}
                     />
                 ))}
