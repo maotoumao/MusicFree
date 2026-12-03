@@ -8,7 +8,7 @@ import { MusicBar } from '@/widgets/MusicBar';
 import { PluginSourcePager } from '@/widgets/PluginSourcePager';
 
 import { RecommendSourceView } from './components/RecommendSourceView';
-import { RECOMMEND_METHODS } from './lib/methods';
+import { isRecommendSource, RECOMMEND_METHODS } from './lib/methods';
 
 import type { Plugin } from '@/core/plugin';
 
@@ -25,6 +25,7 @@ export default function RecommendPlaylistsScreen() {
             <AppBar leading={back} title={t('recommendPlaylists.title')} />
             <PluginSourcePager
                 methods={RECOMMEND_METHODS}
+                filter={isRecommendSource}
                 renderSource={renderSource}
             />
             <MusicBar />

@@ -29,6 +29,14 @@ export interface Spec extends TurboModule {
      * iOS 无 content URI，仅需从 file:// 还原路径并校验可读
      */
     findReadableFilePath(fileLocation: string): Promise<string>;
+
+    /**
+     * 文件位置对应的显示名（含扩展名）；拿不到返回空串
+     * content:// 查 provider 的 DISPLAY_NAME——路径段常是不透明 id、看不出文件名，
+     * 而定位真实路径对别的 app 私有目录里的文件（FileProvider 分享、邮件附件）本就会失败
+     * file:// 与裸路径取末段（已解码）；iOS 无 content://，只取末段
+     */
+    findDisplayName(fileLocation: string): Promise<string>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('NativeSharedStorage');

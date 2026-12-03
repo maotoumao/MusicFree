@@ -22,6 +22,7 @@ import {
     writeCachedMiss,
     writeCustomLyric,
 } from './fileStore';
+import { canFetchLyric } from './legacyCompat';
 import { findActiveLine, parseLyric } from './parser';
 import {
     NO_ACTIVE_LINE,
@@ -444,8 +445,8 @@ export class Lyric implements ILyric {
         }
         const plugin = this.#pluginManager.getByMediaItem(item);
         // 插件不在或不支持取词：这不是「这首没词」，不记负缓存
-        // （也避免为此懒编译整个插件）
-        if (!plugin?.supportedMethods.has('getLyric')) {
+        // （也避免为此懒编译整个插件）。条目自带歌词的例外：归口会用上它（0.x 行为，见 legacyCompat）
+        if (!plugin || !canFetchLyric(plugin, item)) {
             return null;
         }
         let raw: RawLyric | null;

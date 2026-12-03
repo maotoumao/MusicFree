@@ -23,3 +23,14 @@ export async function findReadableFilePath(
     const path = await NativeSharedStorage.findReadableFilePath(fileLocation);
     return path || null;
 }
+
+/**
+ * fileLocation 对应的显示名（含扩展名）；拿不到一律 null
+ * 只用来认文件类型 / 给人看，不代表文件可读；桥故障原样传播
+ */
+export async function findDisplayName(
+    fileLocation: string,
+): Promise<string | null> {
+    const name = await NativeSharedStorage.findDisplayName(fileLocation);
+    return name || null;
+}

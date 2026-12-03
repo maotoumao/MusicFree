@@ -11,8 +11,8 @@ import { pluginManager } from '@/core/plugin';
 import { t } from '@/i18n';
 import { atomStore } from '@/utils/atomStore';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
+import { pluginOpAtom, startPluginOp } from '@/widgets/overlays/pluginOp';
 
-import { pluginOpAtom, startPluginOp } from '../lib/pluginOp';
 import { summarizeUpdate } from '../lib/updateSummary';
 
 import type { Plugin } from '@/core/plugin';

@@ -3,8 +3,8 @@
  */
 import { t } from '@/i18n';
 
-import type { PluginOpSummary } from './pluginOp';
 import type { InstallResult } from '@/core/plugin';
+import type { PluginOpSummary } from '@/widgets/overlays/pluginOp';
 
 type InstallOk = Extract<InstallResult, { ok: true }>;
 
