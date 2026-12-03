@@ -11,10 +11,9 @@ import { t } from '@/i18n';
 import { pickFile } from '@/infra/documentPicker';
 import { normalizeHttpUrl } from '@/utils/url';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
+import { summarizeInstall } from '@/widgets/overlays/installSummary';
+import { pluginOpAtom, startPluginOp } from '@/widgets/overlays/pluginOp';
 import { showTextPromptPanel } from '@/widgets/overlays/TextPromptPanel';
-
-import { summarizeInstall } from '../lib/installSummary';
-import { pluginOpAtom, startPluginOp } from '../lib/pluginOp';
 
 export function useAddPlugin(): { promptAdd: () => void; installing: boolean } {
     const installing = useAtomValue(pluginOpAtom) === 'installing';

@@ -2,9 +2,8 @@
  * 插件管理器：安装 / 卸载 / 列表 / 启停 / 排序 / 用户变量 / 替代源 / 订阅 / 更新 / 启动对账
  * live 列表真相源 = store.ts pluginsAtom；设置 + 注册表 = meta.ts；源码文件 = sourceStore
  */
-import { readFile } from '@dr.pogodin/react-native-fs';
 import axios from 'axios';
-import { compareVersions, satisfies } from 'compare-versions';
+import { compareVersions } from 'compare-versions';
 import CryptoJS from 'crypto-js';
 
 import { appVersion } from '@/infra/device';
@@ -14,7 +13,9 @@ import { isLocalPlatform } from '@/utils/media';
 import { clamp } from '@/utils/number';
 import { looksLikeHttpUrl } from '@/utils/url';
 
+import { checkAppVersion, createLegacyAdapter } from './legacyCompat';
 import { localPlugin } from './localPlugin';
+import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
 import { PluginImpl } from './plugin';
 import { compile, createSandboxEnv } from './sandbox';
@@ -215,13 +216,17 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     // —— 安装 ——
 
-    async installFromFile(path: string): Promise<InstallResult[]> {
+    async installFromFile(
+        path: string,
+        options?: { fileName?: string },
+    ): Promise<InstallResult[]> {
         await this.#ready;
-        // 只支持可直接读的路径；content:// URI（Android SAF / picker）暂不支持
-        if (this.#isJsonSource(path)) {
+        // 本地路径或 Android content:// URI 均可（RNFS 读 content:// 走 ContentResolver）；
+        // content:// 的末段未必是文件名，调用方知道真实文件名时按它判是不是订阅清单
+        if (this.#isJsonSource(options?.fileName ?? path)) {
             let urls: string[] | null;
             try {
-                urls = this.#parsePluginUrls(await readFile(path, 'utf8'));
+                urls = this.#parsePluginUrls(await readLocalSource(path));
             } catch {
                 return [{ ok: false, reason: 'invalid' }];
             }
@@ -234,7 +239,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         }
         let source: string;
         try {
-            source = await readFile(path, 'utf8');
+            source = await readLocalSource(path);
         } catch {
             return [{ ok: false, reason: 'invalid' }];
         }
@@ -1338,16 +1343,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         });
     }
 
-    /** 插件要求的 App 版本 vs 当前 App；不满足=true（范围非法则宽容返 false） */
+    /** 插件要求的 App 版本 vs 当前 App；不满足=true（范围非法则宽容返 false；只声明 0.x 的按兼容放行） */
     #appVersionMismatch(range?: string): boolean {
-        if (!range) {
-            return false;
-        }
-        try {
-            return !satisfies(appVersion, range);
-        } catch {
-            return false;
-        }
+        return checkAppVersion(range, appVersion) === 'incompatible';
     }
 
     /** a 是否严格新于 b（缺失/非法版本 → false） */
@@ -1373,6 +1371,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             {
                 readSource: file => this.#store.read(file),
                 getUserVariables: () => this.#meta.getUserVariables(platform),
+                adaptFn: createLegacyAdapter(record),
             },
             versionMismatch
                 ? { state: 'error', errorReason: 'versionMismatch' }
@@ -1499,6 +1498,7 @@ export {
 } from './hooks';
 
 export { capabilitiesOf } from './capabilities';
+export { defaultRecommendTagOf, isLegacyAppOnly } from './legacyCompat';
 
 export { pluginQueryKey } from './queryKeys';
 

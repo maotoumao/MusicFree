@@ -23,19 +23,28 @@ export interface PluginOpSummary {
     type: ToastType;
 }
 
+/** 是否已有插件操作在跑（外部入口据此在弹确认前就提示稍后再试） */
+export function isPluginOpBusy(): boolean {
+    return atomStore.get(pluginOpAtom) !== null;
+}
+
 /**
  * 接管一次插件操作：已有操作进行时返回 false，由调用方反馈并保留 panel
  * 接管成功后设为 busy，脱离组件生命周期执行 op，完成后显示汇总 toast，捕获异常并在 finally 清除 busy
+ * onSettled 在 busy 清除之后调用（需要排队接着跑下一个操作的调用方用）
  */
 export function startPluginOp(
     kind: PluginOpKind,
     op: () => Promise<PluginOpSummary>,
+    onSettled?: () => void,
 ): boolean {
-    if (atomStore.get(pluginOpAtom) !== null) {
+    if (isPluginOpBusy()) {
         return false;
     }
     atomStore.set(pluginOpAtom, kind);
-    runDetached(op).catch(() => {});
+    runDetached(op)
+        .catch(() => {})
+        .finally(() => onSettled?.());
     return true;
 }
 

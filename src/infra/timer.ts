@@ -82,16 +82,29 @@ export class TimeoutError extends Error {
     }
 }
 
+/** withTimeout 选项 */
+export interface TimeoutOptions {
+    /**
+     * 缺省 true 走原生计时器（后台可靠）。等的正是一次可能卡住的原生调用时传 false 走 JS setTimeout：
+     * 卡住的调用占着原生模块队列，原生计时器的注册会排在它后面、永远发不出去
+     */
+    runInBackground?: boolean;
+}
+
 /**
- * 给 Promise 套后台可靠的超时；超时 reject `TimeoutError`
+ * 给 Promise 套超时（缺省后台可靠）；超时 reject `TimeoutError`
  * 原 Promise 无法被取消，调用方须自行忽略它的迟到结果；任一方先结算后都会撤掉计时器
  */
-export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(
+    promise: Promise<T>,
+    ms: number,
+    { runInBackground = true }: TimeoutOptions = {},
+): Promise<T> {
     const controller = new AbortController();
     return Promise.race([
         promise,
         delay(ms, {
-            runInBackground: true,
+            runInBackground,
             signal: controller.signal,
         }).then(() => {
             throw new TimeoutError();

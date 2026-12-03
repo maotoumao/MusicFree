@@ -1116,6 +1116,13 @@
         "updating": "正在更新插件…",
         "syncing": "正在同步訂閱源…",
         "opInProgress": "已有插件操作進行中，請稍候",
+        "legacyAppOnly": "僅適用 0.x，功能可能異常",
+        "installConfirm": {
+            "title": "安裝插件？",
+            "fromUrls": "將從以下位址安裝插件：\n{urls}",
+            "fromFile": "將從「{name}」安裝插件。",
+            "confirm": "安裝"
+        },
         "updateResult": {
             "updated": {
                 "other": "已更新 {count} 個插件"

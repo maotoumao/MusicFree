@@ -8,8 +8,8 @@ import { useCallback } from 'react';
 import { showToast } from '@/components/overlay';
 import { pluginManager } from '@/core/plugin';
 import { t } from '@/i18n';
+import { pluginOpAtom, startPluginOp } from '@/widgets/overlays/pluginOp';
 
-import { pluginOpAtom, startPluginOp } from '../lib/pluginOp';
 import { summarizeUpdate } from '../lib/updateSummary';
 
 export function useUpdateAllPlugins(): {

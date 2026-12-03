@@ -36,8 +36,10 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
     writeFile: jest.fn(),
 }));
 
+jest.mock('./legacyCache', () => ({ removeLegacyLyricCache: async () => {} }));
+
 const CUSTOM_DIR = '/base/lyric/custom';
-const CACHE_DIR = '/base/lyric/cache';
+const CACHE_DIR = '/base/lyric/cache-v2';
 
 const mockExists = jest.mocked(exists);
 const mockMkdir = jest.mocked(mkdir);

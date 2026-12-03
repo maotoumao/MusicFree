@@ -97,6 +97,22 @@ RCT_EXPORT_MODULE()
     resolve([path stringByResolvingSymlinksInPath]);
 }
 
+- (void)findDisplayName:(NSString *)fileLocation
+                resolve:(RCTPromiseResolveBlock)resolve
+                 reject:(RCTPromiseRejectBlock)reject {
+    // 无 provider 可查：只从路径 / file:// 取末段
+    NSString *path = nil;
+    if ([fileLocation hasPrefix:@"/"]) {
+        path = fileLocation;
+    } else {
+        NSURL *url = [NSURL URLWithString:fileLocation];
+        if ([url.scheme.lowercaseString isEqualToString:@"file"]) {
+            path = url.path;  // 已解码百分号转义
+        }
+    }
+    resolve(path.lastPathComponent ?: @"");
+}
+
 #pragma mark - TurboModule
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

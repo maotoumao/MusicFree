@@ -6,6 +6,7 @@ import { showToast } from '@/components/overlay';
 import { PanelRow } from '@/components/ui/PanelRow';
 import { Text } from '@/components/ui/Text';
 import {
+    isLegacyAppOnly,
     pluginManager,
     pluginQueryKey,
     usePlugin,
@@ -261,6 +262,10 @@ export function PluginDetails({
                             ? 'pluginManager.installResult.versionMismatch'
                             : 'pluginManager.installResult.parseError',
                     )}
+                </Text>
+            ) : isLegacyAppOnly(plugin) ? (
+                <Text size="sm" color="textSecondary" style={styles.subtitle}>
+                    {t('pluginManager.legacyAppOnly')}
                 </Text>
             ) : null}
             <ScrollView style={styles.body}>

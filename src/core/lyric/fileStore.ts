@@ -2,12 +2,12 @@
  * 歌词文本的文件仓库（RNFS）
  *
  * 分两区：`custom/` 是用户手工编辑的词，不可再生故持久保留、不参与淘汰；
- * `cache/` 是插件默认词与关联来源的词，都能重新取回，故按近似 LRU 淘汰
+ * `cache-v2/` 是插件默认词与关联来源的词，都能重新取回，故按近似 LRU 淘汰
  *
  * 文本不进 MMKV：侧表是「一个 key 一个 JSON blob」，把几 KB 歌词塞进去会让改任何字段
  * （扫描写 localPath、拖一下偏移滑杆）都把整份文本重新序列化 append 一遍
  *
- * 两区的写入策略按「毁了要不要紧」分开：cache/ 直接覆写，写坏了下次重取即可；
+ * 两区的写入策略按「毁了要不要紧」分开：缓存区直接覆写，写坏了下次重取即可；
  * custom/ 不可再生，故每次写独立的临时文件、经备份交换替换，新稿确认有效之前旧稿始终可从备份读回
  */
 import {
@@ -25,13 +25,19 @@ import {
 import { lyricDir } from '@/infra/paths';
 import { mediaHash } from '@/utils/media';
 
+import { removeLegacyLyricCache } from './legacyCache';
+
 import type { LyricText } from './types';
 import type { MediaRef } from '@/types';
 
 /** 用户手工编辑的词：持久，不淘汰 */
 const CUSTOM_DIR = `${lyricDir}/custom`;
-/** 插件词与关联来源的词：可重新取回，按近似 LRU 淘汰 */
-const CACHE_DIR = `${lyricDir}/cache`;
+/**
+ * 插件词与关联来源的词：可重新取回，按近似 LRU 淘汰
+ * 目录名带版本：1.0.0 对只给歌词 URL 的旧插件会把「只有译文」或「没词」记进缓存，
+ * 补上旧协议后得换个目录才能重新取到原文。旧目录启动时整个删掉（见 legacyCache）
+ */
+const CACHE_DIR = `${lyricDir}/cache-v2`;
 
 /** 缓存条数上限；一条几 KB，5000 条约十几 MB 封顶 */
 const CACHE_MAX_ENTRIES = 5000;
@@ -263,6 +269,7 @@ export async function pruneCustomLyricTemps(): Promise<void> {
  * 由 core/lyric 在启动时调一次即可：单次会话新增的条目远到不了上限
  */
 export async function pruneLyricCache(): Promise<void> {
+    await removeLegacyLyricCache();
     let entries;
     try {
         entries = await readDir(CACHE_DIR);
