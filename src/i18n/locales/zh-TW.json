@@ -1044,6 +1044,7 @@
         "loadError": "推薦載入失敗"
     },
     "artistDetail": {
+        "batchManage": "批量管理",
         "fansCount": {
             "other": "{count} 位粉絲"
         },

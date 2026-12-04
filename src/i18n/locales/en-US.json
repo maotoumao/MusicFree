@@ -1091,6 +1091,7 @@
         "loadError": "Failed to load recommendations"
     },
     "artistDetail": {
+        "batchManage": "Batch manage",
         "fansCount": {
             "one": "{count} follower",
             "other": "{count} followers"
