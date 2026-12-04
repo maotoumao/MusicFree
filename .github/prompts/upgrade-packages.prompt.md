@@ -29,7 +29,7 @@ tools: ['search', 'web/fetch', 'runCommands', 'web']
 每个结论至少要有两类独立来源相互印证，避免只信单一页面：
 - 来源交叉：GitHub Releases 与 CHANGELOG/官方文档说法是否一致。
 - 代码交叉：用代码搜索确认本项目**实际怎么用这个库**（用到的 API、入口、是否只是间接依赖），据此评估破坏性变更对本项目的**真实影响**——别人眼里的 breaking 在我们这儿可能根本没用到。
-- 生态交叉：注意 React 19、WXT、Tailwind v4 等关键依赖的 peer 兼容要求，别让单个升级破坏整体。
+- 生态交叉：注意 React 19、React Native、Expo SDK、Reanimated 等关键依赖的 peer 兼容要求，别让单个升级破坏整体。
 - 遇到来源互相矛盾或信息不足，**如实标注「未确认」**，不要猜。
 
 ### 4. 分类结论

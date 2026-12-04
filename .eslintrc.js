@@ -44,6 +44,33 @@ module.exports = {
     },
     overrides: [
         {
+            // 单文件不超过 600 行（规则见 AGENTS.md「代码组织」）；测试与生成文件不计
+            files: ['**/*.{js,jsx,ts,tsx,mjs}'],
+            excludedFiles: ['**/*.test.*', '**/*.generated.ts'],
+            rules: { 'max-lines': ['error', { max: 600 }] },
+        },
+        {
+            // 本规则之前就已超长的文件：名单只减不增，改它们时净增量压到一两行调用
+            files: [
+                'src/components/ui/ColorPicker.tsx',
+                'src/components/ui/Markdown.tsx',
+                'src/components/ui/reorderableMediaList/ReorderableMediaList.tsx',
+                'src/core/backup/index.ts',
+                'src/core/download/transfer/scheduler.ts',
+                'src/core/localMusic/index.ts',
+                'src/core/lyric/index.ts',
+                'src/core/player/index.ts',
+                'src/core/player/slots.ts',
+                'src/core/player/sourceResolver.ts',
+                'src/core/playlist/index.ts',
+                'src/core/plugin/index.ts',
+                'src/core/theme/index.ts',
+                'src/dev/ComponentGalleryScreen.tsx',
+                'src/widgets/overlays/FloatingLyricSettingsPanel.tsx',
+            ],
+            rules: { 'max-lines': 'off' },
+        },
+        {
             // Node 构建脚本（ESM）：允许 import.meta / 顶层 import
             files: ['scripts/**/*.mjs'],
             env: { node: true, es2022: true },
