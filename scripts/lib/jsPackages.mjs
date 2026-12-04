@@ -5,6 +5,7 @@
 // （实测安装树 787 个包，真正打进 bundle 的只有 140 个）
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
 /** 两个平台各打一次：Platform.select 与 .android/.ios 后缀会让模块图不同 */
@@ -22,8 +23,13 @@ function packagesFromSourceMap(mapPath, repoRoot, found) {
     const sources = map.sections
         ? map.sections.flatMap(section => section.map?.sources ?? [])
         : map.sources ?? [];
+    const root = repoRoot.replace(/\\/g, '/');
     for (const source of sources) {
-        const normalized = source.replace(/\\/g, '/');
+        const slashed = source.replace(/\\/g, '/');
+        // expo CLI 写的是相对项目根、以 / 开头的路径（/node_modules/...），不是文件系统绝对路径
+        const normalized = slashed.startsWith(root)
+            ? slashed
+            : slashed.replace(/^\/+/, '');
         const index = normalized.lastIndexOf('node_modules/');
         if (index < 0) {
             continue;
@@ -58,8 +64,11 @@ export function collectJsPackages({ repoRoot, workDir }) {
         execFileSync(
             process.execPath,
             [
-                join(repoRoot, 'node_modules', 'react-native', 'cli.js'),
-                'bundle',
+                // 与发布构建同一条打包链：expo CLI 会换掉 Metro runtime、追加 polyfill
+                createRequire(
+                    join(repoRoot, 'node_modules', 'expo', 'package.json'),
+                ).resolve('@expo/cli'),
+                'export:embed',
                 '--platform',
                 platform,
                 '--dev',
