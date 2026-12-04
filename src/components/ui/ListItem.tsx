@@ -29,6 +29,8 @@ interface ListItemProps {
     accessibilityLabel?: string;
     /** 补充说明点按后果（如目的地）；名称已说清时不必传 */
     accessibilityHint?: string;
+    /** 整行就是一个开关时传当前状态：读屏把整行播报为开关（含开 / 关），只留这一个焦点 */
+    checked?: boolean;
     /** 该行正在执行耗时操作；读屏据此播报忙碌 */
     busy?: boolean;
     /** 禁用行主体交互，并向读屏播报不可用；独立 trailing 自行管理禁用态 */
@@ -48,6 +50,7 @@ export function ListItem({
     onLongPress,
     accessibilityLabel,
     accessibilityHint,
+    checked,
     busy = false,
     disabled = false,
 }: ListItemProps) {
@@ -72,7 +75,16 @@ export function ListItem({
                 ) : null}
             </View>
             {inlineTrailing ? (
-                <View style={styles.trailingInline}>{trailing}</View>
+                // 内联尾部跟随整行点击，可点的行已是读屏焦点，尾部里的控件不再单独聚焦
+                <View
+                    style={styles.trailingInline}
+                    importantForAccessibility={
+                        interactive ? 'no-hide-descendants' : 'auto'
+                    }
+                    accessibilityElementsHidden={interactive}
+                >
+                    {trailing}
+                </View>
             ) : null}
         </>
     );
@@ -105,10 +117,12 @@ export function ListItem({
                     onPressIn={disabled ? undefined : onPressIn}
                     onPressOut={disabled ? undefined : onPressOut}
                     disabled={disabled}
-                    accessibilityRole="button"
+                    accessibilityRole={
+                        checked === undefined ? 'button' : 'switch'
+                    }
                     accessibilityLabel={accessibilityLabel}
                     accessibilityHint={accessibilityHint}
-                    accessibilityState={{ selected, busy, disabled }}
+                    accessibilityState={{ selected, busy, disabled, checked }}
                     style={[
                         styles.body,
                         bodyStyle,

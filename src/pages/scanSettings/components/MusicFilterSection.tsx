@@ -65,6 +65,7 @@ export function MusicFilterSection({
                 // 点开关由它自己接、点别处由行接，响应者只会有一个，不会双翻转
                 trailingInline
                 onPress={() => onSetShortAudio(!(draft.minDurationSec > 0))}
+                checked={draft.minDurationSec > 0}
                 accessibilityLabel={t('scanSettings.filter.shortAudio')}
                 accessibilityHint={t('scanSettings.filter.shortAudioHint')}
             />
