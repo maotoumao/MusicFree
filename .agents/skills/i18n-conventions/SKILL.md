@@ -16,6 +16,11 @@ description: 'MusicFree i18n（国际化）命名与组织规范。动任何 i18
 - 用 `t()` 或 `<Trans>`；写 a11y 无障碍文案
 - 处理弹窗/面板（dialog/panel）的文案归属
 
+## 文案风格
+
+- 简略：弹窗正文一两句说清后果，不罗列实现细节、不解释内部原因。
+- 三语（zh-CN / zh-TW / en-US）同步改，zh-CN 是源。
+
 ## 机制（自研 typed t()，非 i18next）
 
 ```

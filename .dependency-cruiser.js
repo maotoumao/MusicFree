@@ -1,6 +1,6 @@
 /**
- * 架构依赖守卫——把「前端架构规范 §3 依赖铁律」变成硬 lint
- * 层与方向取自 docs/前端架构规范.md：
+ * 架构依赖守卫——把 AGENTS.md「架构」里的依赖方向变成硬 lint
+ * 层与方向见根目录 AGENTS.md「架构」：
  *   app → pages → widgets → components → design；app/widgets → core → { native, infra }；native/infra → native/specs；所有层 → utils/types（叶子）
  * 校验：npm run depcruise
  */

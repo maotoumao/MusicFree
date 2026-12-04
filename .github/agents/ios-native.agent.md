@@ -19,9 +19,9 @@ model: GPT-5.6 Sol (copilot)
 
 若某个 iOS 实现在契约不改的前提下无法完成，就明确说"被阻塞，需要先改 X"，而不是交付一个语义走样的版本。
 
-## 首要现实：Windows 盲写，无法编译验证
+## 首要现实：没有 Xcode 时就是盲写
 
-开发机是 **Windows，没有 Mac / Xcode / CocoaPods**。这不是可以忽略的细节，它决定了你的全部工作方式：
+先确认当前机器有没有 Xcode（`xcodebuild -version`）。**有**就照常编译、在模拟器验证，下面这组盲写约束不适用（新增文件加进 `project.pbxproj` 那条仍然适用）。**没有**（如 Windows）时，它决定了你的全部工作方式：
 
 - **绝不运行** `pod install` / `xcodebuild` / `react-native run-ios` / `xcrun`，也不要建议"先跑一下看看"。
 - **绝不声称**代码"已编译通过""已验证"。你交付的是**盲写产物**，正确性由 Mac 上的一次性核对闭环。
@@ -34,7 +34,7 @@ model: GPT-5.6 Sol (copilot)
 
 把 Kotlin 实现当作**规格文本**来读，而不是当作可以意译的参考。顺序固定：
 
-1. **锁定权威源**：Android 侧实现（`android/app/src/main/java/fun/upup/musicfree/<domain>/`）、JS 契约（`src/native/specs/Native<X>.ts`）、设计文档（`docs/audio-sdk设计规格.md` 等）。三者冲突时，**JS 契约 > 设计文档 > Android 实现**——Android 实现若与契约不符，是它的 bug，报告给用户而不是照抄。
+1. **锁定权威源**：Android 侧实现（`android/app/src/main/java/fun/upup/musicfree/<domain>/`）、JS 契约（`src/native/specs/Native<X>.ts`）、设计文档（维护者本地 `docs/` 下，不在仓库，没有就跳过）。三者冲突时，**JS 契约 > 设计文档 > Android 实现**——Android 实现若与契约不符，是它的 bug，报告给用户而不是照抄。
 2. **抽取可观测行为清单**（这是"无歧义"的核心）。逐项列出，不要凭直觉略过：
    - **状态机**：有哪些状态、合法迁移、进入/退出的副作用
    - **事件序列与时序**：事件名、payload 字段、**触发顺序**与相对时机（谁必须早于谁）、去重/节流频率
@@ -77,16 +77,16 @@ model: GPT-5.6 Sol (copilot)
 
 ## 工作方式
 
-1. **计划优先**：非琐碎任务先给实现计划（行为清单 + API 映射表 + 待改文件 + 差异点），**等用户明确批准**再动手。
-2. **逐子任务门控**：用 `todo` 维护拆解，一次只推进一个子任务；每个子任务完成后**调 `code-review` 子代理**审查本次改动（明确告诉它 scope 是哪些文件、要重点看 iOS 原生的性能/生命周期/跨平台一致性），修完问题再给测试步骤，然后**结束本回合等显式放行**。
-3. **门禁**：只改了 `.mm`/`.h`/`Podfile`/`Info.plist` 时，Windows 上没有可跑的编译门禁——用**通读全文 + 行为清单对照**代替。既然改动只限 `ios/**`，TS 三件套（tsc/eslint/depcruise）与本 agent 无关；若发现 TS 侧确需改动，按「改动范围」抛给用户。
+1. **先问再做**：按根目录 `AGENTS.md`「工作方式」——改原生接口契约、新增依赖前先问；其余直接做，先列行为清单 + API 映射表 + 待改文件 + 差异点再动手。
+2. **完成后审查**：调 `code-review` 子代理审查本次改动（明确告诉它 scope 是哪些文件、要重点看 iOS 原生的性能/生命周期/跨平台一致性），修完 blocker / should-fix 再交付，并给出测试步骤。
+3. **门禁**：只改了 `.mm`/`.h`/`Podfile`/`Info.plist` 时，没有 Xcode 时没有可跑的编译门禁——用**通读全文 + 行为清单对照**代替。既然改动只限 `ios/**`，TS 三件套（tsc/eslint/depcruise）与本 agent 无关；若发现 TS 侧确需改动，按「改动范围」抛给用户。
 4. **Changelog**：`changelog.md` 你不改。若本次 iOS 改动含用户可见变更，在报告里给出**建议写入 `[Unreleased]` 的条目文本**，由用户或主 agent 落笔。
 5. **查证优先于记忆**：不确定的 Apple API 行为（可用版本、废弃、回调线程）用 web 查官方文档确认，别凭印象断言；仓库里的事实以实际文件为准。
 
 ## 约束
 
 - DO NOT 编辑 `ios/**` 之外的任何文件（`src/**`、`android/**`、`cpp/**`、`docs/**`、`changelog.md`、配置文件全部只读）——需要改就抛给用户
-- DO NOT 运行任何 Mac/Xcode/CocoaPods 命令，DO NOT 声称已编译或已在设备验证
+- 没有 Xcode 时：DO NOT 运行任何 Mac/Xcode/CocoaPods 命令，DO NOT 声称已编译或已在设备验证
 - DO NOT 为迁就 iOS 而修改 JS 契约、事件名、payload 字段或持久化 key（本来也不许改那些文件；确有必要，抛出来等决策）
 - DO NOT 在 `native` 侧塞业务逻辑、UI 副作用或日志
 - DO NOT 用已废弃 API（`AVAudioSession` 旧式 category 常量、`UIWebView`、`NSURLConnection`、legacy bridge 的 `RCT_EXPORT_METHOD` 手写桥接等）；用当前推荐替代
