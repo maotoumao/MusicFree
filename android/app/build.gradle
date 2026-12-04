@@ -9,6 +9,10 @@ import groovy.json.JsonSlurper
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
+    // 用 expo CLI 打包：expo 运行时依赖的 polyfill（ReadableStream、EXPO_PUBLIC_* 环境变量等）
+    // 只在 expo CLI 里注入，react-native CLI 打出的包会缺
+    cliFile = new File(["node", "--print", "require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })"].execute(null, rootDir).text.trim())
+    bundleCommand = "export:embed"
     /* Folders */
     //   The root of your project, i.e. where "package.json" lives. Default is '../..'
     // root = file("../../")

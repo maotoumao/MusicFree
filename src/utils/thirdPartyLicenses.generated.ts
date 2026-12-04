@@ -23,18 +23,18 @@ export interface ThirdPartyLicense {
 
 /**
  * 许可条款本体，剥掉了各组件自己的版权署名行
- * MIT、Apache-2.0 这类模板协议的正文逐字相同，故多个组件共用一份（322 个组件 → 29 份本体）
+ * MIT、Apache-2.0 这类模板协议的正文逐字相同，故多个组件共用一份（320 个组件 → 29 份本体）
  * 展示时把该组件的 copyrights 接回本体前面，即为完整的许可声明
  */
 export const licenseTexts: readonly string[] = [
-    'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     'The MIT License (MIT)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+    'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     'ISC License\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.',
     'The ISC License\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.',
+    '# License\n\n[The MIT License (MIT)](http://opensource.org/licenses/MIT)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     '# MIT License\n\n_Copyright &copy; 2023&ndash;2026, Dr. Sergey Pogodin_ &mdash; <doc@pogodin.studio> (https://dr.pogodin.studio) \\ _Copyright &copy; 2015, Johannes Lumpe_\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     'Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.',
-    '# License\n\n[The MIT License (MIT)](http://opensource.org/licenses/MIT)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     '# The BSD 2-Clause License\n\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.',
     'Copyright Mathias Bynens <https://mathiasbynens.be/>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     '# Copyright (c) 2014-present Matt Zabriskie & Collaborators\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
@@ -647,7 +647,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -655,7 +655,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -663,7 +663,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -671,7 +671,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -679,7 +679,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -687,7 +687,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -695,7 +695,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -703,7 +703,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -711,7 +711,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -719,7 +719,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -727,7 +727,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -735,7 +735,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -743,7 +743,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -751,7 +751,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -759,7 +759,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -767,7 +767,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -775,7 +775,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -783,7 +783,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -791,7 +791,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '260318099.0.5',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -799,7 +799,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.18.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Facebook, Inc. and its affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -807,7 +807,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -836,7 +836,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.19.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Facebook, Inc. and its affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -1081,7 +1081,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1091,7 +1091,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1101,7 +1101,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1111,7 +1111,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1121,7 +1121,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1131,7 +1131,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1141,7 +1141,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1151,7 +1151,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1161,7 +1161,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1171,7 +1171,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1181,7 +1181,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1191,7 +1191,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1201,7 +1201,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2026-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1211,7 +1211,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1221,7 +1221,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'android',
@@ -1229,7 +1229,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2026 Lukasz Kosmaty'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'android',
@@ -1385,14 +1385,24 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2014-present Sebastian McKenzie and other contributors',
         ],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
         name: '@dr.pogodin/react-native-fs',
         version: '2.40.4',
         license: 'MIT',
-        textIndex: 5,
+        textIndex: 6,
+    },
+    {
+        platform: 'js',
+        name: '@expo/cli',
+        version: '58.1.22',
+        license: 'MIT',
+        copyrights: [
+            'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
+        ],
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1400,7 +1410,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '12.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015-present, Facebook, Inc.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1408,7 +1418,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1416,7 +1426,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1424,7 +1434,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1432,7 +1442,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1440,7 +1450,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '7.25.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1448,7 +1458,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '7.14.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1456,7 +1466,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '2.9.46',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1464,7 +1474,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '7.5.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1472,7 +1482,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '7.21.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1480,7 +1490,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '7.6.6',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Navigation Contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1507,7 +1517,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.108.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021-present Tanner Linsley'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1515,7 +1525,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.108.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021-present Tanner Linsley'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1524,16 +1534,6 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         license: 'ISC',
         copyrights: ['Copyright (c) 2021, Andrea Giammarchi, @WebReflection'],
         textIndex: 3,
-    },
-    {
-        platform: 'js',
-        name: 'ansi-styles',
-        version: '5.2.0',
-        license: 'MIT',
-        copyrights: [
-            'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)',
-        ],
-        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1548,7 +1548,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.5.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2014 Jameson Little'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1573,7 +1573,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) Feross Aboukhadijeh, and other contributors.',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1583,7 +1583,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) Feross Aboukhadijeh, and other contributors.',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1591,7 +1591,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1599,7 +1599,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1607,7 +1607,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.0-rc.12',
         license: 'MIT',
         copyrights: ['Copyright (c) 2022 The Cheerio contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1641,7 +1641,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 Dmitry Ivanov'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1659,7 +1659,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '2.14.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2020 Vlad Shilov omgovich@ya.ru'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1667,7 +1667,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '6.1.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015-2021 Ole Michelsen'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1678,7 +1678,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
             'Copyright (c) 2009-2013 Jeff Mott',
             'Copyright (c) 2013-2016 Evan Vosberg',
         ],
-        textIndex: 7,
+        textIndex: 5,
     },
     {
         platform: 'js',
@@ -1702,7 +1702,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.11.21',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018-present, iamkun'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1742,7 +1742,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 ECMAScript Shims'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1774,7 +1774,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1782,7 +1782,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.3.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1790,7 +1790,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1800,7 +1800,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)',
         ],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1810,7 +1810,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1820,7 +1820,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1830,7 +1830,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1840,7 +1840,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1850,7 +1850,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1860,7 +1860,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1870,7 +1870,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1880,7 +1880,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1890,7 +1890,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1900,7 +1900,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1910,7 +1910,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1920,7 +1920,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1930,7 +1930,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -1938,7 +1938,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018, 2020, 2022 Linus Unnebäck'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1946,7 +1946,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.1.3',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 Evgeny Poberezkin'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1954,7 +1954,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.0.6',
         license: 'MIT',
         copyrights: ['Copyright (c) Facebook, Inc. and its affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1972,7 +1972,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)',
         ],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1980,7 +1980,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.3.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2020 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1988,7 +1988,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2025 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -1996,7 +1996,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.2.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2022 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2004,7 +2004,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2012,7 +2012,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '2.0.4',
         license: 'MIT',
         copyrights: ['Copyright (c) Jordan Harband and contributors'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2036,7 +2036,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         name: 'http-status-codes',
         version: '2.3.0',
         license: 'MIT',
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2044,7 +2044,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.2.1',
         license: 'BSD-3-Clause',
         copyrights: ['Copyright 2008 Fair Oaks Labs, Inc.'],
-        textIndex: 6,
+        textIndex: 7,
     },
     {
         platform: 'js',
@@ -2052,7 +2052,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '2.2.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2013-present, Facebook, Inc.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2060,7 +2060,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.3.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 JD Ballard'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2068,7 +2068,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.0.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2020 Poimandres'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2103,7 +2103,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 ECMAScript Shims'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2119,7 +2119,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.2.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Alexander Reardon'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2127,7 +2127,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.87.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2135,7 +2135,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.3.20',
         license: 'MIT',
         copyrights: ['Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2143,7 +2143,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.37.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Marc Rousavy'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2159,7 +2159,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Andres Suarez'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2167,7 +2167,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.13.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2013 James Halliday'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2195,15 +2195,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.29.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2022-present zh-lx'],
-        textIndex: 0,
-    },
-    {
-        platform: 'js',
-        name: 'pretty-format',
-        version: '29.7.0',
-        license: 'MIT',
-        copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2243,7 +2235,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '19.3.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2251,14 +2243,6 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021 Software Mansion'],
-        textIndex: 1,
-    },
-    {
-        platform: 'js',
-        name: 'react-is',
-        version: '18.3.1',
-        license: 'MIT',
-        copyrights: ['Copyright (c) Facebook, Inc. and its affiliates.'],
         textIndex: 0,
     },
     {
@@ -2267,7 +2251,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '19.3.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2275,7 +2259,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.88.1',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2283,7 +2267,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '15.0.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 Rebecca Hughes'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2291,7 +2275,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '4.2.13',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Native Community'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2299,7 +2283,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.5.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Software Mansion <swmansion.com>'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2307,7 +2291,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '2.1.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018, 2020 Linus Unnebäck'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2315,7 +2299,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.3.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Mathieu Acthernoene'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2323,7 +2307,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.24.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021 Kiryl Ziusko'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2331,7 +2315,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '4.3.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Marc Rousavy'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2339,7 +2323,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.37.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Marc Rousavy'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2347,7 +2331,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '8.0.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2021 Callstack'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2355,7 +2339,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Mathieu Acthernoene'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2363,7 +2347,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '4.8.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Software Mansion <swmansion.com>'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2371,7 +2355,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.11.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Th3rd Wave'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2379,7 +2363,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '4.30.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2018 Software Mansion <swmansion.com>'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2387,7 +2371,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '15.16.1',
         license: 'MIT',
         copyrights: ['Copyright (c) [2015-2016] [Horcrux]'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2395,7 +2379,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '4.3.5',
         license: 'MIT',
         copyrights: ['Copyright (c) 2017 React Native Community'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2403,7 +2387,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '3.0.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Nicolas Charpentier'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2411,7 +2395,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.14.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 nobody'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2419,7 +2403,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.31.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2427,7 +2411,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.13.11',
         license: 'MIT',
         copyrights: ['Copyright (c) 2014-present, Facebook, Inc.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2435,7 +2419,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.28.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2443,7 +2427,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.25.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2459,7 +2443,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.1.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2467,7 +2451,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2475,7 +2459,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2024 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2483,7 +2467,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.0.2',
         license: 'MIT',
         copyrights: ['Copyright (c) 2019 Jordan Harband'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2491,7 +2475,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.2.4',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015 Josh Junon'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2499,7 +2483,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.1.11',
         license: 'MIT',
         copyrights: ['Copyright (c) 2014-2019 Georg Tavonius'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2514,7 +2498,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.2.6',
         license: 'MIT',
         copyrights: ['Copyright (c) 2023 Satyajit Sahoo'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2522,7 +2506,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '1.7.0',
         license: 'MIT',
         copyrights: ['Copyright (c) Meta Platforms, Inc. and affiliates.'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2532,7 +2516,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         copyrights: [
             'Copyright (c) 2010-2020 Robert Kieffer and other contributors',
         ],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'js',
@@ -2540,7 +2524,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '0.1.1',
         license: 'MIT',
         copyrights: ['Copyright (c) 2022 Satyajit Sahoo'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2548,7 +2532,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '5.10.0',
         license: 'MIT',
         copyrights: ['Copyright (c) 2016 Perry Mitchell'],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2576,7 +2560,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
             'Copyright (c) 650 Industries, Inc. (aka Expo),',
             'Copyright (c) Sebastian Mayr',
         ],
-        textIndex: 0,
+        textIndex: 1,
     },
     {
         platform: 'js',
@@ -2584,7 +2568,7 @@ export const thirdPartyLicenses: readonly ThirdPartyLicense[] = [
         version: '8.0.0-3',
         license: 'MIT',
         copyrights: ['Copyright (c) 2015–2016 Sebastian Mayr'],
-        textIndex: 1,
+        textIndex: 0,
     },
     {
         platform: 'native',
