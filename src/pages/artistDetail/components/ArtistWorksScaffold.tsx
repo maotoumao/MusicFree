@@ -1,5 +1,6 @@
+import { useNavigation } from '@react-navigation/native';
 import { useAtomValue } from 'jotai';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     StatusBar,
     StyleSheet,
@@ -27,6 +28,7 @@ import { chromeIsDarkAtom, layout, space, useColors, zIndex } from '@/design';
 import { useCompactHeight } from '@/hooks/useCompactHeight';
 import { useLayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
+import { stash } from '@/infra/stash';
 
 import { ArtistAlbumGrid } from './ArtistAlbumGrid';
 import { ArtistMusicList } from './ArtistMusicList';
@@ -85,6 +87,24 @@ export function ArtistWorksScaffold({
     const { profile, visibleTypes, activeType, selectType, music, album } =
         source;
     const hasTabs = visibleTypes.length > 1;
+    const navigation = useNavigation();
+    // 批量管理：只含已加载的单曲（分页未拉到的不在内）；曲目快照含插件私有字段，经 stash 只传 ticket
+    const openMultiSelect = useCallback(() => {
+        navigation.navigate('MusicSelection', {
+            kind: 'generic',
+            ticket: stash([...music.items]),
+        });
+    }, [navigation, music.items]);
+    const appBarActions =
+        activeType === 'music' && music.items.length > 0
+            ? [
+                  {
+                      icon: 'list-checks' as const,
+                      label: t('artistDetail.batchManage'),
+                      onPress: openMultiSelect,
+                  },
+              ]
+            : undefined;
     // 平板竖屏把封面 / Tabs / 作品行的封顶从旧的 640 放到媒体行档（手机沿用 640，样式对象原样）
     const tabletWidth = useMemo<ViewStyle | undefined>(
         () =>
@@ -176,6 +196,7 @@ export function ArtistWorksScaffold({
                 />
                 <AppBar
                     title={profile.name}
+                    actions={appBarActions}
                     leading={{
                         icon: 'chevron-left',
                         label: t('common.back'),
@@ -296,6 +317,7 @@ export function ArtistWorksScaffold({
                 settleTop={stickyTop}
                 title={profile.name}
                 onBack={onBack}
+                actions={appBarActions}
             />
         </View>
     );
