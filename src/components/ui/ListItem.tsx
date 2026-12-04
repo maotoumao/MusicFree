@@ -30,7 +30,7 @@ interface ListItemProps {
     /** 补充说明点按后果（如目的地）；名称已说清时不必传 */
     accessibilityHint?: string;
     /** 整行就是一个开关时传当前状态：读屏把整行播报为开关（含开 / 关），只留这一个焦点 */
-    checked?: boolean;
+    accessibilityChecked?: boolean;
     /** 该行正在执行耗时操作；读屏据此播报忙碌 */
     busy?: boolean;
     /** 禁用行主体交互，并向读屏播报不可用；独立 trailing 自行管理禁用态 */
@@ -50,7 +50,7 @@ export function ListItem({
     onLongPress,
     accessibilityLabel,
     accessibilityHint,
-    checked,
+    accessibilityChecked,
     busy = false,
     disabled = false,
 }: ListItemProps) {
@@ -118,11 +118,16 @@ export function ListItem({
                     onPressOut={disabled ? undefined : onPressOut}
                     disabled={disabled}
                     accessibilityRole={
-                        checked === undefined ? 'button' : 'switch'
+                        accessibilityChecked === undefined ? 'button' : 'switch'
                     }
                     accessibilityLabel={accessibilityLabel}
                     accessibilityHint={accessibilityHint}
-                    accessibilityState={{ selected, busy, disabled, checked }}
+                    accessibilityState={{
+                        selected,
+                        busy,
+                        disabled,
+                        checked: accessibilityChecked,
+                    }}
                     style={[
                         styles.body,
                         bodyStyle,
