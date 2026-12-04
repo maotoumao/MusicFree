@@ -313,7 +313,7 @@ export class SourceResolver {
         if (this.#config.get('basic.useCelluarNetworkPlay') ?? false) {
             return false;
         }
-        // 本地曲库的歌恒是 file://（localPlugin 直接回 item.url）：mediaMeta 锚点丢了也不该按联网拦，
+        // 本地曲库的歌恒是 file://（localPlugin 直接回 item.url（0.x 旧条目为其记录的路径））：mediaMeta 锚点丢了也不该按联网拦，
         // 否则文件其实还在却提示「已关闭移动网络播放」，或文件真没了却报错原因
         if (isLocalPlatform(item.platform)) {
             return false;

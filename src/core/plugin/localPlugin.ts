@@ -3,13 +3,14 @@
  * 本地 / 下载音乐的 platform = "本地"，getByMediaItem 路由到此，让本地歌走与网络插件同一条
  * getMediaSource / getLyric / getMusicInfo 路径，业务层无需到处特判本地文件
  *
- * 不进注册表、不可装卸、恒可用；definition 用 item.url（编码 file://）+ infra/audioTags 读内嵌 tag/封面 + 旁挂 .lrc
+ * 不进注册表、不可装卸、恒可用；definition 用 item.url（编码 file://；0.x 旧条目回退 `$.localPath`，见 legacyLocalPath）+ infra/audioTags 读内嵌 tag/封面 + 旁挂 .lrc
  */
 import { exists, readFile } from '@dr.pogodin/react-native-fs';
 
 import { readTags, resolveCover } from '@/infra/audioTags';
 import { LOCAL_MEDIA_PLATFORM, mediaKey, uriToLocalPath } from '@/utils/media';
 
+import { localFileUriOf } from './legacyLocalPath';
 import { buildMethods } from './methods';
 
 import type { Plugin, PluginMethods } from './types';
@@ -31,9 +32,10 @@ export const localPluginHash = 'local-plugin-hash';
  */
 const localDefinition: PluginDefinition = {
     platform: localPluginPlatform,
-    // 本地文件音源：item.url 恒为扫描写入的编码 file://path，直接返回；无 url 则不可播
+    // 本地文件音源：item.url 恒为扫描写入的编码 file://path，直接返回（0.x 导入的旧条目回退其记录的路径）；都没有则不可播
     getMediaSource(item: MusicItem): Promise<MediaSource | null> {
-        return Promise.resolve(item.url ? { url: item.url } : null);
+        const url = localFileUriOf(item);
+        return Promise.resolve(url ? { url } : null);
     },
     getLyric(item: MusicItem): Promise<RawLyric | null> {
         return getLocalLyric(item);
@@ -45,7 +47,7 @@ const localDefinition: PluginDefinition = {
 
 /** 歌词：同名旁挂 .lrc 优先（用户手动放的覆盖内嵌），否则读内嵌 LYRICS */
 async function getLocalLyric(item: MusicItem): Promise<RawLyric | null> {
-    const uri = item.url;
+    const uri = localFileUriOf(item);
     if (!uri) {
         return null;
     }
@@ -80,11 +82,12 @@ async function getLocalLyric(item: MusicItem): Promise<RawLyric | null> {
 async function getLocalMusicInfo(
     item: MusicItem,
 ): Promise<Partial<MusicItem> | null> {
-    if (item.artwork || !item.url) {
+    const uri = localFileUriOf(item);
+    if (item.artwork || !uri) {
         return null; // 已有封面 / 无路径，无需补
     }
     // 复用 infra 封面解析（约定路径 + exists 自愈 + 在途去重）；localPlugin 无 hasCoverArt 信息、缺省总试
-    const artwork = await resolveCover(mediaKey(item), item.url);
+    const artwork = await resolveCover(mediaKey(item), uri);
     return artwork ? { artwork } : null;
 }
 
