@@ -114,7 +114,7 @@ const deps = {
         },
         subscribe: () => () => undefined,
     },
-    pluginManager: { getByMediaItem: () => undefined },
+    pluginManager: { pickSourcePlugin: () => undefined },
     localMusic: {
         addFile: () => undefined,
         subscribeFilesDeleted: (cb: (paths: readonly string[]) => void) => {

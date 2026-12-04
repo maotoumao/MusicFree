@@ -148,7 +148,7 @@ function makeDeps(): DownloadDeps {
             },
         },
         pluginManager: {
-            getByMediaItem: () => currentPlugin,
+            pickSourcePlugin: () => currentPlugin,
         },
         localMusic: {
             addFile: () => undefined,

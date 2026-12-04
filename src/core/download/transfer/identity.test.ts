@@ -1,4 +1,9 @@
-import { contentKeyOf, finalNameOf, stagingKeyOf } from './identity';
+import {
+    contentKeyOf,
+    contentKeyVia,
+    finalNameOf,
+    stagingKeyOf,
+} from './identity';
 
 import type { MediaRef, MusicItem } from '@/types';
 
@@ -30,6 +35,22 @@ describe('contentKeyOf', () => {
         expect(contentKeyOf({ platform: 'a', id: '1' }, 'standard')).not.toBe(
             contentKeyOf({ platform: 'a', id: '2' }, 'standard'),
         );
+    });
+});
+
+describe('contentKeyVia', () => {
+    const source = { resolvedQuality: 'standard' as const };
+
+    it('用条目自己的插件（或没给插件）时与 contentKeyOf 相同：旧 .part 照常续传', () => {
+        const key = contentKeyOf(ref, 'standard');
+        expect(contentKeyVia(ref, source, { platform: 'demo' })).toBe(key);
+        expect(contentKeyVia(ref, source)).toBe(key);
+    });
+
+    it('替代插件解析：换一个 contentKey，不续接原插件的 .part', () => {
+        const viaAlt = contentKeyVia(ref, source, { platform: 'alt' });
+        expect(viaAlt).toMatch(/^[0-9a-f]{64}$/);
+        expect(viaAlt).not.toBe(contentKeyOf(ref, 'standard'));
     });
 });
 

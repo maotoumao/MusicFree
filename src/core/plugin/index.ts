@@ -19,6 +19,7 @@ import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
 import { PluginImpl } from './plugin';
 import { compile, createSandboxEnv } from './sandbox';
+import { sourcePluginOf } from './sourcePlugin';
 import { PluginSourceStore } from './sourceStore';
 import { getPlugins, setPlugins } from './store';
 
@@ -510,6 +511,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     getByMediaItem(item: MediaBase): Plugin | undefined {
         return this.getByPlatform(item.platform);
     }
+    pickSourcePlugin = (item: MediaBase) => sourcePluginOf(this, item);
 
     getSearchablePlugins(type?: MediaType): Plugin[] {
         const plugins = getPlugins();

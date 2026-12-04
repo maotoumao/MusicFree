@@ -26,7 +26,7 @@ import { clamp } from '@/utils/number';
 import { resolveDownloadDir } from '../downloadPath';
 
 import { failureReasonOf } from './failure';
-import { contentKeyOf, finalNameOf, stagingKeyOf } from './identity';
+import { contentKeyVia, finalNameOf, stagingKeyOf } from './identity';
 import { resolveDownloadSource } from './source';
 import {
     clearDownloadProgress,
@@ -676,7 +676,8 @@ export class Scheduler {
         if (record?.state !== 'pending') {
             return true; // 等锁期间已被取消 / 已经在跑了：本条无需处理，可以继续看下一条
         }
-        const plugin = this.#plugins.getByMediaItem(record.item);
+        // 与播放同一规则：替代插件优先；下载记录的身份仍是原条目
+        const plugin = this.#plugins.pickSourcePlugin(record.item);
         // 源解析的超时归调度（source.ts 明确把它交给这里）：插件是第三方 JS，
         // 一个永不 settle 的 Promise 会把泵永久卡住，进而让整个队列停摆
         const source = plugin
@@ -710,7 +711,7 @@ export class Scheduler {
             this.#markFailed(key, 'sourceUnavailable');
             return true;
         }
-        const contentKey = contentKeyOf(fresh.item, source.resolvedQuality);
+        const contentKey = contentKeyVia(fresh.item, source, plugin);
         // 音质回退可能让这次解析落到与上次不同的音质，contentKey 随之改变。
         // 旧任务在原生那边还占着容量名额、路径与 `.part`，没人再认领，必须先请原生放手；
         // 表项留给 `onCanceled` 收（那时记录已换成新身份，锁内校验会自行跳过改状态）

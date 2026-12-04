@@ -18,6 +18,7 @@ import {
     persistLegacyArtwork,
     removeArtwork,
 } from './artworkStore';
+import { idsContaining } from './membership';
 import { playlistMigrations, runMigrations } from './migrations';
 import { MusicCollection } from './musicCollection';
 import {
@@ -613,6 +614,7 @@ export class Playlist
     isFavorite(ref: MediaRef): boolean {
         return this.#favorite.has(ref);
     }
+    getPlaylistIdsContaining = (ref: MediaRef) => idsContaining(this, ref);
 
     getFavoriteMusic(): readonly MusicItem[] {
         return this.#favorite.musicList;

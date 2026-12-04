@@ -32,6 +32,21 @@ export function contentKeyOf(ref: MediaRef, quality: QualityKey): string {
 }
 
 /**
+ * #708 替代插件解析出的字节未必与原插件同档相同：换了解析插件就换一个 contentKey，
+ * 不续接旧 `.part`（否则会把两份文件拼成一份）；用条目自己的插件时与 contentKeyOf 相同
+ */
+export function contentKeyVia(
+    ref: MediaRef,
+    source: { resolvedQuality: QualityKey },
+    via?: { platform: string },
+): string {
+    const key = contentKeyOf(ref, source.resolvedQuality);
+    return !via?.platform || via.platform === ref.platform
+        ? key
+        : CryptoJS.SHA256(`${key}::${via.platform}`).toString();
+}
+
+/**
  * stagingKey：`.part` 临时文件名基；contentKey 已是 SHA256 hex（天然安全文件名），直接复用
  *
  * 这个形态被原生的孤儿清理当作**所属判据**（只删 `<64 位小写 hex>.part`）——落盘目录可以是

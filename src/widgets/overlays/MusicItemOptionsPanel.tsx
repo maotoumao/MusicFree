@@ -136,7 +136,7 @@ function MusicItemOptionsPanelView({
         // 顺序要紧：close() 会级联关掉自己「上方」的子面板，必须在 picker 入栈前先关，
         // 否则会把刚开的 picker 一起级联关掉（就什么都不剩了）
         close();
-        showAddToPlaylistPanel({ items: [item] });
+        showAddToPlaylistPanel({ items: [item], markAdded: true });
     };
     // 下一首播放 = 插到当前曲之后（enqueueNext），非切歌
     const enqueueNext = () => {

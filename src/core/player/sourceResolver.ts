@@ -352,13 +352,7 @@ export class SourceResolver {
         deadline: number,
     ): Promise<Candidate | null> {
         // 1. 有效解析插件：配了替代源（且它能解析）就换成它喂同一 item，否则本插件（parser-swap，对齐 legacy）
-        const altPlatform = this.#plugins.getAlternative(item.platform);
-        const altPlugin = altPlatform
-            ? this.#plugins.getByPlatform(altPlatform)
-            : undefined;
-        const parser = altPlugin?.supportedMethods.has('getMediaSource')
-            ? altPlugin
-            : this.#plugins.getByMediaItem(item);
+        const parser = this.#plugins.pickSourcePlugin(item);
         if (parser) {
             const r = await this.#tryPluginSource(
                 parser,

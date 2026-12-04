@@ -358,6 +358,8 @@
             "other": "已加入 {count} 首，已跳过信息不完整的歌曲"
         },
         "allExist": "所选歌曲已全部在歌单中",
+        "alreadyIn": "歌曲已在歌单中",
+        "alreadyInLabel": "已加入",
         "createdAddFailed": "歌单已创建，但歌曲加入失败"
     },
     "recommendTagPanel": {
