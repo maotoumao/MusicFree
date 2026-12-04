@@ -66,14 +66,14 @@ function hiddenAncestorOf(renderer: ReactTestRenderer) {
 }
 
 describe('ListItem 开关行的读屏焦点', () => {
-    it('传 checked 时整行按开关播报并带开关状态', () => {
+    it('传 accessibilityChecked 时整行按开关播报并带开关状态', () => {
         const renderer = render(
             <ListItem
                 title={<Text>标题</Text>}
                 trailing={trailingSwitch}
                 trailingInline
                 onPress={() => {}}
-                checked
+                accessibilityChecked
                 accessibilityLabel="标题"
             />,
         );
@@ -82,7 +82,7 @@ describe('ListItem 开关行的读屏焦点', () => {
         expect(row.props.accessibilityState).toMatchObject({ checked: true });
     });
 
-    it('不传 checked 时仍是按钮，状态里没有 checked', () => {
+    it('不传 accessibilityChecked 时仍是按钮，状态里没有 checked', () => {
         const renderer = render(
             <ListItem
                 title={<Text>标题</Text>}
@@ -102,7 +102,7 @@ describe('ListItem 开关行的读屏焦点', () => {
                 trailing={trailingSwitch}
                 trailingInline
                 onPress={() => {}}
-                checked={false}
+                accessibilityChecked={false}
                 accessibilityLabel="标题"
             />,
         );
