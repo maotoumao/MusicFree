@@ -106,7 +106,8 @@
         "operationFailed": "Operation failed",
         "playback": {
             "invalidItem": "This song can’t be played",
-            "cellularBlocked": "Playback over mobile data is turned off"
+            "cellularBlocked": "Playback over mobile data is turned off",
+            "localFileUnavailable": "Can't play. If the file is missing, rescan in Local Music. It may also be damaged or in an unsupported format."
         },
         "download": {
             "addedToQueue": "Added to the download queue",

@@ -105,7 +105,8 @@
         "operationFailed": "操作失敗",
         "playback": {
             "invalidItem": "無法播放此歌曲",
-            "cellularBlocked": "已關閉行動網路播放"
+            "cellularBlocked": "已關閉行動網路播放",
+            "localFileUnavailable": "無法播放。若找不到檔案，可在「本機音樂」重新掃描。也可能是格式不支援或檔案損毀。"
         },
         "download": {
             "addedToQueue": "已加入下載佇列",
