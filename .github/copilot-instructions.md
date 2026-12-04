@@ -3,7 +3,7 @@
 ## 项目背景
 
 - **插件化音乐播放器**：插件（JS 模块）提供音源/歌词/榜单等，原生负责播放。
-- 技术栈：React Native 0.88 **New Architecture**，纯 RN CLI（bare 工程，原生目录手动维护）；**不做 Expo 托管/CNG，但可按需把成熟的 `expo-*` 模块当第三方库用**（经 `expo-modules-core` 集成，如 `expo-file-system`）；自研 Audio SDK（Media3/ExoPlayer）替代 react-native-track-player。
+- 技术栈：React Native 0.88 **New Architecture**，bare 工程（原生目录手动维护），JS 打包与开发服务器走 Expo CLI（`expo export:embed` / `expo start`）；**不做 Expo 托管/CNG，但可按需把成熟的 `expo-*` 模块当第三方库用**（经 `expo-modules-core` 集成，如 `expo-file-system`）；自研 Audio SDK（Media3/ExoPlayer）替代 react-native-track-player。
 - 本仓库是旧版 `MusicFreeLegacy` 的**完全重写**，目标是抛弃历史包袱、结构清晰健壮。旧版仅作功能参照，勿照抄其实现。
 
 ## 架构规范（权威）
@@ -90,7 +90,7 @@
 - 包名/applicationId/namespace = `fun.upup.musicfree`（Android 与 iOS 一致）。
 - Kotlin `package` 声明中 `fun` 是硬关键字，**必须加反引号**：`` package `fun`.upup.musicfree ``；目录名用 `fun` 无需转义。
 - release 签名走 `android/keystore.properties`（**含密码，勿读取/打印**）。
-- 本项目是 **bare 工程、非 Expo 托管（无 CNG）**；**允许按需把 `expo-*` 模块当第三方库用**（先集成 `expo-modules-core` 基建，再 `expo install <mod>`）。原生工程（settings.gradle / Podfile / MainApplication）**手动维护** + expo-modules autolinking，勿照抄旧版 Expo 托管/babel 配置。
+- 本项目是 **bare 工程、非 Expo 托管（无 CNG）**；**允许按需把 `expo-*` 模块当第三方库用**（先集成 `expo-modules-core` 基建，再 `expo install <mod>`）。原生工程（settings.gradle / Podfile / MainApplication）**手动维护** + expo-modules autolinking，勿照抄旧版 Expo 托管/babel 配置。JS 打包必须走 Expo CLI（Android `react { bundleCommand = "export:embed" }`、iOS `ios/bundle-with-expo.sh`）：expo 运行时依赖的 polyfill（如 `ReadableStream`）只在 Expo CLI 里注入，`react-native bundle` 打出的包会缺，勿改回，也勿在 metro.config 手补。
 
 ## 插件系统
 
@@ -101,13 +101,14 @@
 
 项目根目录维护单一 `changelog.md`，遵循 [Keep a Changelog](https://keepachangelog.com/) + 语义化版本，中文书写。
 
-- **记什么**：只记终端用户能感知的变更（新功能、行为变化、Bug 修复、破坏性变更）。纯重构/测试/构建/依赖升级等用户感知不到的变更**不记**。
+- **记什么**：① 终端用户能感知的变更（新功能、行为变化、Bug 修复、破坏性变更）；② 关键性的技术变更（架构迭代、打包/构建链路切换、运行时或核心依赖的大版本迁移等影响贡献者与后续维护的），写进 `### 变更`。日常重构、测试、小的依赖升级**不记**。
+- **不重复**：同一个 `[Unreleased]` 周期内，后一次提交改动了前一次已记录的内容（再调整、修复刚引入的问题、改回），就**改写原条目、只描述最终结果**，不追加新条目；修复尚未发布的改动自己引入的问题不单独记。
 - **写到哪**：日常一律写入顶部 `## [Unreleased]`；已发布的版本节**只读永不修改**。小节用 `### 新增 / 变更 / 修复 / 移除 / 破坏性变更`（按需出现）。
-- **门控**：整个任务（非每子任务）含用户可见变更时，报告完成前必须更新 `[Unreleased]`。
+- **门控**：整个任务（非每子任务）含上述要记的变更时，报告完成前必须更新 `[Unreleased]`。
 
 ## 完成后代码审查
 
-完成一项编码任务后，调用 `code-review` 子代理做资深级审查；审查需同时确认 **Changelog 门控**（含用户可见变更则 `[Unreleased]` 已按规范更新）。修完发现的问题再报告完成。
+完成一项编码任务后，调用 `code-review` 子代理做资深级审查；审查需同时确认 **Changelog 门控**（含要记的变更则 `[Unreleased]` 已按规范更新、且无重复条目）。修完发现的问题再报告完成。
 
 **调 `code-review` 前必须先跑 lint 并全绿**（改了原生 Kotlin/Swift 除外）：`npx tsc --noEmit`、`npx eslint .`、`npm run depcruise` 三样无 error 才提审（warning 可接受）。别让 reviewer 花精力挑机器能自动逮的问题。
 
