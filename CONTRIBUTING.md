@@ -29,7 +29,8 @@
 git submodule update --init --recursive   # 拉取 TagLib 等原生子模块
 npm ci
 npx tsc --noEmit && npm run lint && npm run depcruise && npx jest
-npm run android
+npm start          # 开发服务器（expo），保持运行
+npm run android    # 另开一个终端
 ```
 
 需要 Node.js 22（≥ 22.22.1）、JDK 17、Android SDK（版本见 `android/build.gradle`）。
@@ -59,7 +60,8 @@ The plugin protocol is a public contract. Suggestions should preserve existing f
 git submodule update --init --recursive   # Fetch native submodules such as TagLib
 npm ci
 npx tsc --noEmit && npm run lint && npm run depcruise && npx jest
-npm run android
+npm start          # dev server (expo), keep it running
+npm run android    # in another terminal
 ```
 
 Requires Node.js 22 (≥ 22.22.1), JDK 17 and the Android SDK (see `android/build.gradle` for versions).

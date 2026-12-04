@@ -125,7 +125,8 @@ Requires Node.js 22 (≥ 22.22.1), JDK 17 and the Android SDK (see `android/buil
 ```bash
 git submodule update --init --recursive
 npm ci
-npm run android
+npm start          # dev server (expo), keep it running
+npm run android    # in another terminal
 ```
 
 Checks: `npx tsc --noEmit`, `npm run lint`, `npm run depcruise`, `npx jest`.

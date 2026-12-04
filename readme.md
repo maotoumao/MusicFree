@@ -131,7 +131,8 @@
 ```bash
 git submodule update --init --recursive
 npm ci
-npm run android
+npm start          # 开发服务器（expo），保持运行
+npm run android    # 另开一个终端
 ```
 
 提交前的检查：`npx tsc --noEmit`、`npm run lint`、`npm run depcruise`、`npx jest`。
