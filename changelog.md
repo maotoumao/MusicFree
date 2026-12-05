@@ -6,13 +6,6 @@
 
 ## [Unreleased]
 
-### 变更
-
-- 输入版本号后，可一键整理更新日志、更新项目版本号，并构建和发布新版本。
-- Issue 连续 60 天无活动时会被标记为 stale，再过 14 天仍无活动则自动关闭。
-
-## [1.0.1] - 2026-12-04
-
 ### 新增
 
 - 支持通过 `musicfree://install` 链接或用 MusicFree 打开 `.js` 文件安装插件，安装前会先确认。
@@ -20,6 +13,8 @@
 
 ### 变更
 
+- 输入版本号后，可一键整理更新日志、更新项目版本号，并构建和发布新版本。
+- Issue 连续 60 天无活动时会被标记为 stale，再过 14 天仍无活动则自动关闭。
 - JS 打包从 React Native CLI 改为 Expo CLI，Android 和 iOS 构建均使用 `expo export:embed`。本地调试先运行 `npm start`（`expo start`），再另开终端运行 `npm run android` 或 `npm run ios`。
 
 ### 修复
