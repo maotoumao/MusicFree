@@ -23,6 +23,12 @@ jest.mock('./fileStore', () => ({
     pruneCustomLyricTemps: jest.fn(async () => undefined),
 }));
 
+// 0.x 上传歌词兼容要读盘：这里恒当没有，另见 legacyUploadedLyric.test.ts
+jest.mock('./legacyUploadedLyric', () => ({
+    readLegacyUploadedLyric: jest.fn(async () => null),
+    removeLegacyUploadedLyric: jest.fn(async () => undefined),
+}));
+
 // 超时走原生 background timer；这里不触发，等同直通
 jest.mock('@/infra/timer', () => ({
     delay: () => new Promise<void>(() => {}),

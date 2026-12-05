@@ -34,6 +34,10 @@ jest.mock('@/native/appWidget', () => {
         },
     };
 });
+jest.mock('@/core/lyric/legacyUploadedLyric', () => ({
+    readLegacyUploadedLyric: jest.fn(async () => null),
+    removeLegacyUploadedLyric: jest.fn(async () => undefined),
+}));
 jest.mock('@/core/lyric/fileStore', () => ({
     readCachedLyric: jest.fn(async () => ({ kind: 'absent' })),
     readCustomLyric: jest.fn(async () => null),

@@ -10,6 +10,7 @@ import {
     writeCachedMiss,
     writeCustomLyric,
 } from './fileStore';
+import { removeLegacyUploadedLyric } from './legacyUploadedLyric';
 import { currentLineAtom, lyricAtom } from './store';
 
 import { Lyric, LYRIC_MAX_LENGTH } from '.';
@@ -35,6 +36,12 @@ jest.mock('./fileStore', () => ({
     deleteCustomLyric: jest.fn(async () => undefined),
     pruneLyricCache: jest.fn(async () => undefined),
     pruneCustomLyricTemps: jest.fn(async () => undefined),
+}));
+
+// 0.x 上传歌词兼容要读盘：这里恒当没有，另见 legacyUploadedLyric.test.ts
+jest.mock('./legacyUploadedLyric', () => ({
+    readLegacyUploadedLyric: jest.fn(async () => null),
+    removeLegacyUploadedLyric: jest.fn(async () => undefined),
 }));
 
 // 超时走原生 background timer；单测中由用例调 fireTimeouts 显式触发，不触发则等同直通
@@ -457,8 +464,9 @@ describe('Lyric 管理器', () => {
         ]);
         expect(h.getStored(music('1'))).toBeUndefined();
         expect(atomStore.get(lyricAtom).origin).toEqual({ kind: 'plugin' });
-        // 关联与自定义一并清
+        // 关联与自定义一并清，0.x 上传的歌词也删（否则恢复后又回到旧上传词）
         expect(mockDeleteCustom).toHaveBeenCalled();
+        expect(removeLegacyUploadedLyric).toHaveBeenCalledWith(music('1'));
     });
 
     it('解除关联的异步回退期间进度事件不残留旧当前行', async () => {
