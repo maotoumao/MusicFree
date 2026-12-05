@@ -2235,3 +2235,70 @@ describe('SlotController · 外部控制器点播', () => {
         expect(result).toEqual({ status: 'failed' });
     });
 });
+
+describe('SlotController · 预取拉源失败', () => {
+    function prefetchFails() {
+        return jest
+            .fn()
+            .mockResolvedValueOnce({ ok: true, source: okSource })
+            .mockResolvedValueOnce({ ok: false, reason: 'unavailable' })
+            .mockResolvedValue({ ok: true, source: okSource });
+    }
+
+    it('用户切到预取失败的下一首：不复用那次失败，换新身份重拉源', async () => {
+        const resolve = prefetchFails();
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            { resolve } as unknown as Partial<SourceResolver>,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        await capturedResolveSource()(lastSetAudio().item);
+        const next = lastSetAudio().next as AudioItem;
+        await capturedResolveSource()(next); // 预取失败
+        await flush();
+
+        await controller.skipToNext();
+        const current = lastSetAudio().item;
+        expect(current).toMatchObject({ id: 'b' });
+        expect(current.slotId).not.toBe(next.slotId);
+        await expect(capturedResolveSource()(current)).resolves.toBeTruthy();
+        expect(resolve).toHaveBeenCalledTimes(3);
+        expect(hooks.onError).not.toHaveBeenCalled();
+    });
+
+    it('自然晋升到预取失败的那首：原生补发的解析错误重拉一次，不直接判失败', async () => {
+        const resolve = prefetchFails();
+        const { controller, hooks } = makeController(
+            RepeatMode.Queue,
+            { resolve } as unknown as Partial<SourceResolver>,
+            makeQueue([A, B, track('c')]),
+        );
+        await controller.setup();
+        await controller.play(A);
+        const ended = lastSetAudio().item;
+        await capturedResolveSource()(ended);
+        const promoted = lastSetAudio().next as AudioItem;
+        await capturedResolveSource()(promoted); // 预取失败
+        await flush();
+        engine.setAudio.mockClear();
+
+        capturedAudioEnd()(ended, promoted);
+        capturedError()({ code: 'E_RESOLVE', item: promoted });
+        await flush();
+
+        const reloaded = lastSetAudio();
+        expect(reloaded.item).toMatchObject({ id: 'b' });
+        expect(reloaded.item.slotId).not.toBe(promoted.slotId);
+        expect(hooks.onError).not.toHaveBeenCalled();
+
+        // 重拉后仍失败：只重拉一次，照常按出错策略处理
+        capturedError()({ code: 'E_RESOLVE', item: reloaded.item });
+        await flush();
+        expect(hooks.onError).toHaveBeenCalledWith({
+            code: 'sourceUnavailable',
+            item: B,
+        });
+    });
+});
