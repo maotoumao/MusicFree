@@ -103,6 +103,8 @@ export class SlotController {
     readonly #retried = new Set<string>();
     /** 作为次曲被流量闸拦下的 load（slotId）；见 #onCellularBlocked */
     readonly #cellularBlockedSlots = new Set<number>();
+    /** 预取拉源失败的次曲 load（slotId）：原生切过去会复用这次失败、不再拉源，故切歌换新身份、晋升后的 E_RESOLVE 重拉一次 */
+    readonly #prefetchFailedSlots = new Set<number>();
     /** 出错延迟跳的取消句柄（可取消：用户命令 / 暂停 / seek / dispose 时取消） */
     #skipAbort: AbortController | null = null;
     /**
@@ -436,9 +438,15 @@ export class SlotController {
         if (!outcome.ok) {
             if (outcome.reason === 'cellularBlocked') {
                 this.#onCellularBlocked(match.slot.slotId);
+            } else if (match.which === 'next') {
+                this.#rememberSlot(
+                    this.#prefetchFailedSlots,
+                    match.slot.slotId,
+                );
             }
             return null;
         }
+        this.#prefetchFailedSlots.delete(match.slot.slotId);
         const resolved = outcome.source;
         const builtType = audioItem.streamType ?? StreamType.Progressive;
         if (resolved.streamType !== builtType) {
@@ -713,10 +721,12 @@ export class SlotController {
             return;
         }
         // 目标正是已预取的 #next（非 Single 前进常见）→ 复用其 slot 保 slotId 一致 → Android 快路径无缝
+        // 预取时拉源失败的不复用：复用会把那次失败原样带过来，换新身份当场重拉
         if (
             delta > 0 &&
             this.#next &&
-            isSameMediaRef(this.#next.item, target)
+            isSameMediaRef(this.#next.item, target) &&
+            !this.#prefetchFailedSlots.has(this.#next.slotId)
         ) {
             await this.#advanceToPrefetched();
         } else {
@@ -770,7 +780,9 @@ export class SlotController {
         }
         const retryable =
             code === AudioErrorCode.Source ||
-            code === AudioErrorCode.Unsupported;
+            code === AudioErrorCode.Unsupported ||
+            (code === AudioErrorCode.Resolve &&
+                this.#prefetchFailedSlots.delete(slot.slotId));
         if (retryable && !this.#retried.has(cacheKey)) {
             this.#retried.add(cacheKey);
             this.#cache.invalidate(cacheKey); // 失效源 → 重解析拿新鲜结果
@@ -973,7 +985,7 @@ export class SlotController {
     #onCellularBlocked(slotId: number): void {
         this.#reconcile(async () => {
             if (this.#next?.slotId === slotId) {
-                this.#rememberCellularBlocked(slotId);
+                this.#rememberSlot(this.#cellularBlockedSlots, slotId);
                 await audioEngine.setNext(null);
                 return;
             }
@@ -981,14 +993,14 @@ export class SlotController {
         });
     }
 
-    /** 记下被流量闸拦下的次曲 load；顺手清掉已不在两槽里的旧记录，集合至多两项 */
-    #rememberCellularBlocked(slotId: number): void {
-        for (const id of this.#cellularBlockedSlots) {
+    /** 记下某次次曲 load（流量闸拦下 / 预取拉源失败）；顺手清掉已不在两槽里的旧记录，集合至多两项 */
+    #rememberSlot(slots: Set<number>, slotId: number): void {
+        for (const id of slots) {
             if (id !== this.#current?.slotId && id !== this.#next?.slotId) {
-                this.#cellularBlockedSlots.delete(id);
+                slots.delete(id);
             }
         }
-        this.#cellularBlockedSlots.add(slotId);
+        slots.add(slotId);
     }
 
     /** 流量闸拦下当前曲：上报、停在本曲（slotId 不是当前曲或已停止则不动） */
