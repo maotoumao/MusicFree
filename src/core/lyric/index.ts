@@ -23,6 +23,11 @@ import {
     writeCustomLyric,
 } from './fileStore';
 import { canFetchLyric } from './legacyCompat';
+import {
+    readLegacyUploadedLyric,
+    removeLegacyUploadedLyric,
+} from './legacyUploadedLyric';
+import { readLocalFileLyric } from './localFileLyric';
 import { findActiveLine, parseLyric } from './parser';
 import {
     NO_ACTIVE_LINE,
@@ -32,6 +37,7 @@ import {
     setLyricState,
     subscribeLyricContent as subscribeContent,
 } from './store';
+import { toStoredText } from './storedText';
 
 import type {
     EffectiveLyric,
@@ -90,22 +96,6 @@ const UNAVAILABLE_STATE: LyricState = {
     timed: false,
     origin: PLUGIN_ORIGIN,
 };
-
-/**
- * 把插件返回的原始歌词归一为可落盘的文本；解析不出可显示的行时返回 null
- *
- * 判「到底有没有词」必须真解析一次，不能只看 rawLrc 非空：插件可能返回一串空白，
- * 或只有 [ti:]/[ar:] 标签的空壳。把这些当成有词缓存下来，之后每次都是空白画布且不再联网
- */
-function toStoredText(raw: RawLyric | null): LyricText | null {
-    const rawLrc = typeof raw?.rawLrc === 'string' ? raw.rawLrc : '';
-    const translation =
-        typeof raw?.translation === 'string' ? raw.translation : undefined;
-    if (parseLyric(rawLrc, { translation }).lines.length === 0) {
-        return null;
-    }
-    return translation === undefined ? { rawLrc } : { rawLrc, translation };
-}
 
 /**
  * 由存储的覆盖标记推出来源，用于取词落地前先标注 loading 态
@@ -410,8 +400,16 @@ export class Lyric implements ILyric {
                 origin: { kind: 'associated', musicItem: override.musicItem },
             };
         }
+        // 0.x 上传的歌词 > 插件词 > 本机文件的歌词（第一、三项是 0.x 兼容，见各兼容模块）
         return {
-            text: await this.#resolvePluginLyric(item),
+            text:
+                (await readLegacyUploadedLyric(item)) ??
+                (await this.#resolvePluginLyric(item)) ??
+                (await readLocalFileLyric(
+                    item,
+                    this.#mediaMeta,
+                    this.#pluginManager,
+                )),
             origin: PLUGIN_ORIGIN,
         };
     }
@@ -546,7 +544,10 @@ export class Lyric implements ILyric {
         // 关联与手工编辑一并清；文件删不掉也无碍，没有来源指向它，读不到就是读不到
         // 与重取并发：标记已清，取词不会再读到这个文件；且重取的失效动作必须同步发生，
         // 不能等在删文件之后，否则间隙里的进度事件仍会按旧时间轴发布当前行
-        const removal = deleteCustomLyric(target);
+        const removal = Promise.all([
+            deleteCustomLyric(target),
+            removeLegacyUploadedLyric(target),
+        ]);
         // 恢复的正是当前播放歌 → 立即重取重渲染（回落插件默认词）；非当前歌只清除
         // 重取要联网、可能很久，不等它：持久化完成即结算，调用方（编辑页）不被插件拖住
         this.#refetchIfCurrent(target).catch(() => {});

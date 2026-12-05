@@ -10,6 +10,12 @@ import { isRecord } from '@/utils/guards';
 import { isQualityKey } from '@/utils/media';
 import { isSameFilePath } from '@/utils/path';
 
+import {
+    hasLegacyAssociation,
+    legacyAssociatedOverride,
+    withoutLegacyAssociation,
+} from './legacyLyricOverride';
+
 import type { LyricOverride, MediaRef, MusicItem, QualityKey } from '@/types';
 
 /**
@@ -55,7 +61,7 @@ export interface IMediaMeta {
     getLyricOffset(ref: MediaRef): number;
     /** 写入手动歌词时间轴偏移（秒）；合并记录并保留同一记录中的其他字段 */
     setLyricOffset(ref: MediaRef, seconds: number): void;
-    /** 读取用户指定的歌词来源；未指定返回 undefined */
+    /** 读取用户指定的歌词来源（新字段缺失时回退 0.x 的关联，见 legacyLyricOverride）；未指定返回 undefined */
     getLyricOverride(ref: MediaRef): LyricOverride | undefined;
     /** 写入用户指定的歌词来源（合并保留其它字段）；返回是否落库（ref 无效 / 形状非法 / 序列化失败返 false） */
     setLyricOverride(ref: MediaRef, override: LyricOverride): boolean;
@@ -128,7 +134,7 @@ function rememberPlatforms(platforms: readonly string[]): string[] {
 
 /**
  * 持久化的媒体富信息；沿用 legacy 的 downloadData / localPath / lyricOffset 冻结字段名，无需迁移
- * lyricOverride 是新版才有的本地字段（legacy 无对应），只在本机使用、不参与跨端 wire
+ * lyricOverride 是新版的本地字段（0.x 的关联存在 associatedLrc，读取兼容见 legacyLyricOverride），只在本机使用、不参与跨端 wire
  * 本地扫描写 localPath（与 legacy 同字段）；下载路径走 downloadData.path，读取时下载优先
  */
 interface StoredMediaMeta {
@@ -344,8 +350,10 @@ export class MediaMeta implements IMediaMeta, IMediaMetaTransfer {
     }
 
     getLyricOverride(ref: MediaRef): LyricOverride | undefined {
-        const stored = this.#read(ref)?.lyricOverride;
-        return isLyricOverride(stored) ? stored : undefined;
+        const stored = this.#read(ref);
+        return isLyricOverride(stored?.lyricOverride)
+            ? stored.lyricOverride
+            : legacyAssociatedOverride(stored);
     }
 
     setLyricOverride(ref: MediaRef, override: LyricOverride): boolean {
@@ -370,11 +378,15 @@ export class MediaMeta implements IMediaMeta, IMediaMetaTransfer {
             `${MEDIA_EXTRA_STORE_PREFIX}${ref.platform}`,
         );
         const stored = getObject<StoredMediaMeta>(store, ref.id);
-        if (!stored || stored.lyricOverride === undefined) {
+        if (
+            !stored ||
+            (stored.lyricOverride === undefined &&
+                !hasLegacyAssociation(stored))
+        ) {
             return;
         }
-        // 只清 lyricOverride，保留 downloadData / localPath / lyricOffset 等
-        const next = { ...stored };
+        // 只清 lyricOverride（及 0.x 的关联字段），保留 downloadData / localPath / lyricOffset 等
+        const next = withoutLegacyAssociation(stored);
         delete next.lyricOverride;
         setObject(store, ref.id, next);
     }
