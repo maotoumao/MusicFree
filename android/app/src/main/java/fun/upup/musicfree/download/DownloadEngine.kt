@@ -952,6 +952,13 @@ object DownloadEngine {
         if (now - attempt.lastEmitMs >= progressIntervalMs) {
             attempt.lastEmitMs = now
             emitSafely { it.onProgress(attempt.taskId, attempt.attemptId, attempt.downloaded, attempt.total) }
+            synchronized(fgsLock) { // 锁内且服务在运行才刷通知，见 notifyProgress
+                val ctx = appContext
+                if (serviceRunning && ctx != null) {
+                    val running = active.values.filter { it.phase.get() === Phase.Active }
+                    MusicFreeDownloadService.notifyProgress(ctx, running.map { it.downloaded to it.total })
+                }
+            }
         }
     }
 

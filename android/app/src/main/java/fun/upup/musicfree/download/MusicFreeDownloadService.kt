@@ -9,8 +9,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
+import java.util.Locale
 
 /**
  * 下载前台服务（A1）：仅在存在活动下载时运行，用于保活进程并满足 Android 后台数据传输要求
@@ -62,6 +64,9 @@ class MusicFreeDownloadService : Service() {
         private const val CHANNEL_ID = "musicfree_download"
         private const val NOTIFICATION_ID = 0x4d46 // 'MF'
         private const val ACTION_STOP = "fun.upup.musicfree.download.STOP"
+        /** 进度刷新节流：多任务各自每秒上报一次，合并成约每秒刷一次通知（略小于上报间隔，免得单任务时隔拍跳过），避开系统的通知频率限制 */
+        private const val NOTIFY_INTERVAL_MS = 900L
+        @Volatile private var lastNotifyMs = 0L
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -97,13 +102,44 @@ class MusicFreeDownloadService : Service() {
             }
         }
 
-        private fun buildNotification(context: Context): Notification =
-            NotificationCompat.Builder(context, CHANNEL_ID)
-                // 引导态仅显示语言中立品牌标题；下载中的本地化文案由 A4 的 setNotificationContext 提供
+        /**
+         * 把下载进度刷进前台通知（每项为一个进行中任务的 已下载 / 总字节，总字节未知为负）
+         * 调用方须持引擎的前台服务锁、且服务仍在运行：停服后再发同 ID 通知会留下一条清不掉的常驻通知
+         */
+        fun notifyProgress(context: Context, tasks: List<Pair<Long, Long>>) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastNotifyMs < NOTIFY_INTERVAL_MS) return
+            lastNotifyMs = now
+            val downloaded = tasks.sumOf { it.first }
+            val total = if (tasks.isEmpty() || tasks.any { it.second <= 0 }) -1L else tasks.sumOf { it.second }
+            try {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.notify(NOTIFICATION_ID, buildNotification(context, downloaded, total))
+            } catch (_: Exception) {
+                // 通知权限被收回等：进度展示失败不影响下载
+            }
+        }
+
+        /** 标题为语言中立品牌串；正文只放百分比与大小（不需要译文），本地化文案留给 A4 的 setNotificationContext */
+        private fun buildNotification(context: Context, downloaded: Long = 0L, total: Long = -1L): Notification {
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle("MusicFree")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build()
+            if (total > 0) {
+                val percent = (downloaded * 100 / total).toInt().coerceIn(0, 100)
+                builder.setProgress(100, percent, false)
+                    .setContentText("$percent% · ${megabytes(downloaded)} / ${megabytes(total)}")
+            } else {
+                // 总大小未知（或尚未拿到响应头）：不确定进度条，有数据后显示已下载大小
+                builder.setProgress(0, 0, true)
+                if (downloaded > 0) builder.setContentText(megabytes(downloaded))
+            }
+            return builder.build()
+        }
+
+        private fun megabytes(bytes: Long): String = String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0)
     }
 }
