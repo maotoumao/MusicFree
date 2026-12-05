@@ -1,8 +1,7 @@
 name: Android Native Cache
 
 # 预热 Android 原生编译（各模块各 ABI 的 C++）的 ccache，让 Build Android 少编约 20 分钟。
-# Build Android 平时由推 tag 触发，tag 上存的缓存别的 tag 读不到；所以由本工作流在 master 上编一遍原生代码并保存，
-# tag 与手动构建都能读到。只在可能改动原生代码的提交上运行（依赖、Codegen 规格、android/、cpp/、构建 action）。
+# 由本工作流在 master 上提前编一遍原生代码并保存，发版与手动构建都能读到。只在可能改动原生代码的提交上运行（依赖、Codegen 规格、android/、cpp/、构建 action）。
 # 只读令牌、不绑定环境、不签名、不出 APK；缓存的 key 与 Build Android 的 release / all 构建相同，见 .github/actions/build-android。
 on:
   push:
@@ -30,7 +29,10 @@ concurrency:
 jobs:
   warm:
     name: Warm Android native cache
-    if: github.repository == 'maotoumao/MusicFree'
+    # 推送时自动运行；手动运行只放行仓库拥有者
+    if: >-
+      github.repository == 'maotoumao/MusicFree' &&
+      (github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

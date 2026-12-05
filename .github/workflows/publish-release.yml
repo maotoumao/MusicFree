@@ -1,34 +1,39 @@
 name: Publish Release
+run-name: 发布 ${{ inputs.tag }}
 
-# 从已通过验证的 "Build Android" 运行中拉取 release APK 产物，发布到 GitHub Release，
-# 随后调用 "Sync R2" 同步到 Cloudflare R2 并更新清单。整体流程与契约见 scripts/release/DISTRIBUTION.md。
-# 与构建解耦，确保发布的二进制与冒烟测试过的是完全同一份签名产物。
+# 从 Build Android 的 release 产物发布 GitHub Release，随后调用 "Sync R2" 同步到 Cloudflare R2 并更新清单。
+# 整体流程与契约见 scripts/release/DISTRIBUTION.md。发布的二进制与构建出来的是同一份签名产物。
 #
 # 触发方式：
-#   - 手动（只能从 master 触发，r2-sync 环境只允许 master 与 tag v*）：填 Build Android 的 run_id 与 tag。
-#   - 自动：推 tag v* 触发的 Build Android 成功后自动排队，tag 即该 tag（排队期间 tag 被删则失败）。
-#     workflow_run 只认默认分支上的本文件，本文件须先合入 master。
+#   - 被 "Release New Version" 调用（日常发版走这条）：发布同一次运行里构建的产物。
+#   - 手动（只能从 master 触发，r2-sync 环境只允许 master）：填一次手动 Build Android 的 run_id 与 tag，
+#     用于把冒烟测试过的包原样发布，或补发。
 #   预发布只看版本号：带 "-"（如 1.1.0-beta.1）即预发布，不写 release/version.json。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）与发版 bot（maotoumao[bot]）可执行：本次运行的 actor 与
-#     triggering_actor（重跑者）都须是二者之一，被发布的 Build Android 运行的发起人与重跑者也是。
-#   - 绑定 github-release 环境，在仓库后台给它配置必需审批人，对外发版前人工放行。
-#     不要勾选 "Prevent self-review"：仓库拥有者自己触发、自己审批时，勾上会卡住。
-#     该环境须事先建好：工作流引用不存在的环境时 GitHub 会自动创建一个不带任何保护的同名环境。
+#   - 只有仓库拥有者（github.repository_owner）能执行：本次运行的 actor 与 triggering_actor（重跑者）都须是拥有者，
+#     手动填 run_id 时被发布的 Build Android 运行的发起人与重跑者也是。不设审批。
 #   - 固定只下载 musicfree-android-release 产物，避免误发 debug 包。
 #   - 同一 tag 重发时，已有同名附件的内容必须一致，否则失败（安装包发布后不可变，要改就发新版本）。
 #
 # 更新清单（release/version.json，App 更新检查从 master 读取，0.x 也读）：
 #   - 只为正式版生成。
 #   - 在创建 Release 之前用 master 当前清单试生成一次做校验；真正写入由 Sync R2 在安装包上传到 R2 之后完成，
-#     由发版 bot 开 PR 合入 master（master 不收直推），保证 App 提示升级时安装包已可下载。
+#     由发版 bot 开 PR 合入 master，保证 App 提示升级时安装包已可下载。
 #   - 下载地址第一位是官网下载页（仓库变量 DOWNLOAD_PAGE_URL，默认 https://musicfree.catcat.work/download），
 #     App 会直接打开它：校验时要求当场可达，下载页上线前不要发正式版。
 #   - 正式版必须带齐 5 个 APK（arm64-v8a / armeabi-v7a / x86_64 / x86 / universal），下载页按此推荐。
-#   - 草稿不同步，也不能填额外下载地址（草稿转正时拿不到这些输入）；草稿在网页上发布后 Sync R2 由 release 事件触发
-#     （前提是该 tag 的提交里已有 sync-r2.yml，否则手动运行 Sync R2）。
+#   - 草稿不同步，也不能填额外下载地址（草稿转正时拿不到这些输入）；草稿在网页上发布后从 master 手动运行 Sync R2。
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      build_sha:
+        description: '本次运行里构建的提交'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       run_id:
@@ -52,45 +57,32 @@ on:
         description: '更新清单的额外下载地址（https，空格分隔，排在下载页之后、Release 页之前）'
         required: false
         type: string
-  workflow_run:
-    workflows: [Build Android]
-    types: [completed]
 
 permissions:
   contents: write
   actions: read
 
 env:
-  RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
-  TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
-  RELEASE_NAME: ${{ inputs.name || inputs.tag || github.event.workflow_run.head_branch }}
-  PRERELEASE: ${{ contains(inputs.tag || github.event.workflow_run.head_branch, '-') }}
-  DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
+  # 被调用时产物在本次运行里
+  RUN_ID: ${{ inputs.run_id || github.run_id }}
+  BUILD_SHA: ${{ inputs.build_sha || '' }}
+  TAG: ${{ inputs.tag }}
+  RELEASE_NAME: ${{ inputs.name || inputs.tag }}
+  PRERELEASE: ${{ contains(inputs.tag, '-') }}
+  DRAFT: ${{ inputs.draft == true }}
   EXTRA_URLS: ${{ inputs.extra_download_urls || '' }}
-  # 发版 bot：可以和仓库拥有者一样触发发布
-  RELEASE_BOT: 'maotoumao[bot]'
   DOWNLOAD_PAGE: ${{ vars.DOWNLOAD_PAGE_URL || 'https://musicfree.catcat.work/download' }}
-  # 与 Build / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
+  # 与 Release New Version / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
   TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
 
 jobs:
   publish:
     name: Publish GitHub Release
-    if: >-
-      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'workflow_run' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        startsWith(github.event.workflow_run.head_branch, 'v') &&
-        (github.event.workflow_run.actor.login == github.repository_owner || github.event.workflow_run.actor.login == 'maotoumao[bot]') &&
-        (github.event.workflow_run.triggering_actor.login == github.repository_owner || github.event.workflow_run.triggering_actor.login == 'maotoumao[bot]')))
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: github-release
     concurrency:
-      group: publish-release-${{ inputs.tag || github.event.workflow_run.head_branch }}
+      group: publish-release-${{ inputs.tag }}
       cancel-in-progress: false
     outputs:
       tag: ${{ env.TAG }}
@@ -101,13 +93,13 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          # 被调用的 Sync R2 继承本次运行的 ref，r2-sync 环境只放行默认分支与 tag v*
+          # 被调用的 Sync R2 继承本次运行的 ref，r2-sync 环境只放行默认分支
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]; then
             echo "::error::Run Publish Release from ${DEFAULT_BRANCH}; Sync R2 cannot use the r2-sync environment from ${GITHUB_REF}."
             exit 1
           fi
           if [ "$DRAFT" = "true" ] && [ -n "$EXTRA_URLS" ]; then
-            echo "::error::Drafts cannot carry extra_download_urls: publishing the draft later triggers Sync R2 without them. Publish directly, or edit release/version.json on master after publishing the draft."
+            echo "::error::Drafts cannot carry extra_download_urls: the manual Sync R2 run after publishing the draft does not get them. Publish directly, or pass them to that Sync R2 run."
             exit 1
           fi
 
@@ -117,77 +109,61 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "::error::run_id must be a numeric workflow run ID, got: ${RUN_ID}"
-            exit 1
-          fi
           if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
             echo "::error::Tag must look like v1.2.3 or v1.2.3-beta.1, got: ${TAG}"
             exit 1
           fi
-
-          run_json=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")
-          wf_path=$(printf '%s' "$run_json" | jq -r '.path')
-          event=$(printf '%s' "$run_json" | jq -r '.event')
-          status=$(printf '%s' "$run_json" | jq -r '.status')
-          conclusion=$(printf '%s' "$run_json" | jq -r '.conclusion')
-          actor=$(printf '%s' "$run_json" | jq -r '.actor.login')
-          triggering_actor=$(printf '%s' "$run_json" | jq -r '.triggering_actor.login')
-          head_sha=$(printf '%s' "$run_json" | jq -r '.head_sha')
-          head_branch=$(printf '%s' "$run_json" | jq -r '.head_branch')
-
-          if [ "$wf_path" != ".github/workflows/build-android.yml" ]; then
-            echo "::error::Run ${RUN_ID} belongs to '${wf_path}', expected '.github/workflows/build-android.yml'."
-            exit 1
-          fi
-          # 手动构建（workflow_dispatch）可发布为任意 tag；推 tag 触发的构建（push）只能发布为它自己的 tag
-          if [ "$event" = "push" ]; then
-            if [ "$head_branch" != "$TAG" ]; then
-              echo "::error::Run ${RUN_ID} was built for tag '${head_branch}', cannot publish it as '${TAG}'."
+          # 被 Release New Version 调用：产物来自本次运行里的构建，提交由调用方给出
+          if [ -n "$BUILD_SHA" ]; then
+            if [[ ! "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::build_sha must be a full commit SHA, got: ${BUILD_SHA}"
               exit 1
             fi
-          elif [ "$event" != "workflow_dispatch" ]; then
-            echo "::error::Run ${RUN_ID} event is '${event}', expected 'workflow_dispatch' or 'push'."
+            echo "head_sha=${BUILD_SHA}" >> "$GITHUB_OUTPUT"
+            echo "Publishing the build of ${BUILD_SHA} from this run"
+            exit 0
+          fi
+          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::run_id must be a numeric workflow run ID, got: ${RUN_ID}"
+            exit 1
+          fi
+
+          run_json=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")
+          wf_path=$(jq -r '.path' <<< "$run_json")
+          event=$(jq -r '.event' <<< "$run_json")
+          status=$(jq -r '.status' <<< "$run_json")
+          conclusion=$(jq -r '.conclusion' <<< "$run_json")
+          actor=$(jq -r '.actor.login' <<< "$run_json")
+          triggering_actor=$(jq -r '.triggering_actor.login' <<< "$run_json")
+          head_sha=$(jq -r '.head_sha' <<< "$run_json")
+
+          if [ "$wf_path" != ".github/workflows/build-android.yml" ] || [ "$event" != "workflow_dispatch" ]; then
+            echo "::error::Run ${RUN_ID} is '${wf_path}' (${event}), expected a manual run of '.github/workflows/build-android.yml'."
             exit 1
           fi
           if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
             echo "::error::Run ${RUN_ID} is not a successful completed run (status=${status}, conclusion=${conclusion})."
             exit 1
           fi
-          allowed() { [ "$1" = "$OWNER" ] || [ "$1" = "$RELEASE_BOT" ]; }
-          if ! allowed "$actor" || ! allowed "$triggering_actor"; then
-            echo "::error::Run ${RUN_ID} was triggered by '${actor}' (rerun by '${triggering_actor}'), expected repository owner '${OWNER}' or '${RELEASE_BOT}'."
-            exit 1
-          fi
-          if [ -z "$head_sha" ] || [ "$head_sha" = "null" ]; then
+          # 只重跑失败任务时早先各次的产物也会留在这次运行里，所以每一次尝试的重跑者都要核对
+          attempts=$(jq -r '.run_attempt' <<< "$run_json")
+          for n in $(seq 1 "$attempts"); do
+            triggering_actor="${triggering_actor} $(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${n}" --jq '.triggering_actor.login')"
+          done
+          for who in $actor $triggering_actor; do
+            if [ "$who" != "$OWNER" ]; then
+              echo "::error::Run ${RUN_ID} was started or re-run by '${who}', expected repository owner '${OWNER}'."
+              exit 1
+            fi
+          done
+          if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Could not resolve head_sha for run ${RUN_ID}."
             exit 1
           fi
-          # bot 发起或重跑过（任意一次）的构建只认已在 master 上的提交：别的分支上的 Build 工作流不一定有来源校验，
-          # 只重跑失败任务时早先各次的产物也会留在这次运行里
-          bot_involved=false
-          if [ "$actor" = "$RELEASE_BOT" ] || [ "$triggering_actor" = "$RELEASE_BOT" ]; then
-            bot_involved=true
-          fi
-          attempts=$(printf '%s' "$run_json" | jq -r '.run_attempt')
-          for n in $(seq 1 "$attempts"); do
-            if [ "$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${n}" --jq '.triggering_actor.login')" = "$RELEASE_BOT" ]; then
-              bot_involved=true
-            fi
-          done
-          if [ "$bot_involved" = true ]; then
-            on_default=$(gh api "repos/${REPO}/compare/${head_sha}...${DEFAULT_BRANCH}" --jq '.status')
-            if [ "$on_default" != ahead ] && [ "$on_default" != identical ]; then
-              echo "::error::Run ${RUN_ID} was started by ${RELEASE_BOT} at ${head_sha}, which is not on ${DEFAULT_BRANCH} (${on_default})."
-              exit 1
-            fi
-          fi
 
           echo "head_sha=${head_sha}" >> "$GITHUB_OUTPUT"
-          echo "event=${event}" >> "$GITHUB_OUTPUT"
           echo "Verified Build Android run ${RUN_ID} at commit ${head_sha}"
 
       - name: Checkout build commit
@@ -215,7 +191,6 @@ jobs:
       - name: Verify existing tag points to build commit
         env:
           HEAD_SHA: ${{ steps.build_run.outputs.head_sha }}
-          BUILD_EVENT: ${{ steps.build_run.outputs.event }}
         run: |
           set -euo pipefail
           rc=0
@@ -232,21 +207,25 @@ jobs:
               exit 1
             fi
             echo "Existing tag '${TAG}' matches build commit ${HEAD_SHA}."
-          elif [ "$BUILD_EVENT" = "push" ]; then
-            # 构建排队期间 tag 被删掉，说明拥有者撤回了这次发布，不要按旧构建重建
-            echo "::error::Tag '${TAG}' no longer exists; it was probably deleted on purpose. Push the tag again or publish manually."
-            exit 1
           else
             echo "Tag '${TAG}' does not exist yet; will be created at ${HEAD_SHA}."
           fi
 
       - name: Download Android release artifacts
+        if: env.BUILD_SHA == ''
         uses: actions/download-artifact@v5
         with:
           name: musicfree-android-release
           path: dist/apk
           run-id: ${{ env.RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Android release artifacts (this run)
+        if: env.BUILD_SHA != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: musicfree-android-release
+          path: dist/apk
 
       - name: Verify downloaded artifacts
         run: |
@@ -406,11 +385,10 @@ jobs:
   sync:
     name: Sync R2
     needs: publish
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.draft) }}
+    if: ${{ inputs.draft != true }}
     permissions:
       contents: write
       pull-requests: write
-      checks: read
     uses: ./.github/workflows/sync-r2.yml
     with:
       tag: ${{ needs.publish.outputs.tag }}
