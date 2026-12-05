@@ -6,7 +6,7 @@
 
 ## 通过 Issue 参与贡献
 
-**外部贡献请通过 Issue 提交。由非仓库所有者提交的 Pull Request 会在新开或重新打开时被自动关闭。** 项目的架构、依赖与发布节奏由维护者统一把控，外部补丁的审阅与合并成本远高于维护者按同一个问题自行实现。
+**外部贡献请通过 Issue 提交。只有仓库协作者可以创建 Pull Request。** 项目的架构、依赖与发布节奏由维护者统一把控，外部补丁的审阅与合并成本远高于维护者按同一个问题自行实现。
 
 你可以通过 Issue 参与：
 
@@ -43,7 +43,7 @@ npm run android    # 另开一个终端
 
 Thanks for helping make MusicFree better.
 
-**Please submit external contributions through issues. Pull requests from anyone other than the repository owner are automatically closed when opened or reopened.** Architecture, dependencies and releases are maintained in one place, so a well-described issue is the most effective way to contribute. If you have already found the cause or written a fix, feel free to paste the analysis, code locations or a patch snippet into the issue.
+**Please submit external contributions through GitHub issues. Only repository collaborators can open pull requests.** Architecture, dependencies and releases are maintained in one place, so a well-described issue is the most effective way to contribute. If you have already found the cause or written a fix, feel free to paste the analysis, code locations or a patch snippet into the issue.
 
 - **Bug reports**: use the *Bug report* template and include the app version, device and steps to reproduce. If available, attach the report copied from *About → Error log* (you may remove the 「设备标识」 (device identifier) line before posting).
 - **Feature requests**: use the *Feature request* template and focus on the use case.

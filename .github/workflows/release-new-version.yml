@@ -1,0 +1,169 @@
+name: Release New Version
+run-name: 发布新版本 ${{ inputs.version }}
+
+# 一键发版：输入版本号，依次完成
+#   1. 把 changelog.md 的 [Unreleased] 归到新版本标题下、改 package.json / package-lock.json 的版本号，
+#      由发版 bot 开 PR、GITHUB_TOKEN 核对后合入 master（见 scripts/release/merge-pr.sh）；
+#   2. 构建 release / 全 ABI 的 APK（调用 Build Android）；
+#   3. 发布 GitHub Release、同步 R2、更新清单（调用 Publish Release → Sync R2）。
+# 带 "-" 的版本号（如 1.1.0-beta.1）是预发布：Unreleased 可以为空，不写 release/version.json。
+#
+# 只有仓库拥有者能执行（actor 与 triggering_actor 都须是拥有者），不设审批；只能从 master 触发。
+# 中途失败：在本次运行页面点 "Re-run failed jobs" 接着跑；或者重新运行本工作流并填同一个版本号，
+# package.json 已是这个版本时跳过第 1 步，直接构建 master 最新提交。
+# 契约与配置见 scripts/release/DISTRIBUTION.md。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '新版本号，如 1.0.2 或 1.1.0-beta.1（不带 v）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-new-version
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: 更新 changelog 与版本号
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 发版 bot 的私钥放在 r2-sync 环境（只允许 master）
+    environment: r2-sync
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: master
+    steps:
+      - name: Verify trigger
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # 后面的 Build Android / Sync R2 要用 android-release、r2-sync 环境，它们只放行 master
+          if [ "$GITHUB_REF" != "refs/heads/${BASE}" ] || [ "$DEFAULT_BRANCH" != "$BASE" ]; then
+            echo "::error::Run Release New Version from ${BASE}, got ${GITHUB_REF}."
+            exit 1
+          fi
+
+      - name: Checkout master
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.BASE }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Update changelog
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          rc=0
+          node scripts/release/prepare-release.mjs --version "$INPUT_VERSION" \
+            --changelog changelog.md --package package.json --date "$(TZ=Asia/Shanghai date +%F)" || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 4 ]; then
+            exit "$rc"
+          fi
+          version=$(node -e "console.log(process.argv[1].trim().replace(/^v/i, ''))" "$INPUT_VERSION")
+          tag="v${version}"
+          # 已发布的版本不能再发：tag 已存在说明这个版本号用过了
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "::error::Tag ${tag} already exists; pick a new version."
+            exit 1
+          fi
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "prepared=$([ "$rc" -eq 4 ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bump package version
+        if: steps.version.outputs.prepared != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # 只改 package.json 与 package-lock.json 里本项目的版本号，不安装依赖
+          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+          git diff --stat
+
+      - name: Create release bot token
+        id: bot
+        if: steps.version.outputs.prepared != 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Merge version commit into master
+        id: commit
+        env:
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PREPARED: ${{ steps.version.outputs.prepared }}
+        run: |
+          set -euo pipefail
+          if [ "$PREPARED" = "true" ]; then
+            sha=$(git rev-parse HEAD)
+            echo "::notice::package.json is already ${TAG#v}; building ${BASE} at ${sha}."
+            echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          title="chore(release): 发布 ${TAG}"
+          git commit -m "$title" -- changelog.md package.json package-lock.json
+          source scripts/release/merge-pr.sh
+          rc=0
+          merge_via_pr "release-prepare/${TAG}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "$title" \
+            "Release New Version 自动生成并合并：更新 changelog 与版本号。运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "modified:changelog.md modified:package-lock.json modified:package.json" \
+            "modified:package-lock.json modified:package.json" || rc=$?
+          if [ "$rc" -eq 10 ]; then
+            echo "::error::${BASE} changed while preparing ${TAG}; run Release New Version again."
+            exit 1
+          fi
+          if [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi
+          echo "sha=${MERGED_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Merged PR #${MERGED_PR} as ${MERGED_SHA}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: 构建
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-android.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      build_type: release
+      abi: all
+    secrets: inherit
+
+  publish:
+    name: 发布
+    needs: [prepare, build]
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    uses: ./.github/workflows/publish-release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      build_sha: ${{ needs.prepare.outputs.sha }}
+    secrets: inherit

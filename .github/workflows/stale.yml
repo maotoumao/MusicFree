@@ -1,0 +1,64 @@
+name: Mark and close stale issues
+
+# 与 MusicFreeDesktop 仓库的同名工作流保持一致。
+on:
+  schedule:
+    # 每天 01:30 UTC 运行一次 | Runs daily at 01:30 UTC
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    # 定时运行，或仓库拥有者手动运行
+    if: github.event_name == 'schedule' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v10
+        with:
+          # 60 天无活动标记 stale，再 14 天关闭 | 60 days to stale, 14 more days to close
+          days-before-stale: 60
+          days-before-close: 14
+
+          # 带这些标签的不处理 | Items with these labels stay exempt
+          exempt-issue-labels: 'accepted,pinned,roadmap,security,later,P1'
+          exempt-pr-labels: 'pinned,security'
+
+          stale-issue-label: 'stale'
+          stale-pr-label: 'stale'
+
+          stale-issue-message: |
+            此 Issue 已 60 天没有活动，被自动标记为 `stale`。若仍然有效，请在 14 天内补充信息或回复，否则将被自动关闭。
+
+            ---
+
+            This issue has had no activity for 60 days and has been marked as `stale`. If it is still relevant, please add details or comment within 14 days, otherwise it will be closed automatically.
+
+          close-issue-message: |
+            此 Issue 因长期无活动而被自动关闭。如有需要，欢迎补充信息后重新打开。
+
+            ---
+
+            This issue was closed automatically due to prolonged inactivity. Feel free to reopen with more details if needed.
+
+          stale-pr-message: |
+            此 PR 已 60 天没有活动，被自动标记为 `stale`，请在 14 天内更新，否则将被自动关闭。
+
+            ---
+
+            This pull request has had no activity for 60 days and has been marked as `stale`. Please update it within 14 days, otherwise it will be closed automatically.
+
+          close-pr-message: |
+            此 PR 因长期无活动而被自动关闭。
+
+            ---
+
+            This pull request was closed automatically due to prolonged inactivity.
+
+          # 有新活动时自动移除 stale 标签 | Remove stale label when there is new activity
+          remove-stale-when-updated: true
+          # 每次运行处理的数量上限 | Max items processed per run
+          operations-per-run: 200

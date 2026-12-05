@@ -1,21 +1,31 @@
 name: Build Android
+run-name: 构建 Android（${{ inputs.build_type }} / ${{ inputs.abi }}）· ${{ github.ref_name }}
 
 # 构建 Android APK 并上传为 Artifact（保留 30 天），不直接对外发版。
-#   - 手动触发：可选 release / debug、全 ABI / 仅 arm64；冒烟测试通过后手动运行 "Publish Release" 并填 run_id。
-#   - 推 tag v*：固定 release + 全 ABI，tag 须等于 v + package.json 版本；成功后 "Publish Release" 自动排队等审批。
+#   - 发版：运行 "Release New Version"，它会调用本工作流构建发布用的 release / 全 ABI 包。
+#   - 手动触发：可选 release / debug、全 ABI / 仅 arm64，用于冒烟测试；
+#     测过的包要原样发布时，手动运行 "Publish Release" 并填本次的 run_id。
 #
 # 权限与安全：
-#   - 仅仓库拥有者（github.repository_owner）与发版 bot（maotoumao[bot]）可执行；actor 与 triggering_actor（重跑者）都须是二者之一。
-#     bot 只能手动运行（它没有 Contents 权限，推不了 tag），且只构建已在 master 上的提交。
-#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，只做分支与 tag 限制
-#     （master / v1 与 tag v*；漏配 tag 规则时推 tag 的构建拿不到签名密钥）。
-#     构建产物只上传为 Artifact、不发布 Release（公开仓库的 Artifact 登录用户也能下载）；
-#     审批门放在 "Publish Release" 的 github-release 环境上。
+#   - 只有仓库拥有者（github.repository_owner）能执行：actor 与 triggering_actor（重跑者）都须是拥有者。
+#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，部署分支只允许 master。
 #   - debug 构建不绑定环境、无需签名密钥。
-#   - 原生编译走 ccache：缓存由 master 上的构建与 "Android Native Cache" 预热写入，tag 构建只读（见 .github/actions/build-android）。
+#   - 原生编译走 ccache：缓存由 master 上的构建与 "Android Native Cache" 预热写入（见 .github/actions/build-android）。
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      ref:
+        description: '要构建的提交'
+        required: true
+        type: string
+      build_type:
+        required: false
+        type: string
+        default: release
+      abi:
+        required: false
+        type: string
+        default: all
   workflow_dispatch:
     inputs:
       build_type:
@@ -40,54 +50,22 @@ permissions:
 
 jobs:
   build-release:
-    name: Build Android (release / ${{ inputs.abi || 'all' }})
+    name: Build Android (release / ${{ inputs.abi }})
     if: >-
-      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
-      (github.event_name == 'push' || inputs.build_type == 'release')
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      inputs.build_type == 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     environment: android-release
 
     steps:
-      # bot 触发时只构建已在默认分支上的提交（走过 PR 的代码）；放在拉代码、取签名密钥之前
-      - name: Verify bot build source
-        if: github.actor == 'maotoumao[bot]' || github.triggering_actor == 'maotoumao[bot]'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          # 比较「本提交...默认分支」：ahead / identical 表示本提交已在默认分支上
-          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${DEFAULT_BRANCH}" --jq '.status')
-          if [ "$status" != ahead ] && [ "$status" != identical ]; then
-            echo "::error::maotoumao[bot] can only build commits already on ${DEFAULT_BRANCH} (${GITHUB_SHA} is ${status} relative to it)."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          # 被 Release New Version 调用时构建它合入 master 的版本提交
+          ref: ${{ inputs.ref || github.sha }}
           # 拉取 cpp/taglib-engine/third_party/taglib 及其嵌套子模块
           submodules: recursive
-
-      - name: Verify tag matches package.json version
-        if: github.event_name == 'push'
-        env:
-          TAG: ${{ github.ref_name }}
-          # 与 Publish Release / Sync R2 / build-latest-manifest.mjs 同一口径：严格 semver，不收构建元数据（+）
-          TAG_PATTERN: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
-        run: |
-          set -euo pipefail
-          if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
-            echo "::error::Tag must look like v1.2.3 or v1.2.3-beta.1, got: ${TAG}"
-            exit 1
-          fi
-          pkg_version=$(node -p "require('./package.json').version")
-          if [ "${TAG}" != "v${pkg_version}" ]; then
-            echo "::error::Tag '${TAG}' must be 'v' + package.json version ('v${pkg_version}')."
-            exit 1
-          fi
 
       - name: Prepare release signing config
         env:
@@ -119,7 +97,7 @@ jobs:
         uses: ./.github/actions/build-android
         with:
           build_type: release
-          abi: ${{ inputs.abi || 'all' }}
+          abi: ${{ inputs.abi }}
 
       - name: Clean up signing files
         if: always()
@@ -129,31 +107,17 @@ jobs:
   build-debug:
     name: Build Android (debug / ${{ inputs.abi }})
     if: >-
-      (github.actor == github.repository_owner || github.actor == 'maotoumao[bot]') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'maotoumao[bot]') &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
       inputs.build_type == 'debug'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
-      # bot 触发时只构建已在默认分支上的提交（走过 PR 的代码）；放在拉代码、取签名密钥之前
-      - name: Verify bot build source
-        if: github.actor == 'maotoumao[bot]' || github.triggering_actor == 'maotoumao[bot]'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          # 比较「本提交...默认分支」：ahead / identical 表示本提交已在默认分支上
-          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...${DEFAULT_BRANCH}" --jq '.status')
-          if [ "$status" != ahead ] && [ "$status" != identical ]; then
-            echo "::error::maotoumao[bot] can only build commits already on ${DEFAULT_BRANCH} (${GITHUB_SHA} is ${status} relative to it)."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          # 被 Release New Version 调用时构建它合入 master 的版本提交
+          ref: ${{ inputs.ref || github.sha }}
           # 拉取 cpp/taglib-engine/third_party/taglib 及其嵌套子模块
           submodules: recursive
 

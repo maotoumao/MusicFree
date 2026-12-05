@@ -83,7 +83,7 @@
 ## 问答与反馈
 
 - 常见问题：[MusicFree 使用 Q&A](https://musicfree.catcat.work/qa/mobile.html)
-- **外部贡献请通过 Issue 提交。由非仓库所有者提交的 Pull Request 会在新开或重新打开时被自动关闭。** 反馈问题或提建议请按模板 [提交 Issue](https://github.com/maotoumao/MusicFree/issues/new/choose)。反馈问题时，如有错误报告请附上，详见 [CONTRIBUTING.md](./CONTRIBUTING.md)。具体插件的问题请联系插件作者。
+- **外部贡献请通过 Issue 提交。只有仓库协作者可以创建 Pull Request。** 反馈问题或提建议请按模板 [提交 Issue](https://github.com/maotoumao/MusicFree/issues/new/choose)。反馈问题时，如有错误报告请附上，详见 [CONTRIBUTING.md](./CONTRIBUTING.md)。具体插件的问题请联系插件作者。
 - 使用求助、想法交流请到 [Discussions](https://github.com/maotoumao/MusicFree/discussions)。
 - 技术交流 / 技术向闲聊欢迎加群：[683467814](https://jq.qq.com/?_wv=1027&k=upVpi2k3)（不是答疑群）；闲聊可以到 [QQ 频道](https://pd.qq.com/s/cyxnf0jj1)。
 
