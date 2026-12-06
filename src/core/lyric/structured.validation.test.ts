@@ -128,8 +128,33 @@ describe('行', () => {
 
     it('isBackground 为 true 时保留', () => {
         expect(
-            validatedLine({ start: 0, original: 'a', isBackground: true }),
-        ).toStrictEqual({ start: 0, original: 'a', isBackground: true });
+            validated([
+                { start: 0, original: 'a', isBackground: true },
+                { start: 1, original: 'b' },
+            ]),
+        ).toStrictEqual([
+            { start: 0, original: 'a', isBackground: true },
+            { start: 1, original: 'b' },
+        ]);
+    });
+
+    it('全部行都是背景行 → 都当作非背景行（否则没有当前行，给用户的 LRC 也是空的）', () => {
+        expect(
+            validated([
+                { start: 0, original: 'a', isBackground: true },
+                { start: 1, original: 'b', isBackground: true },
+            ]),
+        ).toStrictEqual([
+            { start: 0, original: 'a' },
+            { start: 1, original: 'b' },
+        ]);
+        // 无效行不算数：剩下的有效行全是背景行，同样处理
+        expect(
+            validated([
+                { start: -1, original: 'dropped' },
+                { start: 0, original: 'a', isBackground: true },
+            ]),
+        ).toStrictEqual([{ start: 0, original: 'a' }]);
     });
 
     it('不认识的字段不带进结果', () => {
@@ -387,5 +412,14 @@ describe('归一结果', () => {
         const snapshot = JSON.stringify(raw);
         normalizeRawLyric(raw);
         expect(JSON.stringify(raw)).toBe(snapshot);
+    });
+
+    it('lines 有效时不留顶层 rawLrc（正文取自 lines，它用不到）；顶层译文 / 音译留着', () => {
+        const once = normalizeRawLyric({ ...raw, romanization: 'top' });
+
+        expect(once).not.toHaveProperty('rawLrc');
+        expect(once.translation).toBe('[00:00.10]甲');
+        expect(once.romanization).toBe('top');
+        expect(once.lines).toHaveLength(2);
     });
 });

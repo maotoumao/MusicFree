@@ -41,12 +41,13 @@ const CUSTOM_DIR = `${lyricDir}/custom`;
  */
 const CACHE_DIR = `${lyricDir}/cache-v3`;
 
-/**
- * 缓存条数上限
- * 行级歌词一条几 KB；带逐字时间的结构化歌词一条通常几十 KB，结构化部分受 structured 的片段、字数预算约束，
- * 最坏约 1 MB。顶层文本（rawLrc 等）是插件给多长存多长，没有单条封顶
- */
+/** 缓存条数上限 */
 const CACHE_MAX_ENTRIES = 5000;
+/**
+ * 缓存总字节数上限：只按条数封不住
+ * 行级歌词一条几 KB，带逐字时间的结构化歌词一条约几十 KB（实测一首约 56 KB），5000 条逐字歌词约 280 MB
+ */
+const CACHE_MAX_BYTES = 64 * 1024 * 1024;
 /** 超限时一次清到上限的这个比例，留出余量避免刚清完又超限 */
 const CACHE_PRUNE_TARGET_RATIO = 0.8;
 /**
@@ -271,8 +272,9 @@ export async function pruneCustomLyricTemps(): Promise<void> {
 }
 
 /**
- * 淘汰超出上限的缓存条目，按 mtime 最旧优先
- * 一次清到上限的 CACHE_PRUNE_TARGET_RATIO，留出余量避免刚清完又超限
+ * 淘汰超出上限的缓存条目，按 mtime 最旧优先；上限有两道，哪道先到按哪道
+ * - 条数：超过 CACHE_MAX_ENTRIES 时一次清到它的 CACHE_PRUNE_TARGET_RATIO，留出余量避免刚清完又超限
+ * - 字节：从最新的往旧的累加文件大小，加上某一条就超过 CACHE_MAX_BYTES 时，它和比它更旧的都删
  * 由 core/lyric 在启动时调一次即可：单次会话新增的条目远到不了上限
  */
 export async function pruneLyricCache(): Promise<void> {
@@ -290,14 +292,24 @@ export async function pruneLyricCache(): Promise<void> {
             entry.isFile() &&
             (TEXT_NAME.test(entry.name) || MARKER_NAME.test(entry.name)),
     );
-    if (managed.length <= CACHE_MAX_ENTRIES) {
-        return;
-    }
     // mtime 缺失的排最前优先淘汰：读不到时间的条目没有「热」的证据
     managed.sort(
         (a, b) => (a.mtime?.getTime() ?? 0) - (b.mtime?.getTime() ?? 0),
     );
-    const keep = Math.floor(CACHE_MAX_ENTRIES * CACHE_PRUNE_TARGET_RATIO);
+    const keepLimit =
+        managed.length > CACHE_MAX_ENTRIES
+            ? Math.floor(CACHE_MAX_ENTRIES * CACHE_PRUNE_TARGET_RATIO)
+            : managed.length;
+    let keep = 0;
+    let bytes = 0;
+    while (keep < keepLimit) {
+        const size = managed[managed.length - 1 - keep]?.size;
+        bytes += typeof size === 'number' && size > 0 ? size : 0;
+        if (bytes > CACHE_MAX_BYTES) {
+            break;
+        }
+        keep += 1;
+    }
     for (const entry of managed.slice(0, managed.length - keep)) {
         // 条目刚从 readDir 拿到，直接删不必再 exists 一次（省掉一半过桥调用）
         await unlink(`${CACHE_DIR}/${entry.name}`).catch(() => undefined);
