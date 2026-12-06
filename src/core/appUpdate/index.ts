@@ -16,11 +16,23 @@ import { appVersion } from '@/infra/device';
 import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 import { httpHostOf } from '@/utils/url';
 
-/** 一次发布：版本号 + 更新说明 + 下载地址 */
+/** 一次发布：版本号 + 更新说明（中文 / 英文）+ 下载地址 */
 export interface AppRelease {
     version: string;
     changeLog: readonly string[];
+    /** 英文更新说明；清单没写（旧版发布流程、发版时没写英文）时为空 */
+    changeLogEn: readonly string[];
     downloadUrls: readonly string[];
+}
+
+/** 按界面语言选更新说明：中文界面读 changeLog；其他语言读 changeLogEn，为空时回退中文 */
+export function changeLogFor(
+    release: AppRelease,
+    locale: string,
+): readonly string[] {
+    return locale.startsWith('zh') || release.changeLogEn.length === 0
+        ? release.changeLog
+        : release.changeLogEn;
 }
 
 /** 检查结果：区分「已最新」与「取不到清单」，前者是结论、后者是失败 */
@@ -66,6 +78,8 @@ const MAX_VERSION_LENGTH = 64;
 /** 更新说明条数与单条长度上限：对话框里读的东西，不是发行公告全文 */
 const MAX_CHANGELOG_LINES = 30;
 const MAX_CHANGELOG_LINE_LENGTH = 200;
+/** 英文同样内容约为中文两倍长，单条上限与发布脚本一致放宽到 400 */
+const MAX_CHANGELOG_EN_LINE_LENGTH = 400;
 
 /** 下载地址条数与长度上限 */
 const MAX_DOWNLOAD_URLS = 5;
@@ -77,6 +91,15 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
 
 function sanitizeLine(value: string): string {
     return value.replace(CONTROL_CHARS, '').trim();
+}
+
+/** 更新说明：非数组当空，只留字符串，条数与单条长度封顶，去掉空行 */
+function sanitizeChangeLog(value: unknown, maxLength: number): string[] {
+    return (Array.isArray(value) ? value : [])
+        .filter((line): line is string => typeof line === 'string')
+        .slice(0, MAX_CHANGELOG_LINES)
+        .map(line => sanitizeLine(line).slice(0, maxLength))
+        .filter(line => line.length > 0);
 }
 
 /**
@@ -117,12 +140,15 @@ function parseRelease(data: unknown): AppRelease | null {
     if (downloadUrls.length === 0) {
         return null;
     }
-    const changeLog = (Array.isArray(raw.changeLog) ? raw.changeLog : [])
-        .filter((line): line is string => typeof line === 'string')
-        .slice(0, MAX_CHANGELOG_LINES)
-        .map(line => sanitizeLine(line).slice(0, MAX_CHANGELOG_LINE_LENGTH))
-        .filter(line => line.length > 0);
-    return { version, changeLog, downloadUrls };
+    return {
+        version,
+        changeLog: sanitizeChangeLog(raw.changeLog, MAX_CHANGELOG_LINE_LENGTH),
+        changeLogEn: sanitizeChangeLog(
+            raw.changeLogEn,
+            MAX_CHANGELOG_EN_LINE_LENGTH,
+        ),
+        downloadUrls,
+    };
 }
 
 export class AppUpdate implements IAppUpdate {

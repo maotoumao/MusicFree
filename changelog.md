@@ -21,6 +21,7 @@
 - 输入版本号后，可一键整理更新日志、更新项目版本号，并构建和发布新版本。
 - Issue 连续 60 天无活动时会被标记为 stale，再过 14 天仍无活动则自动关闭。
 - JS 打包从 React Native CLI 改为 Expo CLI，Android 和 iOS 构建均使用 `expo export:embed`。本地调试先运行 `npm start`（`expo start`），再另开终端运行 `npm run android` 或 `npm run ios`。
+- 应用更新弹窗按界面语言显示更新说明：简体中文和繁体中文界面显示中文，其他语言界面显示英文。该版本没有英文说明时，显示中文。
 
 ### 修复
 
@@ -38,6 +39,34 @@
 - 修复歌词很长（数千行）时歌词页打开缓慢、播放时卡顿甚至闪退的问题。
 - 修复 0.x 下载的歌曲中，文件名含 `#` 或 `%` 的歌曲在 1.0.0 中无法播放的问题。现在这些歌曲可以正常播放，同名 .lrc 文件和内嵌歌词也能照常读取（[#727](https://github.com/maotoumao/MusicFree/issues/727)）。
 - 修复插件详情页「使用说明」中的 Markdown 表格在 1.0.0 中被挤成一行带 `|` 的文字的问题（0.x 中可正常显示）。现在表格有表头底色，列按分隔行指定的方式对齐，宽表可横向滚动（[#729](https://github.com/maotoumao/MusicFree/issues/729)）。
+
+### Added
+
+- Add support for installing plugins from a `musicfree://install` link or by opening a `.js` file with MusicFree. The app asks for confirmation before installing.
+- When you choose "Add to playlist" from a song's "More" menu, playlists that already contain the song are checked and grayed out. Tapping one shows "Already in this playlist".
+
+### Changed
+
+- Enter a version number to update the changelog and project version, then build and publish the release, all in one step.
+- Issues are marked stale after 60 days of inactivity and automatically closed after another 14 days of inactivity.
+- Switch JS bundling from React Native CLI to Expo CLI. Android and iOS builds now use `expo export:embed`. For local debugging, run `npm start` (`expo start`), then run `npm run android` or `npm run ios` in a separate terminal.
+- The app update dialog now shows release notes in Chinese when the interface is set to Simplified or Traditional Chinese, and in English for all other languages. If a release has no English notes, the dialog shows the Chinese notes.
+
+### Fixed
+
+- Fix plugins written for 0.6.x failing to load or losing some functionality in 1.0.0. Playlist search, lyrics, recommended playlists and playlist details now work.
+- Fix songs downloaded in 0.x showing their full filenames and missing the "Downloaded" label after upgrading. The app now migrates older downloads at startup.
+- Fix "Test connection" reporting "Connection failed: other" even with the correct WebDAV username and password. Connection tests, backup uploads and restores from WebDAV now work.
+- Fix TalkBack and VoiceOver focusing switches twice in Settings, on "Filter audio shorter than 60 seconds" under "Manage scan range", and in Floating Lyrics settings. Each row now receives focus once. The screen reader announces the switch and whether it's on or off, and you can double-tap to toggle it.
+- Fix playback failures in Local Music going unreported. The app now explains the likely cause and suggests rescanning when the file can't be found.
+- Fix taps having no effect after upgrading from 0.6.x to 1.0.0 on local songs that were added to playlists via "Local Music → Import" in the old version and had never been played. These songs now play, and their lyrics and cover art load as usual.
+- Restore batch actions on the artist detail page. Tap "Batch manage" in the upper-right corner of the song list to select multiple loaded songs and add them to a playlist, queue them to play next, and more.
+- Fix downloads ignoring the configured fallback plugin. Downloads now also use it to get an audio source.
+- Fix Android download notifications showing only two lines of "MusicFree". They now show a progress bar, percentage, and downloaded and total sizes. Simultaneous downloads show combined progress. When the total size is unknown, the notification shows an indeterminate progress bar and the amount downloaded.
+- Fix the next song failing to play if its audio source couldn't be fetched in advance. The app now retries once when you tap "Next" or when the current song ends and playback advances automatically.
+- Fix some lyrics missing after upgrading from 0.6.x to 1.0.0. Lyrics and translations uploaded in the old version now take priority, and existing lyric associations are preserved and can be cleared. When a plugin provides no lyrics, the app can also read matching .lrc files or embedded lyrics from downloaded songs.
+- Fix songs downloaded in 0.x with `#` or `%` in their filenames failing to play in 1.0.0. These songs now play normally, and their matching .lrc files and embedded lyrics load as usual ([#727](https://github.com/maotoumao/MusicFree/issues/727)).
+- Fix Markdown tables in the plugin detail page's "Usage guide" collapsing into a single line of text with pipes (`|`) in 1.0.0, after displaying correctly in 0.x. Tables now have shaded headers, columns align as specified by the separator row, and wide tables scroll horizontally ([#729](https://github.com/maotoumao/MusicFree/issues/729)).
 
 ## [1.0.0] - 2026-12-02
 

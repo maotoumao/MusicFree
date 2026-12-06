@@ -78,6 +78,10 @@ const APP_UPDATE_DEMO_RELEASE = {
         '修复横屏下少数面板内容显示不完整的问题',
         '更新第三方开源许可清单',
     ],
+    changeLogEn: [
+        '[Improved] Faster app startup and first screen loading',
+        '[Fixed] Playback not resuming on some devices after switching audio output',
+    ],
     downloadUrls: [
         'https://example.com/download',
         'https://example.com/mirror-1',

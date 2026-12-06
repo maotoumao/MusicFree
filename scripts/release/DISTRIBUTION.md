@@ -21,6 +21,8 @@ Release New Version（输入版本号；仅仓库拥有者，不审批）
                    5. 清理旧版本（失败只告警）
 ```
 
+- changelog 中英双语：同一版本先写中文小节（新增 / 变更 / 修复 / 移除 / 破坏性变更），再写对应的英文小节
+  （Added / Changed / Fixed / Removed / Breaking Changes）。英文可选，正式版缺英文条目时 Release New Version 只提示（`::warning::`），不拦。
 - 正式版要求 changelog 的 Unreleased 至少有一条列表条目；版本号带 `-` 的预发布可以没有（Release 说明用 GitHub 自动生成的）。
   预发布也会把 Unreleased 的条目挪到预发布标题下，所以发正式版前要把这些条目合并写回 Unreleased。
   手机版保留空的 `## [Unreleased]`、在下面插入 `## [x.y.z] - 日期`；桌面版把 `## Unreleased` 原地改成 `## x.y.z - 日期`。
@@ -171,9 +173,14 @@ Build、Publish Release、Sync R2 的 shell 正则与脚本的 `versionFromTag` 
 ## 读取方
 
 - 官网下载页在浏览器里读 `https://dl.catcat.work/musicfree/<product>/latest.json`（R2 已为 `https://musicfree.catcat.work` 配 CORS）；读不到时改读 GitHub API 的 latest release，再不行给 Releases 页链接。
-- App 的更新检查读仓库 master 上的 `release/version.json`（经 raw / jsDelivr 等镜像），其 `download[0]` 为下载页
-  （仓库变量 `DOWNLOAD_PAGE_URL`，默认 `https://musicfree.catcat.work/download`），之后是手动填的额外地址，最后是 Release 页。
-  App 会直接打开 `download[0]`，所以 Publish Release 与 Sync R2 都会先确认它可达；下载页上线前不要发正式版。
+- App 的更新检查读仓库 master 上的 `release/version.json`（经 raw / jsDelivr 等镜像）。字段：
+  - `version`：正式版版本号（不带 v）；
+  - `changeLog`：中文更新说明（string[]，按所在小节加【新增】等前缀（条目已以该词开头时不重复加），最多 30 条、每条 200 字）。所有版本的 App 都读它，类型不能改；
+  - `changeLogEn`（可选）：英文更新说明，前缀为 [New] / [Improved] / [Fixed] 等，最多 30 条、每条 400 字（英文比中文长），取自 Release 说明里的英文小节，没有英文小节时不写。
+    新版 App 在界面语言不是中文（zh-CN / zh-TW）时显示它，缺失或为空时回退 `changeLog`；旧版 App 忽略它；
+  - `download`：下载地址，`download[0]` 为下载页
+    （仓库变量 `DOWNLOAD_PAGE_URL`，默认 `https://musicfree.catcat.work/download`），之后是手动填的额外地址，最后是 Release 页。
+    App 会直接打开 `download[0]`，所以 Publish Release 与 Sync R2 都会先确认它可达；下载页上线前不要发正式版。
 - gitee 镜像由 gitee 自动同步 master，不归本流程更新，同步前的短时间里会报告上一版。
 - 桌面 App 的更新源里排在最前的拥有者服务器（musicfree.v1v.fun）也不归本流程更新。
   桌面 App 采用第一个报告「比当前版本新」的源：它若报告一个比用户当前版本新、但比 master 旧的版本，

@@ -5,7 +5,7 @@
  */
 import axios from 'axios';
 
-import { AppUpdate } from '.';
+import { AppUpdate, changeLogFor } from '.';
 
 const mockStorageCells = new Map<string, unknown>();
 const mockGetOrCreateMMKV = jest.fn((_id: string) => ({}));
@@ -220,6 +220,7 @@ describe('AppUpdate.check', () => {
             release: {
                 version: '2.0.0',
                 changeLog: ['修了一堆东西'],
+                changeLogEn: [],
                 downloadUrls: ['https://example.com/app.apk'],
             },
         });
@@ -394,5 +395,46 @@ describe('AppUpdate.check', () => {
                 release: { changeLog: ['前中后'] },
             });
         });
+
+        it('英文更新说明可选，清洗规则与中文相同，单条上限 400', async () => {
+            respondAll({
+                ...validRelease,
+                changeLogEn: ['[Fixed] a\u0000b', 42, '  ', 'x'.repeat(1000)],
+            });
+            const result = await new AppUpdate().check();
+            const release =
+                result.kind === 'available' ? result.release : undefined;
+            expect(release?.changeLog).toEqual(['修了一堆东西']);
+            expect(release?.changeLogEn).toEqual([
+                '[Fixed] ab',
+                'x'.repeat(400),
+            ]);
+
+            respondAll({ ...validRelease, changeLogEn: 'not an array' });
+            await expect(new AppUpdate().check()).resolves.toMatchObject({
+                release: { changeLogEn: [] },
+            });
+        });
+    });
+});
+
+describe('changeLogFor', () => {
+    const release = {
+        version: '2.0.0',
+        changeLog: ['【修复】中文'],
+        changeLogEn: ['[Fixed] English'],
+        downloadUrls: ['https://example.com/app.apk'],
+    };
+
+    it('简体、繁体中文界面显示中文', () => {
+        expect(changeLogFor(release, 'zh-CN')).toEqual(['【修复】中文']);
+        expect(changeLogFor(release, 'zh-TW')).toEqual(['【修复】中文']);
+    });
+
+    it('其他语言显示英文，没有英文时回退中文', () => {
+        expect(changeLogFor(release, 'en-US')).toEqual(['[Fixed] English']);
+        expect(changeLogFor({ ...release, changeLogEn: [] }, 'en-US')).toEqual([
+            '【修复】中文',
+        ]);
     });
 });
