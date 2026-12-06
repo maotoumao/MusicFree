@@ -234,6 +234,19 @@ function clampTime(time: number, low: number, high: number): number {
     return time < high ? time : high;
 }
 
+/**
+ * 片段读的行内时刻：行开始后钳进 [start, segmentsEnd]；行还没开始时恒为 -1
+ * （歌词时间不为负，-1 早于任何片段的起点，所有片段进度为 0；它是常量，读它的样式不会逐帧重算）
+ * 开始前不能钳到 start：起点就在行首、时长为 0 的片段会被当成「到点」，行还没唱就亮了
+ */
+function lineClock(time: number, start: number, segmentsEnd: number): number {
+    'worklet';
+    if (!(time >= start)) {
+        return -1;
+    }
+    return clampTime(time, start, segmentsEnd);
+}
+
 /** 一行此刻处于哪一段：0 = 还没唱到，1 = 正在唱，2 = 唱完了 */
 function linePhase(time: number, start: number, liveEnd: number): 0 | 1 | 2 {
     'worklet';
@@ -259,6 +272,7 @@ function segmentProgress(time: number, start: number, end: number): number {
 export {
     clampTime,
     isStructuredLyric,
+    lineClock,
     linePhase,
     MAX_LINE_SEGMENTS,
     MAX_WINDOW_SEGMENTS,

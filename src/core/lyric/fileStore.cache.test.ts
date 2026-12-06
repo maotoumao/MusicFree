@@ -215,6 +215,26 @@ describe('淘汰：总字节数预算（64 MB）', () => {
         expect(deleted).toEqual([1, 2]);
     });
 
+    it('单条自身就超过预算：只删它，不连累其他条目（哪怕它是最新的）', async () => {
+        expect(
+            await pruned([
+                entry(1, 10 * MB),
+                entry(2, 10 * MB),
+                entry(3, 65 * MB),
+            ]),
+        ).toEqual([3]);
+        mockUnlink.mockClear();
+        // 夹在中间的超大条目不占预算：30 + 30 留下，再往旧的才超
+        expect(
+            await pruned([
+                entry(1, 30 * MB),
+                entry(2, 30 * MB),
+                entry(3, 100 * MB),
+                entry(4, 30 * MB),
+            ]),
+        ).toEqual([1, 3]);
+    });
+
     it('大小读不到 / 不是正数的条目按 0 字节算，不会因此被删', async () => {
         const deleted = await pruned([
             entry(1, undefined),

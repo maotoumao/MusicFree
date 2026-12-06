@@ -23,7 +23,7 @@ import Animated, {
 import { duration, easing, fontWeight, space } from '@/design';
 
 import {
-    clampTime,
+    lineClock,
     linePhase,
     resolveSegmentEnds,
     segmentProgress,
@@ -277,7 +277,7 @@ const ClockedLyricLineBase = memo(function ClockedLyricLineInner({
         withTiming(phase.value === 2 ? 0 : 1, HIGHLIGHT_TIMING),
     );
     const lineTime = useDerivedValue(() =>
-        clampTime(clock.value, start, segmentsEnd),
+        lineClock(clock.value, start, segmentsEnd),
     );
 
     // 放大仍跟「是否当前行」走，与整行渲染一致；颜色改由时钟按本行起止驱动

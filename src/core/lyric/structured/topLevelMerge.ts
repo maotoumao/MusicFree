@@ -4,18 +4,29 @@
  */
 import { decodeLyric } from '../parser';
 
+import { MAX_TEXT_LENGTH } from './validation';
+
 import type { CompanionRole } from '../types';
 import type { LyricLine, RawLyricLine } from '@/types';
 
 /** 顶层带时间轴的译文 / 音译配到结构化行上时，两边开始时刻最多差这么多 */
 const TOP_LEVEL_MATCH_TOLERANCE_MS = 300;
 
+/** 行分隔符：CR / LF，以及 U+2028 / U+2029（它们同样算一行的开头） */
+const LINE_TERMINATOR = /[\r\n\u2028\u2029]/;
+/** 一行开头的时间标签（只看写法，不管数值）；只用在切好的单行上，不带多行标志 */
+const LEADING_TIME_TAG = /^\s*\[\d+:\d+(?::\d+)?(?:\.\d+)?\]/;
+
 /**
- * 行首的时间标签（只看写法，不管数值）。顶层文本解析不出任何带时间的行、却有这种标签时，
+ * 有没有哪一行以时间标签开头。顶层文本解析不出任何带时间的行、却有这种标签时，
  * 说明标签的数值溢出了：这份文本本意是带时间轴的，不能当纯文本按行序号配
- * 空白只匹配行内的（不跨行），每个行首最多扫一遍本行的前导空白，整体是线性的
+ *
+ * 先按行分隔符切开再逐行判，每个字符只看一遍。不能写成一条多行正则：
+ * U+2028 / U+2029 既是行首又是空白，一长串这种字符会让每个行首都把后面的空白重扫一遍（平方级）
  */
-const LEADING_TIME_TAG = /^[^\S\r\n]*\[\d+:\d+(?::\d+)?(?:\.\d+)?\]/m;
+function hasLeadingTimeTag(text: string): boolean {
+    return text.split(LINE_TERMINATOR).some(row => LEADING_TIME_TAG.test(row));
+}
 
 /**
  * 把顶层的译文 / 音译字符串配到结构化行上（背景行不参与）
@@ -27,6 +38,9 @@ const LEADING_TIME_TAG = /^[^\S\r\n]*\[\d+:\d+(?::\d+)?(?:\.\d+)?\]/m;
  * 配进来的文字记在整首的字数预算上（budget.remaining，两类文本共用）：
  * 按分配的先后累计，遇到第一条放不下的，这一类就此停止合并。一行多时间戳会把同一句展开成很多行，
  * 不设这道闸，一小段顶层文本就能被放大成几百万字
+ *
+ * 单行超过 MAX_TEXT_LENGTH 的顶层文本与行内文本同一个上限：这一行当作配不上，
+ * 不占预算、也不让这一类停止合并
  */
 function mergeTopLevelText(
     lines: LyricLine[],
@@ -55,26 +69,35 @@ function mergeTopLevelText(
     const decoded = decodeLyric(topLevel);
     // 没解析出带时间的行、行首也没有时间标签，才是纯文本；
     // 有标签而数值全部溢出的，本意是带时间轴，按下面的时间匹配走（结果是一行都配不上）
-    if (!decoded.timed && !LEADING_TIME_TAG.test(topLevel)) {
+    if (!decoded.timed && !hasLeadingTimeTag(topLevel)) {
         for (let ordinal = 0; ordinal < decoded.lines.length; ordinal += 1) {
             const target = targets[ordinal];
             const text = decoded.lines[ordinal]?.text;
             if (!target) {
                 return;
             }
-            if (text && !assign(target.line, text)) {
+            // 超长的一行照样占着它的行序号：对应的结构化行没有这类文本，后面的行不前移
+            if (
+                text &&
+                text.length <= MAX_TEXT_LENGTH &&
+                !assign(target.line, text)
+            ) {
                 return;
             }
         }
         return;
     }
     // 顶层行按开始时刻（整数毫秒）归组：同一时刻的多行按原先后排队，用掉队头就往后挪。
-    // 不进队的：没解析出时间的（标签溢出）、时间超出安全整数的、只有时间戳没有文字的
+    // 不进队的：没解析出时间的（标签溢出）、时间超出安全整数的、只有时间戳没有文字的、文字超长的
     const queues = new Map<number, { texts: string[]; next: number }>();
     let unused = 0;
     for (const source of decoded.timed ? decoded.lines : []) {
         const start = Math.round(source.time * 1000);
-        if (source.text === '' || !Number.isSafeInteger(start)) {
+        if (
+            source.text === '' ||
+            source.text.length > MAX_TEXT_LENGTH ||
+            !Number.isSafeInteger(start)
+        ) {
             continue;
         }
         const queue = queues.get(start);

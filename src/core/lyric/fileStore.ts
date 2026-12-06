@@ -274,7 +274,8 @@ export async function pruneCustomLyricTemps(): Promise<void> {
 /**
  * 淘汰超出上限的缓存条目，按 mtime 最旧优先；上限有两道，哪道先到按哪道
  * - 条数：超过 CACHE_MAX_ENTRIES 时一次清到它的 CACHE_PRUNE_TARGET_RATIO，留出余量避免刚清完又超限
- * - 字节：从最新的往旧的累加文件大小，加上某一条就超过 CACHE_MAX_BYTES 时，它和比它更旧的都删
+ * - 字节：从最新的往旧的累加文件大小，加上某一条就超过 CACHE_MAX_BYTES 时，它和比它更旧的都删；
+ *   单条自身就超过 CACHE_MAX_BYTES 的只删它自己、不参与累加
  * 由 core/lyric 在启动时调一次即可：单次会话新增的条目远到不了上限
  */
 export async function pruneLyricCache(): Promise<void> {
@@ -287,11 +288,14 @@ export async function pruneLyricCache(): Promise<void> {
         return;
     }
     // 必须先要求 isFile：RNFS 的 unlink 对目录是递归删除，名字碰巧匹配就会整棵删掉
-    const managed = entries.filter(
+    const files = entries.filter(
         entry =>
             entry.isFile() &&
             (TEXT_NAME.test(entry.name) || MARKER_NAME.test(entry.name)),
     );
+    // 单条自身就超过字节预算的单独挑出来删：留在下面的累加里，最新的一条超限会把整个目录都带走
+    const oversized = files.filter(entry => sizeOf(entry) > CACHE_MAX_BYTES);
+    const managed = files.filter(entry => sizeOf(entry) <= CACHE_MAX_BYTES);
     // mtime 缺失的排最前优先淘汰：读不到时间的条目没有「热」的证据
     managed.sort(
         (a, b) => (a.mtime?.getTime() ?? 0) - (b.mtime?.getTime() ?? 0),
@@ -303,20 +307,28 @@ export async function pruneLyricCache(): Promise<void> {
     let keep = 0;
     let bytes = 0;
     while (keep < keepLimit) {
-        const size = managed[managed.length - 1 - keep]?.size;
-        bytes += typeof size === 'number' && size > 0 ? size : 0;
+        bytes += sizeOf(managed[managed.length - 1 - keep]);
         if (bytes > CACHE_MAX_BYTES) {
             break;
         }
         keep += 1;
     }
-    for (const entry of managed.slice(0, managed.length - keep)) {
+    for (const entry of [
+        ...managed.slice(0, managed.length - keep),
+        ...oversized,
+    ]) {
         // 条目刚从 readDir 拿到，直接删不必再 exists 一次（省掉一半过桥调用）
         await unlink(`${CACHE_DIR}/${entry.name}`).catch(() => undefined);
     }
 }
 
 // —— 内部 ——
+
+/** 缓存条目的字节数；读不到、不是正数的按 0 算 */
+function sizeOf(entry: { size: unknown } | undefined): number {
+    const size = entry?.size;
+    return typeof size === 'number' && size > 0 ? size : 0;
+}
 
 /** 读取结果，含义见 readStored */
 type ReadResult<T = LyricText> =

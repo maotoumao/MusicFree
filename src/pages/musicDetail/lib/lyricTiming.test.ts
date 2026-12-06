@@ -1,6 +1,7 @@
 import {
     clampTime,
     isStructuredLyric,
+    lineClock,
     linePhase,
     MAX_LINE_SEGMENTS,
     MAX_WINDOW_SEGMENTS,
@@ -312,5 +313,60 @@ describe('逐帧用的三个函数', () => {
         expect(segmentProgress(0.9, 1, 1)).toBe(0);
         expect(segmentProgress(1, 1, 1)).toBe(1);
         expect(segmentProgress(1.1, 1, 1)).toBe(1);
+    });
+});
+
+describe('lineClock：片段读的行内时刻', () => {
+    it('行开始前恒为 -1，开始后钳在 [start, segmentsEnd]，NaN 当作没开始', () => {
+        expect(lineClock(0, 5, 8)).toBe(-1);
+        expect(lineClock(4.99, 5, 8)).toBe(-1);
+        expect(lineClock(NaN, 5, 8)).toBe(-1);
+        expect(lineClock(5, 5, 8)).toBe(5);
+        expect(lineClock(6, 5, 8)).toBe(6);
+        expect(lineClock(99, 5, 8)).toBe(8);
+    });
+
+    /** 时钟走到 clock 时，各片段的进度（与界面的算法一致） */
+    function progressAt(
+        clock: number,
+        start: number,
+        parts: LyricSegment[],
+        textEnd: number | undefined,
+    ): number[] {
+        const ends = resolveSegmentEnds(parts, textEnd);
+        const lineTime = lineClock(clock, start, Math.max(start, ...ends));
+        return parts.map((part, i) =>
+            segmentProgress(lineTime, part.time, ends[i] ?? part.time),
+        );
+    }
+
+    it('行首时长为 0 的片段：行开始前不亮，到点才亮；往回拖到行前也不亮', () => {
+        const parts: LyricSegment[] = [
+            { time: 5, end: 5, text: '啊' },
+            { time: 5, end: 7, text: '字' },
+        ];
+
+        expect(progressAt(0, 5, parts, 8)).toEqual([0, 0]);
+        expect(progressAt(4.99, 5, parts, 8)).toEqual([0, 0]);
+        expect(progressAt(5, 5, parts, 8)).toEqual([1, 0]);
+        expect(progressAt(6, 5, parts, 8)).toEqual([1, 0.5]);
+        expect(progressAt(4, 5, parts, 8)).toEqual([0, 0]);
+    });
+
+    it('前两个片段同起点、首个没给结束：同样到点才亮', () => {
+        const parts: LyricSegment[] = [
+            { time: 5, text: '啊' },
+            { time: 5, end: 7, text: '字' },
+        ];
+
+        expect(progressAt(4.99, 5, parts, 8)).toEqual([0, 0]);
+        expect(progressAt(5, 5, parts, 8)).toEqual([1, 0]);
+    });
+
+    it('从 0 秒开始的行：时钟还没读到有效时刻时不亮', () => {
+        const parts: LyricSegment[] = [{ time: 0, end: 0, text: '啊' }];
+
+        expect(progressAt(NaN, 0, parts, 3)).toEqual([0]);
+        expect(progressAt(0, 0, parts, 3)).toEqual([1]);
     });
 });
