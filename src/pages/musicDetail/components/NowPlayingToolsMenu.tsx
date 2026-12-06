@@ -1,7 +1,7 @@
 /**
  * 短窗口（手机横屏 / 分屏）的工具入口：顶栏右侧的「收藏 + 更多」两键
  *
- * 竖屏那两条工具行（封面 6 项 + 歌词 6 项）在矮窗口里要占 120dp，而那正是封面与歌词
+ * 竖屏那两条工具行（封面 6 项 + 歌词 7 项）在矮窗口里要占 120dp，而那正是封面与歌词
  * 唯一能长大的空间。故短窗口只留最高频的收藏，其余全进一张 action sheet——
  * 面板本体全是既有的（音质 / 倍速 / 均衡器 / 歌词偏移 / 字号 / 搜索 / 桌面歌词 / 单曲更多），
  * 判据也与竖屏共用（歌曲侧 useNowPlayingSongTools、歌词侧 useLyricMoreItems）：
@@ -65,8 +65,9 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         requestDownload,
         supportsComment,
     } = useNowPlayingSongTools();
-    const { hasTranslation, timed } = useLyric();
+    const { hasTranslation, hasRomanization, timed } = useLyric();
     const showTranslation = useConfig('lyric.showTranslation') ?? false;
+    const showRomanization = useConfig('lyric.showRomanization') ?? false;
     const { enabled: floatingLyricEnabled, toggle: toggleFloatingLyric } =
         useFloatingLyricToggle();
     // 歌词工具行的溢出动作（复制 / 编辑 / 恢复默认 / 桌面歌词设置）与竖屏同一份
@@ -172,6 +173,19 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
                         !(config.get('lyric.showTranslation') ?? false),
                     ),
             },
+            {
+                icon: 'speech',
+                label: t('musicDetail.lyricTools.romanization'),
+                toggle: true,
+                selected: showRomanization,
+                disabled: !hasRomanization,
+                // 与上一行同口径：按下那刻现读
+                onPress: () =>
+                    config.set(
+                        'lyric.showRomanization',
+                        !(config.get('lyric.showRomanization') ?? false),
+                    ),
+            },
         ];
         if (os === 'android') {
             items.push({
@@ -216,6 +230,8 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         timed,
         hasTranslation,
         showTranslation,
+        hasRomanization,
+        showRomanization,
         floatingLyricEnabled,
         toggleFloatingLyric,
         lyricMoreItems,

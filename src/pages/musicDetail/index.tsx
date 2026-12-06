@@ -236,7 +236,10 @@ function NowPlayingPager({
                         {compact ? null : <CoverTools />}
                     </View>
                     <View key="lyric" style={pageStyle}>
-                        <LyricView key={current ? mediaKey(current) : 'none'} />
+                        <LyricView
+                            key={current ? mediaKey(current) : 'none'}
+                            visible={mode === 'lyric'}
+                        />
                         {compact ? null : <LyricTools />}
                     </View>
                 </PagerView>

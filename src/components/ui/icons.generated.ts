@@ -75,6 +75,7 @@ import ShuffleIcon from '@/assets/icons/shuffle.svg';
 import SkipBackIcon from '@/assets/icons/skip-back.svg';
 import SkipForwardIcon from '@/assets/icons/skip-forward.svg';
 import SlidersVerticalIcon from '@/assets/icons/sliders-vertical.svg';
+import SpeechIcon from '@/assets/icons/speech.svg';
 import SunIcon from '@/assets/icons/sun.svg';
 import SunMoonIcon from '@/assets/icons/sun-moon.svg';
 import Trash2Icon from '@/assets/icons/trash-2.svg';
@@ -158,6 +159,7 @@ export type IconName =
     | 'skip-back'
     | 'skip-forward'
     | 'sliders-vertical'
+    | 'speech'
     | 'sun'
     | 'sun-moon'
     | 'trash-2'
@@ -241,6 +243,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'skip-back': SkipBackIcon,
     'skip-forward': SkipForwardIcon,
     'sliders-vertical': SlidersVerticalIcon,
+    speech: SpeechIcon,
     sun: SunIcon,
     'sun-moon': SunMoonIcon,
     'trash-2': Trash2Icon,

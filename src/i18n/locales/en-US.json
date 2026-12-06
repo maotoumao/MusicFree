@@ -141,6 +141,7 @@
             "offset": "Offset",
             "fontSize": "Font size",
             "translate": "Translate",
+            "romanization": "Romanization",
             "floatingLyric": "Floating Lyrics",
             "floatingLyricSettings": "Floating Lyrics Settings"
         },

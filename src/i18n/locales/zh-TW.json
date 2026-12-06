@@ -140,6 +140,7 @@
             "offset": "時間偏移",
             "fontSize": "字體大小",
             "translate": "翻譯",
+            "romanization": "音譯",
             "floatingLyric": "懸浮歌詞",
             "floatingLyricSettings": "懸浮歌詞設定"
         },
