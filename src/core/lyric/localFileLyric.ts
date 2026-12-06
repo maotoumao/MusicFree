@@ -5,8 +5,8 @@
  */
 import {
     isLocalPlatform,
+    localAnchorToUri,
     LOCAL_MEDIA_PLATFORM,
-    localPathToUri,
 } from '@/utils/media';
 
 import { toStoredText } from './storedText';
@@ -33,7 +33,7 @@ export async function readLocalFileLyric(
         const raw = await localPlugin.methods.getLyric({
             ...item,
             platform: LOCAL_MEDIA_PLATFORM,
-            url: localPathToUri(path),
+            url: localAnchorToUri(path),
         });
         return toStoredText(raw);
     } catch {
