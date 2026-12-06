@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 const MAX_VERSION_LENGTH = 64;
 const MAX_CHANGELOG_LINES = 30;
 const MAX_CHANGELOG_LINE_LENGTH = 200;
+// 同样的内容英文约为中文的两倍长；changeLogEn 只有新版 App 读，单条上限单独放宽
+const MAX_CHANGELOG_EN_LINE_LENGTH = 400;
 const MAX_DOWNLOAD_URLS = 5;
 const MAX_URL_LENGTH = 2048;
 export const EXIT_NOT_NEWER = 3;
@@ -25,9 +27,18 @@ const SECTION_TAGS = new Map([
     ['移除', '移除'],
     ['安全', '安全'],
     ['弃用', '弃用'],
+    ['破坏性变更', '破坏性变更'],
 ]);
-// 桌面版 CHANGELOG 中英双语：中文小节之后的英文小节是同一批条目的译文，不重复收
-const ENGLISH_SECTIONS = new Set(['Added', 'Changed', 'Deprecated', 'Fixed', 'Removed', 'Security']);
+// 中英双语 changelog：中文小节之后的英文小节是同一批条目的译文。中文清单不收它们，英文清单只收它们
+const ENGLISH_SECTION_TAGS = new Map([
+    ['Added', 'New'],
+    ['Changed', 'Improved'],
+    ['Fixed', 'Fixed'],
+    ['Removed', 'Removed'],
+    ['Security', 'Security'],
+    ['Deprecated', 'Deprecated'],
+    ['Breaking Changes', 'Breaking'],
+]);
 
 class InputError extends Error {}
 
@@ -91,11 +102,11 @@ function plainText(line) {
 }
 
 /** 按 UTF-16 码元截断（与 App 的 slice 口径一致），不切开代理对 */
-function truncate(line) {
-    if (line.length <= MAX_CHANGELOG_LINE_LENGTH) {
+function truncate(line, max) {
+    if (line.length <= max) {
         return line;
     }
-    let end = MAX_CHANGELOG_LINE_LENGTH - 1;
+    let end = max - 1;
     const code = line.charCodeAt(end - 1);
     if (code >= 0xd800 && code <= 0xdbff) {
         end -= 1;
@@ -103,12 +114,30 @@ function truncate(line) {
     return `${line.slice(0, end)}…`;
 }
 
-/** 更新说明 → changeLog：顶层列表项（含续行），按所在小节加【新增】等前缀，跳过代码块与中文之后的英文译文小节 */
-export function changeLogFromNotes(notes) {
+/** 加小节前缀：中文【修复】，英文 [Fixed]；正文已以该词开头时不重复加 */
+function withTag(tag, text, english) {
+    if (!tag) {
+        return text;
+    }
+    if (english) {
+        // 按词判断：「Fixed …」不重复加，「Newly …」仍要加 [New]（tag 都是字母，无需转义）
+        return new RegExp(`^${tag}\\b`, 'i').test(text) ? text : `[${tag}] ${text}`;
+    }
+    return text.startsWith(tag) ? text : `【${tag}】${text}`;
+}
+
+/**
+ * 更新说明 → 清单条目：顶层列表项（含续行），跳过代码块
+ * - lang 'zh'（changeLog）：按所在小节加【新增】等前缀，跳过中文之后的英文译文小节；没有中文小节时照收（无前缀）
+ * - lang 'en'（changeLogEn）：只收英文小节（Added / Fixed …），加 [New] 等前缀；没有英文小节时为空
+ */
+export function changeLogFromNotes(notes, lang = 'zh') {
+    const english = lang === 'en';
     const items = [];
     let tag = '';
     let seenChinese = false;
-    let skip = false;
+    // 英文清单在遇到英文小节之前一律不收
+    let skip = english;
     /** 当前小节标题的级别；更深的子标题（如 #### Windows）沿用小节的前缀与跳过状态 */
     let sectionLevel = 0;
     let fence = null;
@@ -117,11 +146,12 @@ export function changeLogFromNotes(notes) {
         if (current && !skip) {
             const text = plainText(current.text);
             if (text) {
-                const prefixed =
-                    current.tag && !text.startsWith(current.tag)
-                        ? `【${current.tag}】${text}`
-                        : text;
-                items.push(truncate(prefixed));
+                items.push(
+                    truncate(
+                        withTag(current.tag, text, english),
+                        english ? MAX_CHANGELOG_EN_LINE_LENGTH : MAX_CHANGELOG_LINE_LENGTH,
+                    ),
+                );
             }
         }
         current = null;
@@ -153,10 +183,17 @@ export function changeLogFromNotes(notes) {
                 continue;
             }
             const title = plainText(heading[2]);
-            tag = SECTION_TAGS.get(title) ?? '';
-            seenChinese ||= Boolean(tag);
-            skip = seenChinese && ENGLISH_SECTIONS.has(title);
-            sectionLevel = tag || skip ? level : 0;
+            const chineseTag = SECTION_TAGS.get(title) ?? '';
+            const englishTag = ENGLISH_SECTION_TAGS.get(title) ?? '';
+            seenChinese ||= Boolean(chineseTag);
+            if (english) {
+                tag = englishTag;
+                skip = !englishTag;
+            } else {
+                tag = chineseTag;
+                skip = seenChinese && Boolean(englishTag);
+            }
+            sectionLevel = chineseTag || englishTag ? level : 0;
             continue;
         }
         const item = raw.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);
@@ -255,7 +292,8 @@ function main() {
         );
         process.exit(EXIT_NOT_NEWER);
     }
-    const allItems = changeLogFromNotes(readFileSync(args.notes, 'utf8'));
+    const notes = readFileSync(args.notes, 'utf8');
+    const allItems = changeLogFromNotes(notes);
     if (allItems.length === 0) {
         throw new InputError('更新说明里没有可用的列表项');
     }
@@ -264,9 +302,19 @@ function main() {
             `更新说明共 ${allItems.length} 条，清单只保留前 ${MAX_CHANGELOG_LINES} 条\n`,
         );
     }
+    // 英文更新说明可选：没有英文小节就不写这个字段，App 回退显示 changeLog
+    const englishItems = changeLogFromNotes(notes, 'en');
+    if (englishItems.length > MAX_CHANGELOG_LINES) {
+        process.stderr.write(
+            `英文更新说明共 ${englishItems.length} 条，清单只保留前 ${MAX_CHANGELOG_LINES} 条\n`,
+        );
+    }
     const manifest = {
         version,
         changeLog: allItems.slice(0, MAX_CHANGELOG_LINES),
+        ...(englishItems.length > 0
+            ? { changeLogEn: englishItems.slice(0, MAX_CHANGELOG_LINES) }
+            : {}),
         download: downloadUrls(args['release-url'], args.extra, previous),
     };
     process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);

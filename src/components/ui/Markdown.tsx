@@ -1,10 +1,8 @@
 /**
  * 受限 Markdown 渲染：markdown-it 解析 → 本项目 Text / View / Image
- * 安全子集：标题(h1-6)/粗斜体/删除线/列表/行内 code/代码块/引用/hr/http(s) 链接/http(s)·data:image 图片
+ * 安全子集：标题(h1-6)/粗斜体/删除线/列表/行内 code/代码块/引用/hr/表格/http(s) 链接/http(s)·data:image 图片
  * 不注入 HTML、不用 WebView、不执行脚本；链接/图片仅限协议白名单（http(s)·data:image）；纯 UI（外链经 onOpenLink 注入）
  */
-import MarkdownIt from 'markdown-it';
-import cjkFriendly from 'markdown-it-cjk-friendly';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -20,22 +18,16 @@ import { useT } from '@/i18n';
 
 import { Icon } from './Icon';
 import { Image } from './Image';
+import {
+    buildInlineTree,
+    parseMarkdown,
+    type MdNode,
+    type Token,
+} from './markdownParser';
+import { MarkdownTable, tableCells, type CellText } from './MarkdownTable';
 import { Text } from './Text';
 
-// html:false → 原始 HTML 当纯文本、不执行；linkify:false → 不自动把裸文本转链接
-// （<url> autolink 仍启用，产出的链接照样过 http(s) 白名单）
-const md = new MarkdownIt({ html: false, linkify: false, typographer: true });
-// 表格不在子集：禁用后退化为纯文本，而非解析后被 renderer 丢弃（吞正文）
-md.disable(['table']);
-// CommonMark 判定「中文标点 + ** + 中文字符」的收尾标记不能闭合，
-// 于是 `…距离。**如果…` 这类写法加粗失效、星号原样外泄；插件按 CJK 扩展规则放行
-md.use(cjkFriendly);
-
-// Token 类型从 parse 返回值反取，免依赖 @types 具名/子模块导出差异
-type Token = ReturnType<typeof md.parse>[number];
-
 // 资源预算：挡病态超长/超宽说明拖垮解析与渲染（节点爆炸）
-const MAX_SOURCE_LENGTH = 64 * 1024;
 const MAX_IMAGES = 30;
 const MAX_DATA_URI_LENGTH = 256 * 1024;
 // 每容器块/项上限（配合 source 截断压低常见病态渲染量；非精确全局节点预算）
@@ -73,41 +65,6 @@ interface RenderContext {
     showImages: boolean;
     /** 引用内：正文走 textSecondary */
     muted?: boolean;
-}
-
-interface MdNode {
-    type: string;
-    token: Token;
-    children: MdNode[];
-}
-
-/** 扁平 token 流（靠 nesting 标记开合）→ 嵌套树 */
-function buildTree(tokens: Token[]): MdNode[] {
-    const roots: MdNode[] = [];
-    const stack: MdNode[][] = [roots];
-    for (const token of tokens) {
-        if (token.nesting === -1) {
-            stack.pop();
-            continue;
-        }
-        // stack 恒非空（roots 兜底）；取顶层兼顾 noUncheckedIndexedAccess
-        const top = stack[stack.length - 1];
-        if (!top) {
-            continue;
-        }
-        if (token.nesting === 1) {
-            const node: MdNode = {
-                type: token.type.replace(/_open$/, ''),
-                token,
-                children: [],
-            };
-            top.push(node);
-            stack.push(node.children);
-        } else {
-            top.push({ type: token.type, token, children: [] });
-        }
-    }
-    return roots;
 }
 
 /** 图片 alt：从 inline children 取纯文本（token.content 含 markdown 标记、不适合读屏） */
@@ -313,16 +270,20 @@ function renderSpans(
     });
 }
 
-/** 一个 inline 节点 → 段落 Text（+ 抽出的块级图片）；compact=紧凑段落（tight 列表/引用内不加块底距） */
+/**
+ * 一个 inline 节点 → 段落 Text（+ 抽出的块级图片）；compact=紧凑段落（tight 列表/引用内不加块底距）
+ * cell=表格单元格的对齐与表头加粗
+ */
 function renderParagraph(
     inlineNode: MdNode | undefined,
     ctx: RenderContext,
     key: string,
     compact: boolean,
+    cell?: CellText,
 ): ReactNode {
     const images: ReactNode[] = [];
     const spans = renderSpans(
-        buildTree(inlineNode?.token.children ?? []),
+        buildInlineTree(inlineNode?.token.children ?? []),
         ctx,
         key,
         images,
@@ -334,7 +295,11 @@ function renderParagraph(
                 <Text
                     lineHeight="relaxed"
                     color={ctx.muted ? 'textSecondary' : 'text'}
-                    style={compact ? undefined : styles.block}
+                    weight={cell?.header ? 'bold' : undefined}
+                    style={[
+                        compact ? undefined : styles.block,
+                        cell ? { textAlign: cell.align } : undefined,
+                    ]}
                 >
                     {spans}
                 </Text>
@@ -432,7 +397,7 @@ function renderBlocks(
                 const heading = headingStyle(Number(node.token.tag.slice(1)));
                 const headingImages: ReactNode[] = [];
                 const spans = renderSpans(
-                    buildTree(node.children[0]?.token.children ?? []),
+                    buildInlineTree(node.children[0]?.token.children ?? []),
                     ctx,
                     key,
                     headingImages,
@@ -498,6 +463,30 @@ function renderBlocks(
                         </Text>
                     </View>
                 );
+            case 'table': {
+                const rows = tableCells(node);
+                // 单元格在这里按文档顺序渲染：图片名额与正文共用，先出现的先占
+                const contents = rows.map((row, r) =>
+                    row.map((cell, c) =>
+                        renderParagraph(
+                            cell.inline,
+                            ctx,
+                            `${key}.${r}.${c}`,
+                            true,
+                            cell,
+                        ),
+                    ),
+                );
+                return (
+                    <MarkdownTable
+                        key={key}
+                        keyBase={key}
+                        rows={rows}
+                        contents={contents}
+                        colors={ctx.colors}
+                    />
+                );
+            }
             case 'hr':
                 return (
                     <View
@@ -532,13 +521,7 @@ export function Markdown({
     showImages = false,
 }: MarkdownProps) {
     const colors = useColors();
-    const tree = useMemo(() => {
-        const clamped =
-            source.length > MAX_SOURCE_LENGTH
-                ? source.slice(0, MAX_SOURCE_LENGTH)
-                : source;
-        return buildTree(md.parse(clamped, {}));
-    }, [source]);
+    const tree = useMemo(() => parseMarkdown(source), [source]);
     const ctx: RenderContext = {
         colors,
         onOpenLink,

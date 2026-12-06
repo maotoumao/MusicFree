@@ -1,3 +1,4 @@
+import { useAtomValue } from 'jotai';
 import { useState } from 'react';
 import {
     Pressable,
@@ -12,9 +13,10 @@ import { defineDialog } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Text } from '@/components/ui/Text';
+import { changeLogFor } from '@/core/appUpdate';
 import { layout, space } from '@/design';
 import { isCompactHeight } from '@/hooks/useCompactHeight';
-import { useT } from '@/i18n';
+import { localeAtom, useT } from '@/i18n';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { AppRelease } from '@/core/appUpdate';
@@ -39,6 +41,7 @@ function AppUpdateDialogView({
         payload.initialSkipVersion ?? false,
     );
     const { release } = payload;
+    const changeLog = changeLogFor(release, useAtomValue(localeAtom));
     const hasDownload = release.downloadUrls.length > 0;
     const hasOtherDownloads = release.downloadUrls.length > 1;
     // 与 chrome 矮档、内容列取消限宽同一个判据，别再就地写字面量
@@ -78,8 +81,8 @@ function AppUpdateDialogView({
                 nestedScrollEnabled
                 showsVerticalScrollIndicator
             >
-                {release.changeLog.length > 0 ? (
-                    release.changeLog.map((line, index) => (
+                {changeLog.length > 0 ? (
+                    changeLog.map((line, index) => (
                         <Text
                             key={`${index}-${line}`}
                             color="textSecondary"

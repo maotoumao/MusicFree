@@ -6,7 +6,7 @@ import { getNetworkClass, onNetworkClassChange } from '@/infra/network';
 import { delay, TimeoutError, withTimeout } from '@/infra/timer';
 import { StreamType, type AudioSource } from '@/native/audioEngine';
 import {
-    localPathToUri,
+    localAnchorToUri,
     isLocalPlatform,
     pickSimilarMusic,
     QUALITY_KEYS,
@@ -266,7 +266,7 @@ export class SourceResolver {
             return {
                 ok: true,
                 source: {
-                    source: { url: localPathToUri(local.path) },
+                    source: { url: localAnchorToUri(local.path) },
                     streamType: StreamType.Progressive,
                     // 本地文件的实际音质；扫描来的文件无音质档概念，此时回显请求档
                     quality: local.quality ?? quality,

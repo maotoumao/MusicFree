@@ -115,6 +115,10 @@ const DESKTOP_PATTERNS = [
         to: m => ({ os: 'macos', arch: m[2], kind: 'dmg' }),
     },
     {
+        re: new RegExp(`^MusicFree-${VERSION_GROUP}-darwin-x64-legacy\\.dmg$`),
+        to: () => ({ os: 'macos', arch: 'x64', kind: 'legacy-dmg' }),
+    },
+    {
         re: new RegExp(`^MusicFree-${VERSION_GROUP}-linux-(amd64|arm64)\\.(deb|rpm)$`),
         to: m => ({ os: 'linux', arch: m[2] === 'amd64' ? 'x64' : 'arm64', kind: m[3] }),
     },
@@ -164,6 +168,7 @@ export const REQUIRED_STABLE = {
         'windows-x64-legacy-portable',
         'macos-x64-dmg',
         'macos-arm64-dmg',
+        'macos-x64-legacy-dmg',
         'linux-x64-deb',
         'linux-x64-rpm',
         'linux-arm64-deb',

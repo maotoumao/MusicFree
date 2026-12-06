@@ -38,6 +38,19 @@ describe('readLocalFileLyric', () => {
         );
     });
 
+    it('0.x 的 file:// 锚点（未编码原始路径）按裸路径重新编码，# 与 % 不被当成 URI 语法', async () => {
+        const getLyric = jest.fn(async () => ({ rawLrc: '[00:01.00]x' }));
+        await readLocalFileLyric(
+            item,
+            ...deps(['file:///sdcard/Music/C# 100%.mp3'], getLyric),
+        );
+        expect(getLyric).toHaveBeenCalledWith(
+            expect.objectContaining({
+                url: 'file:///sdcard/Music/C%23%20100%25.mp3',
+            }),
+        );
+    });
+
     it('没有本机文件 / 本地平台 / 读不出 / 读取抛错 → null', async () => {
         const ok = jest.fn(async () => ({ rawLrc: '[00:01.00]x' }));
         expect(await readLocalFileLyric(item, ...deps([], ok))).toBeNull();

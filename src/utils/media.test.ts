@@ -1,4 +1,5 @@
 import {
+    localAnchorToUri,
     mediaHash,
     mediaKey,
     parseMediaKey,
@@ -157,5 +158,27 @@ describe('pickSimilarMusic', () => {
 
         expect(pickSimilarMusic(song(long), [nearly])).toBeNull();
         expect(pickSimilarMusic(song(long), [nearly, exact])).toBe(exact);
+    });
+});
+
+describe('localAnchorToUri', () => {
+    it('裸路径按段编码', () => {
+        expect(localAnchorToUri('/sdcard/Music/C# 100%.mp3')).toBe(
+            'file:///sdcard/Music/C%23%20100%25.mp3',
+        );
+    });
+
+    it('0.x 的 file:// 锚点（未编码原始路径）先剥 scheme 再编码，# 与 % 不再被当成 URI 语法', () => {
+        expect(localAnchorToUri('file:///sdcard/Music/C#调 50%25.mp3')).toBe(
+            `file:///sdcard/Music/C%23${encodeURIComponent(
+                '调',
+            )}%2050%2525.mp3`,
+        );
+    });
+
+    it('其他 scheme 原样返回', () => {
+        expect(localAnchorToUri('content://media/external/audio/1')).toBe(
+            'content://media/external/audio/1',
+        );
     });
 });

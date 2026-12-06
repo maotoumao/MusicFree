@@ -110,6 +110,7 @@ test('classifyAsset 覆盖契约表的全部手机版与桌面版文件名', () 
         ['desktop', `MusicFree-${v}-win32-x64-legacy-portable.zip`, 'windows', 'x64', 'legacy-portable'],
         ['desktop', `MusicFree-${v}-darwin-x64.dmg`, 'macos', 'x64', 'dmg'],
         ['desktop', `MusicFree-${v}-darwin-arm64.dmg`, 'macos', 'arm64', 'dmg'],
+        ['desktop', `MusicFree-${v}-darwin-x64-legacy.dmg`, 'macos', 'x64', 'legacy-dmg'],
         ['desktop', `MusicFree-${v}-linux-amd64.deb`, 'linux', 'x64', 'deb'],
         ['desktop', `MusicFree-${v}-linux-arm64.deb`, 'linux', 'arm64', 'deb'],
         ['desktop', `MusicFree-${v}-linux-amd64.rpm`, 'linux', 'x64', 'rpm'],
@@ -130,6 +131,7 @@ test('classifyAsset：契约外的附件返回 null，扩展名与种类不配�
         ['desktop', 'MusicFree-1.0.0-win32-x64-setup.zip'],
         ['desktop', 'MusicFree-1.0.0-win32-x64-portable.exe'],
         ['desktop', 'MusicFree-1.0.0-darwin-arm64.zip'],
+        ['desktop', 'MusicFree-1.0.0-darwin-arm64-legacy.dmg'],
     ]) {
         assert.equal(classifyAsset(product, name, '1.0.0'), null, name);
     }
@@ -258,19 +260,24 @@ test('buildRelease：正式版缺任何一种安装包都拒绝，预发布可�
             return `MusicFree-1.0.0-win32-x64-${k}.${k.endsWith('setup') ? 'exe' : 'zip'}`;
         }
         if (os === 'macos') {
-            return `MusicFree-1.0.0-darwin-${arch}.dmg`;
+            return `MusicFree-1.0.0-darwin-${arch}${k === 'legacy-dmg' ? '-legacy' : ''}.dmg`;
         }
         return `MusicFree-1.0.0-linux-${arch === 'x64' ? 'amd64' : arch}.${k}`;
     });
     const desktop = release({ assets: desktopNames.map(n => asset(n)) });
     assert.equal(
         buildRelease({ product: 'desktop', release: desktop, digests: digestsFor(desktop), dlBase: DL }).files.length,
-        10,
+        11,
     );
     const desktopMissing = release({ assets: desktopNames.slice(1).map(n => asset(n)) });
     assert.throws(
         () => buildRelease({ product: 'desktop', release: desktopMissing, digests: digestsFor(desktopMissing), dlBase: DL }),
         /windows-x64-setup/,
+    );
+    const noMacLegacy = release({ assets: desktopNames.filter(n => !n.endsWith('-legacy.dmg')).map(n => asset(n)) });
+    assert.throws(
+        () => buildRelease({ product: 'desktop', release: noMacLegacy, digests: digestsFor(noMacLegacy), dlBase: DL }),
+        /macos-x64-legacy-dmg/,
     );
 });
 

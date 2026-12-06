@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 发布新版本：校验版本号，把 changelog 里 Unreleased 的内容归到新版本标题下。版本号由工作流用 npm version 改。
 // 用法：node scripts/release/prepare-release.mjs --version 1.0.2 --changelog changelog.md --package package.json --date 2026-12-05
+// 正式版的 Unreleased 没有英文小节时只输出 ::warning::，不拦（App 对英文用户回退显示中文）。
 // 退出码：0 已改写 changelog；4 package.json 已是这个版本（上次已准备好，直接沿用）；1 输入不合法。
 // 两种标题写法都认，按仓库原有习惯改写：
 //   "## [Unreleased]"（手机版）：保留空的 Unreleased，在它下面插入 "## [1.0.2] - 日期"；
@@ -30,6 +31,23 @@ export function hasSection(text, version) {
     });
 }
 
+/** Unreleased 小节在行数组里的范围：标题行 start（没有为 -1），正文到 end（不含）为止 */
+function unreleasedRange(lines) {
+    const start = lines.findIndex(line => UNRELEASED.test(line.replace(/\r$/, '')));
+    let end = start + 1;
+    while (start !== -1 && end < lines.length && !lines[end].startsWith('## ')) {
+        end += 1;
+    }
+    return { start, end };
+}
+
+/** Unreleased 里有没有英文条目（与 build-version-manifest.mjs 的 changeLogEn 同一口径）；没有 Unreleased 时为 false */
+export function hasEnglishEntries(text) {
+    const lines = text.split('\n');
+    const { start, end } = unreleasedRange(lines);
+    return start !== -1 && changeLogFromNotes(lines.slice(start + 1, end).join('\n'), 'en').length > 0;
+}
+
 /**
  * 把 Unreleased 的内容归到新版本下，返回新的 changelog 文本。
  * 正式版要求 Unreleased 至少有一条能写进更新清单的条目（与 build-version-manifest.mjs 同一口径）；
@@ -40,16 +58,12 @@ export function releaseChangelog(text, version, date) {
         throw new InputError(`changelog 已有 ${version} 的小节`);
     }
     const lines = text.split('\n');
-    const start = lines.findIndex(line => UNRELEASED.test(line.replace(/\r$/, '')));
+    const { start, end } = unreleasedRange(lines);
     if (start === -1) {
         if (isPrereleaseVersion(version)) {
             return text;
         }
         throw new InputError('changelog 里没有 "## [Unreleased]" 或 "## Unreleased" 标题');
-    }
-    let end = start + 1;
-    while (end < lines.length && !lines[end].startsWith('## ')) {
-        end += 1;
     }
     if (changeLogFromNotes(lines.slice(start + 1, end).join('\n')).length === 0) {
         if (isPrereleaseVersion(version)) {
@@ -101,6 +115,12 @@ function run(args) {
         return EXIT_ALREADY_PREPARED;
     }
     writeFileSync(args.changelog, releaseChangelog(changelog, version, args.date));
+    // 英文更新说明可选：缺了只提示，App 对英文用户回退显示中文
+    if (!isPrereleaseVersion(version) && !hasEnglishEntries(changelog)) {
+        process.stdout.write(
+            '::warning::changelog 的 Unreleased 没有英文条目（Added / Changed / Fixed …），英文界面的用户将看到中文更新说明\n',
+        );
+    }
     return 0;
 }
 
