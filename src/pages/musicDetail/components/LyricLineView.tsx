@@ -1,12 +1,14 @@
 /**
- * 歌词行的两种渲染
+ * 歌词行的三种渲染
  *
  * - PlainLyricLine：整行高亮，由「是否当前行」驱动。不带结构化信息的歌词（所有只给 LRC 的插件）
- *   每一行都走它，与加入逐字歌词之前的渲染一致
+ *   当前行附近的行走它，与加入逐字歌词之前的渲染一致
+ * - StaticLyricLine：不带动画的整行，观感等同高亮进度停在 0 的 PlainLyricLine。
+ *   离当前行远、此刻不会变的行都走它（见 lib/animatedLines），一份歌词几千行时绝大多数是它
  * - ClockedLyricLine：由歌词时钟驱动——按行自己的起止时刻高亮，有片段就逐字高亮。
  *   只有当前行附近的几行会用它（见 lib/lyricTiming 的 planClockedWindow）
  *
- * 两者的排版相同（同一段文字拆不拆成片段，折行结果一样），所以一行在两种渲染之间切换时高度不变
+ * 三者的排版相同（同一段文字拆不拆成片段、挂不挂动画，折行结果一样），所以一行在几种渲染之间切换时高度不变
  */
 import { Component, memo, useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, type LayoutChangeEvent } from 'react-native';
@@ -52,6 +54,17 @@ interface LyricLineProps {
     onLayout: (index: number, y: number, height: number) => void;
 }
 
+interface PlainLyricLineProps extends LyricLineProps {
+    /**
+     * 挂载那一刻高亮进度从哪起步，只在挂载时读一次
+     *
+     * 默认（false）直接处于目标状态：打开页面时当前行已经是高亮的，不播淡入。
+     * true = 从 0 起步再过渡到目标：这一行原本是静态行、这一帧才换成本组件（跳转到它、或它刚进当前行附近），
+     * 而一直挂着的行在这里会播一次淡入，这样补上
+     */
+    fadeIn?: boolean;
+}
+
 interface ClockedLyricLineProps extends LyricLineProps {
     /** 歌词时间轴上的当前位置（秒） */
     clock: SharedValue<number>;
@@ -78,13 +91,44 @@ function asText(value: unknown): string {
     return typeof value === 'string' ? value : '';
 }
 
-/** 当前行的放大进度：0 = 非当前行，1 = 当前行，平滑过渡 */
-function useFocusProgress(active: boolean): SharedValue<number> {
-    const progress = useSharedValue(active ? 1 : 0);
+/**
+ * 当前行的放大进度：0 = 非当前行，1 = 当前行，平滑过渡
+ * @param fadeIn 挂载时从 0 起步（见 PlainLyricLineProps.fadeIn）；默认直接取目标值
+ */
+function useFocusProgress(
+    active: boolean,
+    fadeIn = false,
+): SharedValue<number> {
+    const progress = useSharedValue(active && !fadeIn ? 1 : 0);
     useEffect(() => {
         progress.value = withTiming(active ? 1 : 0, HIGHLIGHT_TIMING);
     }, [active, progress]);
     return progress;
+}
+
+/**
+ * 整行渲染的文字：音译 / 原文 / 译文同一 Text 换行叠放（共享高亮与缩放，onLayout 量到合并高度）
+ * PlainLyricLine 与 StaticLyricLine 共用：两者排版一致，换组件时行高才不变
+ */
+function wholeLineText(
+    line: LyricLine,
+    showTranslation: boolean,
+    showRomanization: boolean,
+    romanizationSize: LyricTextSize,
+): ReactNode {
+    const text = asText(line.text);
+    const translation = showTranslation ? asText(line.translation) : '';
+    const romanization = showRomanization ? asText(line.romanization) : '';
+    return (
+        <>
+            {romanization ? (
+                <Text allowFontScaling={false} style={romanizationSize}>
+                    {`${romanization}\n`}
+                </Text>
+            ) : null}
+            {translation ? `${text}\n${translation}` : text}
+        </>
+    );
 }
 
 const PlainLyricLine = memo(function PlainLyricLineBase({
@@ -99,9 +143,10 @@ const PlainLyricLine = memo(function PlainLyricLineBase({
     romanizationSize,
     attached,
     onLayout,
-}: LyricLineProps) {
+    fadeIn,
+}: PlainLyricLineProps) {
     // 0=非激活（次文字色） 1=激活（强调色 + 轻微放大），平滑过渡
-    const progress = useFocusProgress(active);
+    const progress = useFocusProgress(active, fadeIn);
     /*
      * 当前行走 `coverAccent`（跟随主题主色），并**保留 1.05 缩放**
      *
@@ -134,10 +179,6 @@ const PlainLyricLine = memo(function PlainLyricLineBase({
         const { y, height } = e.nativeEvent.layout;
         onLayout(index, y, height);
     };
-    const text = asText(line.text);
-    const translation = showTranslation ? asText(line.translation) : '';
-    const romanization = showRomanization ? asText(line.romanization) : '';
-    // 音译 / 原文 / 译文同一 Text 换行叠放（共享高亮与缩放，onLayout 量到合并高度）
     return (
         <Animated.Text
             allowFontScaling={false}
@@ -149,13 +190,53 @@ const PlainLyricLine = memo(function PlainLyricLineBase({
                 animStyle,
             ]}
         >
-            {romanization ? (
-                <Text allowFontScaling={false} style={romanizationSize}>
-                    {`${romanization}\n`}
-                </Text>
-            ) : null}
-            {translation ? `${text}\n${translation}` : text}
+            {wholeLineText(
+                line,
+                showTranslation,
+                showRomanization,
+                romanizationSize,
+            )}
         </Animated.Text>
+    );
+});
+
+/**
+ * 不带动画的整行：普通色、不放大，即高亮进度为 0 的 PlainLyricLine；不挂任何 Reanimated 的东西
+ * 当前行与它的强调色用不上（静态行不会是当前行）
+ */
+const StaticLyricLine = memo(function StaticLyricLineBase({
+    index,
+    line,
+    showTranslation,
+    showRomanization,
+    dimColor,
+    textSize,
+    romanizationSize,
+    attached,
+    onLayout,
+}: LyricLineProps) {
+    const handleLayout = (e: LayoutChangeEvent) => {
+        const { y, height } = e.nativeEvent.layout;
+        onLayout(index, y, height);
+    };
+    return (
+        <Text
+            allowFontScaling={false}
+            onLayout={handleLayout}
+            style={[
+                styles.line,
+                attached && styles.attached,
+                textSize,
+                { color: dimColor },
+            ]}
+        >
+            {wholeLineText(
+                line,
+                showTranslation,
+                showRomanization,
+                romanizationSize,
+            )}
+        </Text>
     );
 });
 
@@ -365,4 +446,4 @@ const styles = StyleSheet.create({
     },
 });
 
-export { ClockedLyricLine, PlainLyricLine };
+export { ClockedLyricLine, PlainLyricLine, StaticLyricLine };
