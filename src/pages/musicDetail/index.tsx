@@ -20,6 +20,7 @@ import { Backdrop } from './components/Backdrop';
 import { CoverStage } from './components/CoverStage';
 import { CoverTools } from './components/CoverTools';
 import { KeepScreenAwake } from './components/KeepScreenAwake';
+import { LyricToggles } from './components/LyricToggles';
 import { LyricTools } from './components/LyricTools';
 import { LyricView } from './components/LyricView';
 import { NowPlayingNav } from './components/NowPlayingNav';
@@ -236,10 +237,15 @@ function NowPlayingPager({
                         {compact ? null : <CoverTools />}
                     </View>
                     <View key="lyric" style={pageStyle}>
-                        <LyricView
-                            key={current ? mediaKey(current) : 'none'}
-                            visible={mode === 'lyric'}
-                        />
+                        {/* 与歌词画布等大的一层：只为给右下角的翻译 / 音译开关一个定位基准 */}
+                        <View style={styles.lyricCanvas}>
+                            <LyricView
+                                key={current ? mediaKey(current) : 'none'}
+                                visible={mode === 'lyric'}
+                            />
+                            {/* 矮窗口：这两个开关与工具行一样让位，入口在顶栏的溢出菜单里 */}
+                            {compact ? null : <LyricToggles />}
+                        </View>
                         {compact ? null : <LyricTools />}
                     </View>
                 </PagerView>
@@ -263,6 +269,9 @@ const styles = StyleSheet.create({
         flex: 1,
         paddingHorizontal: layout.screenGutter,
         gap: space.md,
+    },
+    lyricCanvas: {
+        flex: 1,
     },
     bottom: {
         paddingHorizontal: layout.screenGutter,

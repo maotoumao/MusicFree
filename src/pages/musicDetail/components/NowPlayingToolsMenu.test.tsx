@@ -1,5 +1,6 @@
 /**
- * 短窗口「更多」菜单里的音译项：与竖屏工具行同口径，当前歌曲有音译才列出（不置灰）
+ * 短窗口「更多」菜单里的翻译、音译两项：与竖屏歌词画布右下角的两个开关同口径，
+ * 当前歌曲有对应内容才列出（不置灰）
  */
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -114,16 +115,48 @@ afterEach(() => {
     act(() => renderer.unmount());
 });
 
-it('没有音译：菜单里不列音译；翻译仍在、置灰', () => {
+it('没有译文也没有音译：两项都不列，哪怕开关是开着的', () => {
+    mockConfig['lyric.showTranslation'] = true;
     mockConfig['lyric.showRomanization'] = true;
     const items = openMenu();
+    expect(items.some(item => item.label === TRANSLATE)).toBe(false);
     expect(items.some(item => item.label === ROMANIZATION)).toBe(false);
-    expect(items.find(item => item.label === TRANSLATE)).toMatchObject({
-        disabled: true,
-    });
 });
 
-it('有音译：紧跟翻译列出，是可点的开关', () => {
+it('只有译文：列出翻译，是可点的开关，紧跟在搜索歌词之后；不列音译', () => {
+    mockLyric.hasTranslation = true;
+    const items = openMenu();
+    const at = items.findIndex(item => item.label === TRANSLATE);
+    expect(items[at - 1]?.label).toBe('musicDetail.searchLyric');
+    expect(items[at]).toMatchObject({
+        icon: 'languages',
+        toggle: true,
+        selected: false,
+    });
+    expect(items[at]?.disabled).toBeUndefined();
+    expect(items.some(item => item.label === ROMANIZATION)).toBe(false);
+});
+
+it('只有音译：列出音译，不列翻译', () => {
+    mockLyric.hasRomanization = true;
+    const items = openMenu();
+    expect(items.some(item => item.label === TRANSLATE)).toBe(false);
+    expect(items.some(item => item.label === ROMANIZATION)).toBe(true);
+});
+
+it('翻译开着：选中；点按时按当下的配置翻转', () => {
+    mockLyric.hasTranslation = true;
+    mockConfig['lyric.showTranslation'] = true;
+    const item = openMenu().find(entry => entry.label === TRANSLATE);
+    expect(item).toMatchObject({ selected: true });
+    // 面板开着时别处已把它关掉：翻转要基于最新值
+    mockConfig['lyric.showTranslation'] = false;
+    item?.onPress();
+    expect(mockSet).toHaveBeenCalledWith('lyric.showTranslation', true);
+});
+
+it('译文、音译都有：音译紧跟翻译列出，是可点的开关', () => {
+    mockLyric.hasTranslation = true;
     mockLyric.hasRomanization = true;
     const items = openMenu();
     const at = items.findIndex(item => item.label === ROMANIZATION);

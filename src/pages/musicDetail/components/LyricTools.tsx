@@ -1,14 +1,11 @@
 /**
- * 歌词模式工具行：时间偏移、字体大小、搜索歌词、翻译、音译、桌面歌词（Android）、更多
- * 「翻译」写持久化配置 lyric.showTranslation，歌词画布与悬浮歌词共读同一真相
- * 「音译」写 lyric.showRomanization，只作用于歌词画布；当前歌曲没有音译时整个按钮不出现
- * （不像翻译那样置灰）：七个按钮在窄屏上标签会挤到一起，没有音译的歌保持原来的六个
+ * 歌词模式工具行：时间偏移、字体大小、搜索歌词、桌面歌词（Android）、更多
+ * 「翻译」「音译」两个开关不在这一行：它们叠在歌词画布右下角（见 LyricToggles）
  * 桌面歌词点按开关（含权限引导）、长按开设置；更多展开溢出菜单（复制歌词、编辑歌词、恢复默认歌词、桌面歌词设置）
  */
 import { memo, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { config, useConfig } from '@/core/config';
 import { useLyric } from '@/core/lyric';
 import { useCurrentMusic } from '@/core/player';
 import { layout, space } from '@/design';
@@ -26,9 +23,7 @@ import { ToolButton } from './ToolButton';
 
 export const LyricTools = memo(function LyricToolsBase() {
     const t = useT();
-    const { hasTranslation, hasRomanization, timed } = useLyric();
-    const showTranslation = useConfig('lyric.showTranslation') ?? false;
-    const showRomanization = useConfig('lyric.showRomanization') ?? false;
+    const { timed } = useLyric();
     const {
         enabled: floatingLyricEnabled,
         toggle: toggleFloatingLyric,
@@ -51,12 +46,6 @@ export const LyricTools = memo(function LyricToolsBase() {
     const openFontSize = useCallback(() => {
         showLyricFontSizePanel();
     }, []);
-    const toggleTranslation = useCallback(() => {
-        config.set('lyric.showTranslation', !showTranslation);
-    }, [showTranslation]);
-    const toggleRomanization = useCallback(() => {
-        config.set('lyric.showRomanization', !showRomanization);
-    }, [showRomanization]);
     return (
         <View style={styles.row}>
             <ToolButton
@@ -78,27 +67,6 @@ export const LyricTools = memo(function LyricToolsBase() {
                 accessibilityLabel={t('musicDetail.searchLyric')}
                 onPress={openSearchLyric}
             />
-            <ToolButton
-                icon="languages"
-                label={t('musicDetail.lyricTools.translate')}
-                accent={showTranslation}
-                selected={showTranslation}
-                disabled={!hasTranslation}
-                accessibilityLabel={t('musicDetail.lyricTools.translate')}
-                onPress={toggleTranslation}
-            />
-            {hasRomanization ? (
-                <ToolButton
-                    icon="speech"
-                    label={t('musicDetail.lyricTools.romanization')}
-                    accent={showRomanization}
-                    selected={showRomanization}
-                    accessibilityLabel={t(
-                        'musicDetail.lyricTools.romanization',
-                    )}
-                    onPress={toggleRomanization}
-                />
-            ) : null}
             {os === 'android' ? (
                 <ToolButton
                     icon="captions"

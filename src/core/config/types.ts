@@ -88,9 +88,9 @@ export interface ConfigSchema {
     'lyric.autoSearchLyric': boolean;
     /** 歌词画布字号档位：small=16 / standard=18 / large=22 / xlarge=28（dp） */
     'lyric.fontSize': 'small' | 'standard' | 'large' | 'xlarge';
-    /** 显示译文；歌词画布与悬浮歌词共用同一真相，由歌词工具行的「翻译」写入 */
+    /** 显示译文；歌词画布与悬浮歌词共用同一真相，由歌词页的「翻译」开关写入 */
     'lyric.showTranslation': boolean;
-    /** 显示音译（歌词画布的原文上方）；由歌词工具行的「音译」写入 */
+    /** 显示音译（歌词画布的原文上方）；由歌词页的「音译」开关写入 */
     'lyric.showRomanization': boolean;
 
     // —— 悬浮歌词（Android 悬浮窗）——

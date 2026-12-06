@@ -26,9 +26,9 @@ interface ToolButtonProps {
      * 「已下载」这类**固定语义**的状态不该随封面变色，否则同一个意思换首歌就换个颜色
      */
     accentColor?: 'coverAccent' | 'success';
-    /** 前置条件未满足时置灰禁点（如无译文时的翻译） */
+    /** 前置条件未满足时置灰禁点（如纯文本歌词时的偏移） */
     disabled?: boolean;
-    /** 开关型工具的当前开启态：给了才按 togglebutton + checked 语义读屏（如翻译） */
+    /** 开关型工具的当前开启态：给了才按 togglebutton + checked 语义读屏（如桌面歌词） */
     selected?: boolean;
     accessibilityLabel: string;
 }
@@ -47,7 +47,7 @@ export function ToolButton({
     const { animatedStyle, onPressIn, onPressOut } = usePressAnimation(
         pressScale.compact,
     );
-    // 按压途中变 disabled（如按住翻译时切歌）时 onPressOut 不再触发，主动复位免卡在按下态
+    // 按压途中变 disabled（如按住偏移时切到纯文本歌词的歌）时 onPressOut 不再触发，主动复位免卡在按下态
     useEffect(() => {
         if (disabled) {
             onPressOut();
