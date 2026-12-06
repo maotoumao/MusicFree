@@ -12,7 +12,12 @@ function referenceMatch(
     lines: RawLyricLine[],
     topLevel: string,
 ): (string | undefined)[] {
-    const sorted = [...lines].sort((a, b) => a.start - b.start);
+    // 与归一一致：按 start 排，同 start 时主行在背景行前面
+    const sorted = [...lines].sort(
+        (a, b) =>
+            a.start - b.start ||
+            (a.isBackground ? 1 : 0) - (b.isBackground ? 1 : 0),
+    );
     const targets = sorted
         .map((line, index) => ({ index, line }))
         .filter(target => !target.line.isBackground);

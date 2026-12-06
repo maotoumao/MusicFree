@@ -106,8 +106,15 @@ function validateLineItems(value: unknown): RawLyricLine[] | undefined {
             delete line.isBackground;
         }
     }
-    // 引擎的 sort 是稳定的：start 相同的行（对唱、叠句）保持插件给的先后
-    return lines.sort((a, b) => a.start - b.start);
+    // start 相同时主行排在背景行前面：数组顺序不承载信息，背景行要挂在同时开始的主行下面显示，
+    // 而不是挂到上一句。同 start 有多条主行时挂在最后一条（即当前行）下面。
+    // 引擎的 sort 是稳定的：同 start 的主行之间、背景行之间保持插件给的先后。
+    // isBackground 经 validateLine 归一后只会是 true 或缺省
+    return lines.sort(
+        (a, b) =>
+            a.start - b.start ||
+            (a.isBackground ? 1 : 0) - (b.isBackground ? 1 : 0),
+    );
 }
 
 /**
