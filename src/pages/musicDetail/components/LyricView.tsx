@@ -25,13 +25,13 @@ import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
 
+import { useLineLayouts } from '../hooks/useLineLayouts';
 import { useLyricClock } from '../hooks/useLyricClock';
-import { bottomsAscending, findLineAt, type LineBox } from '../lib/lineAt';
 import { lyricTextSizes } from '../lib/lyricFontSize';
 import { isStructuredLyric, planClockedWindow } from '../lib/lyricTiming';
 import { rgbaString, toRgba } from '../lib/rgba';
 
-import { ClockedLyricLine, PlainLyricLine } from './LyricLineView';
+import { LyricLines } from './LyricLines';
 
 // 顶/底透明度渐隐长度（Android fadingEdgeLength；几何字面量）
 const FADE_EDGE_LENGTH = 64;
@@ -74,7 +74,7 @@ export const LyricView = memo(function LyricViewBase({
     );
     /*
      * 带结构化信息的歌词：当前行附近的几行交给歌词时钟驱动（按各行自己的起止高亮、有片段就逐字），
-     * 其余的行、以及所有不带结构化信息的歌词，仍是原来的整行渲染。
+     * 其余的行、以及所有不带结构化信息的歌词，仍是原来的整行渲染（哪些行挂动画见 LyricLines）。
      * 窗口只随当前行变化重算，大小固定，与全曲行数无关
      */
     const structured = useMemo(
@@ -107,8 +107,10 @@ export const LyricView = memo(function LyricViewBase({
 
     const scrollRef = useRef<ScrollViewInstance>(null);
     const [viewportH, setViewportH] = useState(0);
-    // 各行内容坐标（y + 高）：居中滚动与拖拽定位用，ref 避免布局回调触发重渲
-    const lineLayouts = useRef<LineBox[]>([]);
+    // 各行内容坐标（y + 高）：居中滚动与拖拽定位用
+    const { lineBox, lineAt, onLineLayout, onChunkLayout } = useLineLayouts(
+        lines.length,
+    );
     // 用户是否正在滑动（含惯性 + 余韵）：区分自动滚动，自动滚动不弹 scrub
     const userScrolling = useRef(false);
     const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,14 +130,14 @@ export const LyricView = memo(function LyricViewBase({
 
     const scrollToLine = useCallback(
         (i: number, animated: boolean) => {
-            const l = lineLayouts.current[i];
+            const l = lineBox(i);
             if (!l || viewportH === 0) {
                 return;
             }
             const y = Math.max(0, l.y + l.height / 2 - viewportH / 2);
             scrollRef.current?.scrollTo({ y, animated });
         },
-        [viewportH],
+        [viewportH, lineBox],
     );
 
     // 居中目标：拖拽中暂停；seek 后停在目标行等追上；否则跟当前行
@@ -170,32 +172,10 @@ export const LyricView = memo(function LyricViewBase({
         };
     }, []);
 
-    // 行底是否单调：每批测量后作废、首次定位时重算一次（拖动中的定位不再逐次 O(n) 校验）
-    const ascendingRef = useRef<{ count: number; value: boolean } | null>(null);
-    const onLineLayout = useCallback((i: number, y: number, height: number) => {
-        lineLayouts.current[i] = { y, height };
-        ascendingRef.current = null;
-    }, []);
-
-    // 拖动中约每 32ms 一次：行底单调时按已测行坐标二分 O(log n)，重新测量中坐标新旧混合时退回线性
+    // 视口正中落在哪一行
     const findCenterIndex = useCallback(
-        (scrollY: number): number => {
-            const layouts = lineLayouts.current;
-            const count = lines.length;
-            if (ascendingRef.current?.count !== count) {
-                ascendingRef.current = {
-                    count,
-                    value: bottomsAscending(layouts, count),
-                };
-            }
-            return findLineAt(
-                layouts,
-                count,
-                scrollY + viewportH / 2,
-                ascendingRef.current.value,
-            );
-        },
-        [lines.length, viewportH],
+        (scrollY: number): number => lineAt(scrollY + viewportH / 2),
+        [lineAt, viewportH],
     );
 
     const scheduleScrubDismiss = useCallback(() => {
@@ -239,8 +219,8 @@ export const LyricView = memo(function LyricViewBase({
         [findCenterIndex, setScrubIndex],
     );
 
-    // 内容尺寸变化（首次布局 / 切换译文）时把目标行居中；延一帧确保各行 onLayout 已更新
-    // lineLayouts（onContentSizeChange 可能早于子行 onLayout 派发），再按最新交互态复核
+    // 内容尺寸变化（首次布局 / 切换译文）时把目标行居中；延一帧确保各行与各块的 onLayout 已写进
+    // useLineLayouts 的坐标簿（onContentSizeChange 可能早于它们派发），再按最新交互态复核
     const onContentSizeChange = useCallback(() => {
         const target = pendingSeek ?? activeIndex;
         if (target < 0) {
@@ -338,45 +318,21 @@ export const LyricView = memo(function LyricViewBase({
                         onContentSizeChange={onContentSizeChange}
                     >
                         <View style={{ height: spacer }} />
-                        {lines.map((line, i) => {
-                            const background = line.isBackground === true;
-                            const common = {
-                                index: i,
-                                line,
-                                showTranslation,
-                                showRomanization,
-                                active: i === activeIndex,
-                                dimColor: background
-                                    ? backgroundDimColor
-                                    : colors.coverTextSecondary,
-                                activeColor: background
-                                    ? backgroundActiveColor
-                                    : colors.coverAccent,
-                                textSize: background
-                                    ? sizes.background
-                                    : sizes.main,
-                                romanizationSize: background
-                                    ? sizes.backgroundRomanization
-                                    : sizes.romanization,
-                                attached: background && i > 0,
-                                onLayout: onLineLayout,
-                            };
-                            const clocked =
-                                clockedWindow?.lines[i - clockedWindow.from];
-                            return clocked ? (
-                                <ClockedLyricLine
-                                    key={i}
-                                    {...common}
-                                    clock={clock}
-                                    start={clocked.start}
-                                    liveEnd={clocked.liveEnd}
-                                    textEnd={clocked.textEnd}
-                                    karaoke={clocked.karaoke}
-                                />
-                            ) : (
-                                <PlainLyricLine key={i} {...common} />
-                            );
-                        })}
+                        <LyricLines
+                            lines={lines}
+                            activeIndex={activeIndex}
+                            clockedWindow={clockedWindow}
+                            clock={clock}
+                            showTranslation={showTranslation}
+                            showRomanization={showRomanization}
+                            dimColor={colors.coverTextSecondary}
+                            activeColor={colors.coverAccent}
+                            backgroundDimColor={backgroundDimColor}
+                            backgroundActiveColor={backgroundActiveColor}
+                            sizes={sizes}
+                            onLineLayout={onLineLayout}
+                            onChunkLayout={onChunkLayout}
+                        />
                         <View style={{ height: spacer }} />
                     </ScrollView>
                     {scrubPosition != null ? (
