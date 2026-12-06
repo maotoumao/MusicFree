@@ -136,6 +136,76 @@ export function buildTree(tokens: Token[]): MdNode[] {
     return roots;
 }
 
+/**
+ * 行内样式（加粗 / 斜体 / 删除线 / 链接）最多嵌套层数，更深的部分按纯文本显示
+ * 强调 / 删除线在成对后才形成嵌套，不受 markdown-it 的 maxNesting 限制：`*a ` × N 能嵌套 N 层。
+ * 渲染时每层一个 Text。Android 模拟器实测：300 层正常；500 层 RN 原生
+ * BaseTextShadowNode::buildAttributedString 递归栈溢出（SIGSEGV，进程退出）；
+ * 1000 层先在 JS 递归里栈溢出。正常写法不超过几层
+ */
+export const MAX_INLINE_DEPTH = 32;
+
+// 从一个空的 StateCore 实例取 Token 类（Node 的 CJS 构建里原型上没有 Token，实例上有）
+const TextToken = new md.core.State('', md, {}).Token;
+
+/** 行内节点 → 纯文本（只取文字、行内代码、换行），用显式栈避免深层嵌套时递归溢出 */
+export function inlinePlainText(nodes: MdNode[]): string {
+    let out = '';
+    const stack = [...nodes].reverse();
+    for (let node = stack.pop(); node; node = stack.pop()) {
+        switch (node.type) {
+            case 'text':
+            case 'code_inline':
+                out += node.token.content;
+                break;
+            case 'softbreak':
+                out += ' ';
+                break;
+            case 'hardbreak':
+                out += '\n';
+                break;
+            default:
+                for (let i = node.children.length - 1; i >= 0; i--) {
+                    const child = node.children[i];
+                    if (child) {
+                        stack.push(child);
+                    }
+                }
+        }
+    }
+    return out;
+}
+
+/**
+ * 行内 token → 嵌套树，样式嵌套到 MAX_INLINE_DEPTH 层后，里层合成一个纯文本节点
+ * （文字完整保留、仍继承外层样式，更深处的图片不再显示）。显式栈遍历，不递归
+ */
+export function buildInlineTree(tokens: Token[]): MdNode[] {
+    const roots = buildTree(tokens);
+    const stack: Array<{ nodes: MdNode[]; depth: number }> = [
+        { nodes: roots, depth: 0 },
+    ];
+    for (let item = stack.pop(); item; item = stack.pop()) {
+        for (const node of item.nodes) {
+            if (node.children.length === 0) {
+                continue;
+            }
+            // 到上限层时，子节点都是叶子（没有更深的样式）就原样保留
+            if (
+                item.depth + 1 < MAX_INLINE_DEPTH ||
+                node.children.every(child => child.children.length === 0)
+            ) {
+                stack.push({ nodes: node.children, depth: item.depth + 1 });
+                continue;
+            }
+            const token = new TextToken('text', '', 0);
+            token.content = inlinePlainText(node.children);
+            node.children = [{ type: 'text', token, children: [] }];
+        }
+    }
+    return roots;
+}
+
 /** 源文本 → 块级树：先截断超长源文本；每次解析用新的 env，表格名额按篇计 */
 export function parseMarkdown(source: string): MdNode[] {
     const clamped =

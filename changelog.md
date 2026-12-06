@@ -38,6 +38,7 @@
 - 修复从 0.6.x 升级到 1.0.0 后部分歌词无法显示的问题，现在会优先显示旧版上传的歌词和翻译，沿用旧版歌词关联并支持清除；插件未提供歌词时，也能读取已下载歌曲的同名 .lrc 文件或内嵌歌词。
 - 修复歌词很长（数千行）时歌词页打开缓慢、播放时卡顿甚至闪退的问题。
 - 修复 0.x 下载的歌曲中，文件名含 `#` 或 `%` 的歌曲在 1.0.0 中无法播放的问题。现在这些歌曲可以正常播放，同名 .lrc 文件和内嵌歌词也能照常读取（[#727](https://github.com/maotoumao/MusicFree/issues/727)）。
+- 修复自 1.0.0 起插件详情页「使用说明」中粗体、斜体等文字样式嵌套过深可能导致报错或崩溃的问题，常见嵌套照常显示，过深处保留全部文字和外层样式，省略图片。
 - 修复插件详情页「使用说明」中的 Markdown 表格在 1.0.0 中被挤成一行带 `|` 的文字的问题（0.x 中可正常显示）。现在表格有表头底色，列按分隔行指定的方式对齐，宽表可横向滚动（[#729](https://github.com/maotoumao/MusicFree/issues/729)）。
 
 ### Added
@@ -66,6 +67,7 @@
 - Fix the next song failing to play if its audio source couldn't be fetched in advance. The app now retries once when you tap "Next" or when the current song ends and playback advances automatically.
 - Fix some lyrics missing after upgrading from 0.6.x to 1.0.0. Lyrics and translations uploaded in the old version now take priority, and existing lyric associations are preserved and can be cleared. When a plugin provides no lyrics, the app can also read matching .lrc files or embedded lyrics from downloaded songs.
 - Fix songs downloaded in 0.x with `#` or `%` in their filenames failing to play in 1.0.0. These songs now play normally, and their matching .lrc files and embedded lyrics load as usual ([#727](https://github.com/maotoumao/MusicFree/issues/727)).
+- Fix errors or crashes since 1.0.0 when text styles like bold and italics are nested too deeply in a plugin's "Usage guide," with ordinary nesting keeping its formatting and deeper levels showing all text in the outer style and omitting images.
 - Fix Markdown tables in the plugin detail page's "Usage guide" collapsing into a single line of text with pipes (`|`) in 1.0.0, after displaying correctly in 0.x. Tables now have shaded headers, columns align as specified by the separator row, and wide tables scroll horizontally ([#729](https://github.com/maotoumao/MusicFree/issues/729)).
 
 ## [1.0.0] - 2026-12-02

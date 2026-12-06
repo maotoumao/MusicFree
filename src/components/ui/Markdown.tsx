@@ -19,7 +19,7 @@ import { useT } from '@/i18n';
 import { Icon } from './Icon';
 import { Image } from './Image';
 import {
-    buildTree,
+    buildInlineTree,
     parseMarkdown,
     type MdNode,
     type Token,
@@ -283,7 +283,7 @@ function renderParagraph(
 ): ReactNode {
     const images: ReactNode[] = [];
     const spans = renderSpans(
-        buildTree(inlineNode?.token.children ?? []),
+        buildInlineTree(inlineNode?.token.children ?? []),
         ctx,
         key,
         images,
@@ -397,7 +397,7 @@ function renderBlocks(
                 const heading = headingStyle(Number(node.token.tag.slice(1)));
                 const headingImages: ReactNode[] = [];
                 const spans = renderSpans(
-                    buildTree(node.children[0]?.token.children ?? []),
+                    buildInlineTree(node.children[0]?.token.children ?? []),
                     ctx,
                     key,
                     headingImages,

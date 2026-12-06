@@ -2,6 +2,10 @@
  * 受限 Markdown 解析：表格开启，表格规则在生成单元格前按列数 / 全篇单元格数做预算
  */
 import {
+    buildInlineTree,
+    buildTree,
+    inlinePlainText,
+    MAX_INLINE_DEPTH,
     MAX_TABLE_CELLS,
     MAX_TABLE_COLUMNS,
     parseMarkdown,
@@ -162,5 +166,66 @@ describe('parseMarkdown 表格', () => {
         const start = Date.now();
         parseMarkdown(`a|b\n-${' '.repeat(60000)}x`);
         expect(Date.now() - start).toBeLessThan(200);
+    });
+});
+
+describe('inlinePlainText', () => {
+    it('按顺序取文字、行内代码与换行，深层嵌套不递归溢出', () => {
+        const inline = (source: string) =>
+            find(parseMarkdown(source), 'inline')?.token.children ?? [];
+        expect(
+            inlinePlainText(
+                buildTree(
+                    inline(
+                        'a **b `c`** [d](https://x)\ne  \nf![图](https://x/1.png)g',
+                    ),
+                ),
+            ),
+        ).toBe('a b c d e\nfg');
+        // 源文本上限 64 KB 内能写出的最深嵌套量级（远超原生 500 层就崩的深度）
+        const n = 10000;
+        const deep = buildTree(
+            inline(`${'*a '.repeat(n)}中${' a*'.repeat(n)}`),
+        );
+        const text = inlinePlainText(deep);
+        expect(text.length).toBe(n * 4 + 1);
+        expect(text.slice(n * 2 - 1, n * 2 + 2)).toBe(' 中 ');
+    });
+});
+
+describe('buildInlineTree', () => {
+    /** 树的最大深度（显式栈） */
+    function depthOf(nodes: MdNode[]): number {
+        let max = 0;
+        const stack = nodes.map(node => ({ node, depth: 1 }));
+        for (let item = stack.pop(); item; item = stack.pop()) {
+            max = Math.max(max, item.depth);
+            for (const child of item.node.children) {
+                stack.push({ node: child, depth: item.depth + 1 });
+            }
+        }
+        return max;
+    }
+    const inline = (source: string) =>
+        find(parseMarkdown(source), 'inline')?.token.children ?? [];
+
+    it('超过上限的里层合成一个纯文本节点，上限内原样保留', () => {
+        const n = 3000;
+        const tree = buildInlineTree(
+            inline(`${'*a '.repeat(n)}中${' a*'.repeat(n)}`),
+        );
+        // MAX_INLINE_DEPTH 层样式 + 1 层合成文本；模拟器实测 300 层能正常渲染，上限不能超过它
+        expect(depthOf(tree)).toBe(MAX_INLINE_DEPTH + 1);
+        expect(MAX_INLINE_DEPTH).toBeLessThanOrEqual(300);
+        expect(buildInlineTree(inline('**a *b* c**'))).toEqual(
+            buildTree(inline('**a *b* c**')),
+        );
+        const shallow = inline(
+            `${'*a '.repeat(MAX_INLINE_DEPTH)}中${' a*'.repeat(
+                MAX_INLINE_DEPTH,
+            )}`,
+        );
+        expect(depthOf(buildInlineTree(shallow))).toBe(MAX_INLINE_DEPTH + 1);
+        expect(buildInlineTree(shallow)).toEqual(buildTree(shallow));
     });
 });
