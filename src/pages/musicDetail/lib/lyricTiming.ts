@@ -44,7 +44,7 @@ const OPEN_END = Number.MAX_SAFE_INTEGER;
 const WINDOW_BEFORE = 3;
 const WINDOW_AFTER = 4;
 
-/** 往后找下一条主行最多看几行：中间夹的都是背景行，正常不过一两条 */
+/** 往后找下一条主行最多看几行：中间夹的是背景行或同时开始的主行，正常不过一两条 */
 const NEXT_MAIN_SCAN = 16;
 
 /** 单段文本的片段数上限，与数据层的校验一致；超过的不逐字渲染 */
@@ -74,26 +74,64 @@ function isStructuredLyric(lines: readonly LyricLine[]): boolean {
     );
 }
 
-/** 第 index 行之后最近一条主行的开始时刻；有限步内找不到返回 undefined */
+/** 第 index 行之后、开始得比它晚的最近一条主行的开始时刻（规则见 scanNextMain） */
 function nextMainTime(
     lines: readonly LyricLine[],
     index: number,
 ): number | undefined {
+    return scanNextMain(lines, index).time;
+}
+
+/**
+ * 从第 index 行往后找开始得比它晚的最近一条主行，顺带报告途中是否见到与本行同时开始的主行（sameStart）
+ *
+ * 同时开始的主行（对唱、叠句）要跳过：拿它当上界，这一行一到点就算唱完，永远不亮。
+ * time 的取值：
+ * - 找到更晚的主行：它的开始时刻；
+ * - 一直扫到曲末都没有：undefined（与末行一样没有上界）；
+ * - 扫描窗口在曲末之前就用完、窗口里见过同时开始的主行：本行的开始。没填 end 的本行因此到点即结束、
+ *   不与别的行同亮，不会因为没看完就变成没有上界一直亮；
+ * - 窗口里只有背景行，或遇到时间不可用的主行：undefined（原口径）
+ * 更早开始的主行只会出现在未排序的输入里，直接跳过、不算同时开始
+ */
+function scanNextMain(
+    lines: readonly LyricLine[],
+    index: number,
+): { time: number | undefined; sameStart: boolean } {
+    const start = lines[index]?.time;
+    if (!isTime(start)) {
+        return { time: undefined, sameStart: false };
+    }
+    let sawSameStart = false;
     const stop = Math.min(lines.length, index + 1 + NEXT_MAIN_SCAN);
     for (let i = index + 1; i < stop; i += 1) {
         const line = lines[i];
-        if (line && !line.isBackground) {
-            return isTime(line.time) ? line.time : undefined;
+        if (!line || line.isBackground) {
+            continue;
+        }
+        if (!isTime(line.time)) {
+            return { time: undefined, sameStart: sawSameStart };
+        }
+        if (line.time > start) {
+            return { time: line.time, sameStart: sawSameStart };
+        }
+        if (line.time === start) {
+            sawSameStart = true;
         }
     }
-    return undefined;
+    return {
+        time: sawSameStart && stop < lines.length ? start : undefined,
+        sameStart: sawSameStart,
+    };
 }
 
 /**
  * 一行的起止
  *
- * 主行：唱到下一条主行开始为止（与「当前行」的判定同一口径）；自身结束得更晚就以自身为准——
- * 被下一行叠上去的那段时间里它还在唱。背景行：只看自身的结束时刻，没给就到下一条主行开始
+ * 主行：唱到下一条更晚开始的主行为止；自身结束得更晚就以自身为准——被下一行叠上去的那段时间里它还在唱。
+ * 后面紧跟着同时开始的主行时，它不是当前行（当前行是同 start 里排在最后的那条），
+ * 没有「亮到下一行接替」这回事：给了结束就只亮到自身结束，没给才亮到下一条更晚开始的主行。
+ * 背景行：只看自身的结束时刻，没给就到下一条更晚开始的主行
  */
 function resolveLineSpan(
     lines: readonly LyricLine[],
@@ -105,10 +143,13 @@ function resolveLineSpan(
     }
     const start = line.time;
     const ownEnd = isTime(line.end) && line.end >= start ? line.end : undefined;
-    const next = nextMainTime(lines, index);
+    const { time: next, sameStart } = scanNextMain(lines, index);
     const textEnd = ownEnd ?? next;
     if (line.isBackground) {
         return { start, liveEnd: textEnd ?? OPEN_END, textEnd };
+    }
+    if (sameStart && ownEnd !== undefined) {
+        return { start, liveEnd: ownEnd, textEnd };
     }
     if (next === undefined) {
         return { start, liveEnd: OPEN_END, textEnd };
