@@ -299,6 +299,178 @@ describe('顶层是纯文本：按行序号逐行配', () => {
     });
 });
 
+describe('顶层文本的时间标签数值溢出：仍按带时间轴处理', () => {
+    /** 分钟位长到换算后不是有限数：行级解析器不认这个标签，整行落成文字 */
+    const UNPARSEABLE = `[${'9'.repeat(400)}:00.00]`;
+    /** 换算后是有限数、但毫秒值超出安全整数 */
+    const BEYOND_SAFE = '[99999999999999999:00.00]';
+
+    it.each([
+        ['换算后不是有限数', UNPARSEABLE],
+        ['毫秒值超出安全整数', BEYOND_SAFE],
+    ])('标签全部溢出（%s）→ 一行都配不上，不退化成按行序号配', (_name, tag) => {
+        const raw: RawLyric = {
+            translation: `${tag}甲\n${tag}乙`,
+            romanization: `  ${tag}jia`,
+            lines: [line(0, 'a'), line(1000, 'b')],
+        };
+
+        expect(column(raw, 'translation')).toEqual([undefined, undefined]);
+        expect(column(raw, 'romanization')).toEqual([undefined, undefined]);
+    });
+
+    it('溢出的标签不在第一行（前面还有头部标签）也认得出来', () => {
+        const raw: RawLyric = {
+            translation: `[ti:标题]\n${UNPARSEABLE}甲`,
+            lines: [line(0, 'a'), line(1000, 'b')],
+        };
+
+        expect(column(raw, 'translation')).toEqual([undefined, undefined]);
+    });
+
+    it('毫秒值刚超出安全整数的顶层行不参与匹配：那个量级的差值已经算不准', () => {
+        // 结构化行在安全整数上限；顶层行比它晚约 209 ms，数值上已超出上限
+        const raw: RawLyric = {
+            translation: '[150119987579:01.20]译',
+            lines: [line(0, 'a'), line(Number.MAX_SAFE_INTEGER, 'b')],
+        };
+
+        expect(column(raw, 'translation')).toEqual([undefined, undefined]);
+    });
+
+    it('溢出的与有效的混在一起 → 有效的照常按时间配，溢出的不占名额', () => {
+        const raw: RawLyric = {
+            translation: `${UNPARSEABLE}甲\n${BEYOND_SAFE}乙\n[00:01.00]丙`,
+            lines: [line(0, 'a'), line(1000, 'b')],
+        };
+
+        expect(column(raw, 'translation')).toEqual([undefined, '丙']);
+    });
+
+    it('时间标签样的写法出现在句子中间 → 仍是纯文本，按行序号配', () => {
+        const raw: RawLyric = {
+            translation: '约在 [10:30] 见\n第二句',
+            lines: [line(0, 'a'), line(1000, 'b')],
+        };
+
+        expect(column(raw, 'translation')).toEqual([
+            '约在 [10:30] 见',
+            '第二句',
+        ]);
+    });
+});
+
+describe('顶层合进来的文字计入整首 30 万字预算', () => {
+    /** count 个结构化行，第 i 行在第 i 秒，原文各 1 个字 */
+    const secondLines = (count: number) =>
+        Array.from({ length: count }, (_unused, i) => line(i * 1000, 'a'));
+    /** 一行顶层文本挂 count 个时间戳（第 0 … count-1 秒）：解析时展开成 count 行 */
+    const stamped = (count: number, text: string) =>
+        Array.from({ length: count }, (_unused, i) => {
+            const minutes = String(Math.floor(i / 60)).padStart(2, '0');
+            const seconds = String(i % 60).padStart(2, '0');
+            return `[${minutes}:${seconds}.00]`;
+        }).join('') + text;
+
+    it('一行多时间戳把一句放大成几百万字：配到预算用完为止，后面的行没有译文', () => {
+        // 3000 行原文占 3000 字，剩 297000；每句译文 1000 字 → 只够 297 行
+        const translated = column(
+            {
+                translation: stamped(3000, '译'.repeat(1000)),
+                lines: secondLines(3000),
+            },
+            'translation',
+        );
+
+        expect(translated.filter(text => text !== undefined)).toHaveLength(297);
+        expect(translated[296]).toBe('译'.repeat(1000));
+        expect(translated[297]).toBeUndefined();
+    });
+
+    it('预算两类文本共用：译文用掉的，音译不能再用', () => {
+        const raw: RawLyric = {
+            translation: stamped(200, '译'.repeat(1000)),
+            romanization: stamped(200, 'y'.repeat(1000)),
+            lines: secondLines(200),
+        };
+
+        // 原文 200 字 + 译文 200 × 1000 字，剩 99800：音译只够 99 行
+        expect(
+            column(raw, 'translation').filter(text => text !== undefined),
+        ).toHaveLength(200);
+        expect(
+            column(raw, 'romanization').filter(text => text !== undefined),
+        ).toHaveLength(99);
+    });
+
+    it('遇到第一条放不下的就此停止：后面再短的也不配（不挑着塞）', () => {
+        // 299 行各 1000 字 + 3 行各 1 字 = 299003，剩 997
+        const lines = [
+            ...Array.from({ length: 299 }, (_unused, i) =>
+                line(i * 1000, 'a'.repeat(1000), { isBackground: true }),
+            ),
+            line(400_000, 'a'),
+            line(401_000, 'b'),
+            line(402_000, 'c'),
+        ];
+        const texts = ['译'.repeat(500), '译'.repeat(600), '短'];
+        const tail = (raw: RawLyric) => column(raw, 'translation').slice(-3);
+
+        // 带时间轴
+        expect(
+            tail({
+                translation: `[06:40.00]${texts[0]}\n[06:41.00]${texts[1]}\n[06:42.00]${texts[2]}`,
+                lines,
+            }),
+        ).toEqual([texts[0], undefined, undefined]);
+        // 纯文本
+        expect(tail({ translation: texts.join('\n'), lines })).toEqual([
+            texts[0],
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it('按行序号配的纯文本同样计入', () => {
+        const raw: RawLyric = {
+            translation: Array.from({ length: 400 }, () =>
+                '译'.repeat(1000),
+            ).join('\n'),
+            lines: secondLines(400),
+        };
+
+        // 原文 400 字，剩 299600：只够 299 行
+        expect(
+            column(raw, 'translation').filter(text => text !== undefined),
+        ).toHaveLength(299);
+    });
+
+    it('正好用满不算超', () => {
+        const raw: RawLyric = {
+            translation: stamped(300, '译'.repeat(999)),
+            lines: secondLines(300),
+        };
+
+        // 原文 300 字 + 译文 300 × 999 字 = 300000
+        expect(
+            column(raw, 'translation').filter(text => text !== undefined),
+        ).toHaveLength(300);
+    });
+
+    it('lines 有效时归一结果不带顶层 rawLrc：缓存里不存用不到的正文', () => {
+        expect(
+            toCacheableLyric({
+                rawLrc: '[00:09.00]顶层'.repeat(10000),
+                translation: '[00:01.00]译',
+                lines: [line(1000, 'a')],
+            }),
+        ).toStrictEqual({
+            translation: '[00:01.00]译',
+            lines: [{ start: 1000, original: 'a' }],
+        });
+    });
+});
+
 describe('合并不回写来源', () => {
     it('解析不改动传入的协议对象：缓存里存的仍是合并前的样子', () => {
         const raw: RawLyric = {

@@ -178,14 +178,13 @@ describe('插件返回结构化歌词', () => {
         ]);
     });
 
-    it('落缓存的是归一后的协议对象：毫秒、顶层字符串原样留着、不认识的字段去掉', async () => {
+    it('落缓存的是归一后的协议对象：毫秒、顶层译文原样留着，用不到的顶层 rawLrc 与不认识的字段去掉', async () => {
         const h = makeHarness(async () => STRUCTURED);
 
         await h.play(SONG);
 
         expect(mockWriteCache).toHaveBeenCalledTimes(1);
         expect(mockWriteCache.mock.calls[0]?.[1]).toStrictEqual({
-            rawLrc: STRUCTURED.rawLrc,
             translation: STRUCTURED.translation,
             lines: [
                 {

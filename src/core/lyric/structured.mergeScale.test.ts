@@ -155,3 +155,49 @@ describe('大输入', () => {
         expect(parsed.some(line => line.translation !== undefined)).toBe(false);
     });
 });
+
+describe('顶层文本里的大段空白 / 空行 / 长数字：判别是否带时间标签的扫描是线性的', () => {
+    const lines = [
+        { start: 0, original: 'a' },
+        { start: 1000, original: 'b' },
+    ];
+    const translations = (translation: string) =>
+        parseRawLyric({ translation, lines }).lines.map(
+            parsed => parsed.translation,
+        );
+
+    // 都是百万字符量级：判别写成平方级的话跑不完，会撞上用例超时
+    it('一百万个空格后面才是字', () => {
+        expect(translations(`甲\n${' '.repeat(1_000_000)}乙`)).toEqual([
+            '甲',
+            '乙',
+        ]);
+    });
+
+    it('一百万个空行', () => {
+        expect(translations(`甲${'\n'.repeat(1_000_000)}乙`)).toEqual([
+            '甲',
+            '乙',
+        ]);
+    });
+
+    it('一千行、每行一千个制表符', () => {
+        const blank = `${'\t'.repeat(1000)}\n`.repeat(1000);
+
+        expect(translations(`${blank}甲\n${blank}乙`)).toEqual(['甲', '乙']);
+    });
+
+    it('行首是没闭合的超长数字标签：不算时间标签，按纯文本配', () => {
+        // 20 万字：再长就超出整首的字数预算，配不进去了
+        const unclosed = `[${'1'.repeat(200_000)}`;
+
+        expect(translations(`${unclosed}\n乙`)).toEqual([unclosed, '乙']);
+    });
+
+    it('每行都是「空白 + 没闭合的标签」', () => {
+        const row = `${' '.repeat(500)}[12:34`;
+        const text = Array.from({ length: 2000 }, () => row).join('\n');
+
+        expect(translations(text)).toEqual([row.trim(), row.trim()]);
+    });
+});
