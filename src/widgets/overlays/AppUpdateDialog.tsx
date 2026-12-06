@@ -1,6 +1,7 @@
 import { useAtomValue } from 'jotai';
 import { useState } from 'react';
 import {
+    type LayoutChangeEvent,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -12,9 +13,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { defineDialog } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
-import { changeLogFor } from '@/core/appUpdate';
-import { layout, space } from '@/design';
+import { changeLogFor, splitChangeLogTag } from '@/core/appUpdate';
+import { fontSize, layout, lineHeightMultiplier, space } from '@/design';
 import { isCompactHeight } from '@/hooks/useCompactHeight';
 import { localeAtom, useT } from '@/i18n';
 
@@ -42,6 +44,12 @@ function AppUpdateDialogView({
     );
     const { release } = payload;
     const changeLog = changeLogFor(release, useAtomValue(localeAtom));
+    // 标签列取最宽的标签（英文 New / Improved / Fixed 宽度不一），正文对齐成一列
+    const [tagWidth, setTagWidth] = useState(0);
+    const onTagLayout = (event: LayoutChangeEvent) => {
+        const { width } = event.nativeEvent.layout;
+        setTagWidth(current => Math.max(current, width));
+    };
     const hasDownload = release.downloadUrls.length > 0;
     const hasOtherDownloads = release.downloadUrls.length > 1;
     // 与 chrome 矮档、内容列取消限宽同一个判据，别再就地写字面量
@@ -82,15 +90,41 @@ function AppUpdateDialogView({
                 showsVerticalScrollIndicator
             >
                 {changeLog.length > 0 ? (
-                    changeLog.map((line, index) => (
-                        <Text
-                            key={`${index}-${line}`}
-                            color="textSecondary"
-                            lineHeight="normal"
-                        >
-                            {line}
-                        </Text>
-                    ))
+                    changeLog.map((line, index) => {
+                        const { tag, text } = splitChangeLogTag(line);
+                        return (
+                            <View
+                                key={`${index}-${line}`}
+                                style={styles.entry}
+                                accessible
+                                accessibilityLabel={
+                                    tag ? `${tag} ${text}` : text
+                                }
+                            >
+                                {tag ? (
+                                    <View
+                                        style={[
+                                            styles.entryTag,
+                                            { minWidth: tagWidth },
+                                        ]}
+                                        onLayout={onTagLayout}
+                                    >
+                                        <Tag
+                                            label={tag}
+                                            style={styles.entryTagLabel}
+                                        />
+                                    </View>
+                                ) : null}
+                                <Text
+                                    color="textSecondary"
+                                    lineHeight="normal"
+                                    style={styles.entryText}
+                                >
+                                    {text}
+                                </Text>
+                            </View>
+                        );
+                    })
                 ) : (
                     <Text color="textSecondary" lineHeight="normal">
                         {t('appUpdateDialog.noDetails')}
@@ -153,7 +187,24 @@ const styles = StyleSheet.create({
         marginTop: space.sm,
     },
     changelog: {
+        gap: space.md,
+    },
+    entry: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
         gap: space.sm,
+    },
+    // 标签与正文首行垂直居中：两者行高之差的一半
+    entryTag: {
+        marginTop:
+            ((fontSize.md - fontSize.xs) * lineHeightMultiplier.normal) / 2,
+    },
+    // 标签撑满标签列，文字居中
+    entryTagLabel: {
+        textAlign: 'center',
+    },
+    entryText: {
+        flex: 1,
     },
     skipRow: {
         minHeight: layout.hitTarget,

@@ -5,7 +5,7 @@
  */
 import axios from 'axios';
 
-import { AppUpdate, changeLogFor } from '.';
+import { AppUpdate, changeLogFor, splitChangeLogTag } from '.';
 
 const mockStorageCells = new Map<string, unknown>();
 const mockGetOrCreateMMKV = jest.fn((_id: string) => ({}));
@@ -436,5 +436,34 @@ describe('changeLogFor', () => {
         expect(changeLogFor({ ...release, changeLogEn: [] }, 'en-US')).toEqual([
             '【修复】中文',
         ]);
+    });
+});
+
+describe('splitChangeLogTag', () => {
+    it('拆出中文【】与英文 [] 前缀', () => {
+        expect(splitChangeLogTag('【修复】歌词不显示')).toEqual({
+            tag: '修复',
+            text: '歌词不显示',
+        });
+        expect(splitChangeLogTag('[Fixed] Lyrics missing')).toEqual({
+            tag: 'Fixed',
+            text: 'Lyrics missing',
+        });
+        expect(splitChangeLogTag('【破坏性变更】甲')).toEqual({
+            tag: '破坏性变更',
+            text: '甲',
+        });
+    });
+
+    it('没有前缀、前缀后没有正文、方括号不是类型词时原样返回', () => {
+        for (const line of [
+            '修复歌词不显示',
+            '【修复】',
+            '[#727] 歌词',
+            '[a](https://x) 链接',
+            '【一二三四五六七八九】过长',
+        ]) {
+            expect(splitChangeLogTag(line)).toEqual({ tag: null, text: line });
+        }
     });
 });
