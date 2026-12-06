@@ -16,6 +16,7 @@
 
 ### 变更
 
+- 插件协议新增结构化歌词字段。插件可通过 `env.capabilities.structuredLyric` 判断客户端是否支持结构化歌词。
 - 输入版本号后，可一键整理更新日志、更新项目版本号，并构建和发布新版本。
 - Issue 连续 60 天无活动时会被标记为 stale，再过 14 天仍无活动则自动关闭。
 - JS 打包从 React Native CLI 改为 Expo CLI，Android 和 iOS 构建均使用 `expo export:embed`。本地调试先运行 `npm start`（`expo start`），再另开终端运行 `npm run android` 或 `npm run ios`。
