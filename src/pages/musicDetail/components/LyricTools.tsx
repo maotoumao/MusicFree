@@ -1,7 +1,8 @@
 /**
  * 歌词模式工具行：时间偏移、字体大小、搜索歌词、翻译、音译、桌面歌词（Android）、更多
  * 「翻译」写持久化配置 lyric.showTranslation，歌词画布与悬浮歌词共读同一真相
- * 「音译」写 lyric.showRomanization，只作用于歌词画布
+ * 「音译」写 lyric.showRomanization，只作用于歌词画布；当前歌曲没有音译时整个按钮不出现
+ * （不像翻译那样置灰）：七个按钮在窄屏上标签会挤到一起，没有音译的歌保持原来的六个
  * 桌面歌词点按开关（含权限引导）、长按开设置；更多展开溢出菜单（复制歌词、编辑歌词、恢复默认歌词、桌面歌词设置）
  */
 import { memo, useCallback } from 'react';
@@ -86,15 +87,18 @@ export const LyricTools = memo(function LyricToolsBase() {
                 accessibilityLabel={t('musicDetail.lyricTools.translate')}
                 onPress={toggleTranslation}
             />
-            <ToolButton
-                icon="speech"
-                label={t('musicDetail.lyricTools.romanization')}
-                accent={showRomanization}
-                selected={showRomanization}
-                disabled={!hasRomanization}
-                accessibilityLabel={t('musicDetail.lyricTools.romanization')}
-                onPress={toggleRomanization}
-            />
+            {hasRomanization ? (
+                <ToolButton
+                    icon="speech"
+                    label={t('musicDetail.lyricTools.romanization')}
+                    accent={showRomanization}
+                    selected={showRomanization}
+                    accessibilityLabel={t(
+                        'musicDetail.lyricTools.romanization',
+                    )}
+                    onPress={toggleRomanization}
+                />
+            ) : null}
             {os === 'android' ? (
                 <ToolButton
                     icon="captions"
