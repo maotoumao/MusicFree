@@ -162,15 +162,19 @@ Build、Publish Release、Sync R2 的 shell 正则与脚本的 `versionFromTag` 
 | desktop | `MusicFree-<ver>-win32-x64-legacy-portable.zip` | windows | x64 | legacy-portable |
 | desktop | `MusicFree-<ver>-darwin-x64.dmg` | macos | x64 | dmg |
 | desktop | `MusicFree-<ver>-darwin-arm64.dmg` | macos | arm64 | dmg |
+| desktop | `MusicFree-<ver>-darwin-x64-legacy.dmg` | macos | x64 | legacy-dmg |
 | desktop | `MusicFree-<ver>-linux-amd64.deb` | linux | x64 | deb |
 | desktop | `MusicFree-<ver>-linux-arm64.deb` | linux | arm64 | deb |
 | desktop | `MusicFree-<ver>-linux-amd64.rpm` | linux | x64 | rpm |
 | desktop | `MusicFree-<ver>-linux-arm64.rpm` | linux | arm64 | rpm |
 
 不匹配上表的附件（如 `SHA256SUMS.txt`）照常上传到 R2，但不写进 `files`。
-`legacy-*` 是给 Windows 7 / 8 / 8.1 用的旧版 Electron 构建。
+`legacy-*` 是旧版 Electron（22）构建：Windows 的给 Windows 7 / 8 / 8.1，macOS 的给 macOS 10.13～12（只有 x64）。
 
 ## 读取方
+
+新增 kind（文件名模式）时，官网下载页要先上线识别它的版本：下载页逐个校验 `files`，不认识的文件名会让整份清单作废、退回 GitHub 兜底。
+Build 每次都会产出全部安装包，所以第一个带新安装包的预发布同步到 R2 时就会触发，不用等正式版。
 
 - 官网下载页在浏览器里读 `https://dl.catcat.work/musicfree/<product>/latest.json`（R2 已为 `https://musicfree.catcat.work` 配 CORS）；读不到时改读 GitHub API 的 latest release，再不行给 Releases 页链接。
 - App 的更新检查读仓库 master 上的 `release/version.json`（经 raw / jsDelivr 等镜像）。字段：
