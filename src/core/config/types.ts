@@ -90,6 +90,8 @@ export interface ConfigSchema {
     'lyric.fontSize': 'small' | 'standard' | 'large' | 'xlarge';
     /** 显示译文；歌词画布与悬浮歌词共用同一真相，由歌词工具行的「翻译」写入 */
     'lyric.showTranslation': boolean;
+    /** 显示音译（歌词画布的原文上方）；由歌词工具行的「音译」写入 */
+    'lyric.showRomanization': boolean;
 
     // —— 悬浮歌词（Android 悬浮窗）——
     // 两种形态互斥单选：桌面歌词卡（可交互）与状态栏条（纯展示）
@@ -202,6 +204,7 @@ export const configDefaults: Partial<ConfigSchema> = {
     'lyric.autoSearchLyric': false,
     'lyric.fontSize': 'standard',
     'lyric.showTranslation': false,
+    'lyric.showRomanization': false,
     'floatingLyric.enabled': false,
     'floatingLyric.mode': 'desktop',
     'floatingLyric.textColor': '#FFFFFF',
@@ -282,6 +285,7 @@ export const configRules = {
     'lyric.autoSearchLyric': isBoolean,
     'lyric.fontSize': oneOf('small', 'standard', 'large', 'xlarge'),
     'lyric.showTranslation': isBoolean,
+    'lyric.showRomanization': isBoolean,
     'floatingLyric.enabled': isBoolean,
     'floatingLyric.mode': oneOf('desktop', 'statusBar'),
     'floatingLyric.textColor': stringMatching(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i),

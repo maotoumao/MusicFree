@@ -8,42 +8,30 @@ import {
     ScrollView,
     StyleSheet,
     View,
-    type LayoutChangeEvent,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     type ScrollViewInstance,
 } from 'react-native';
-import Animated, {
-    interpolate,
-    interpolateColor,
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from 'react-native-reanimated';
 
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
 import { Spinner } from '@/components/ui/Spinner';
 import { Text } from '@/components/ui/Text';
-import { useConfig, type ConfigSchema } from '@/core/config';
+import { useConfig } from '@/core/config';
 import { useCurrentLyricLine, useLyric, useLyricOffset } from '@/core/lyric';
 import { player, useCurrentMusic, useDuration } from '@/core/player';
-import {
-    duration,
-    easing,
-    fontSize,
-    fontWeight,
-    layout,
-    lineHeightMultiplier,
-    radius,
-    space,
-    useColors,
-} from '@/design';
+import { layout, radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
 
+import { useLyricClock } from '../hooks/useLyricClock';
 import { bottomsAscending, findLineAt, type LineBox } from '../lib/lineAt';
+import { lyricTextSizes } from '../lib/lyricFontSize';
+import { isStructuredLyric, planClockedWindow } from '../lib/lyricTiming';
+import { rgbaString, toRgba } from '../lib/rgba';
+
+import { ClockedLyricLine, PlainLyricLine } from './LyricLineView';
 
 // 顶/底透明度渐隐长度（Android fadingEdgeLength；几何字面量）
 const FADE_EDGE_LENGTH = 64;
@@ -53,114 +41,61 @@ const SCRUB_LINGER_MS = 1800;
 const SEEK_SETTLE_MS = 1200;
 
 /**
- * 当前行的放大幅度
- *
- * 不进 design token：只此一处在用，而 `pressScale` 那两档是「按压反馈」的语义、方向相反
- * （0.97 / 0.9 是缩小）。组件自有的几何量不进 token，留在组件内
+ * 背景人声（和声、叠句）比主行淡：普通色与高亮色各自的不透明度再乘这个系数
+ * 组件自有的视觉量，不进 token：只此一处在用
  */
-const ACTIVE_LINE_SCALE = 1.05;
+const BACKGROUND_DIM_ALPHA = 0.6;
+const BACKGROUND_ACTIVE_ALPHA = 0.8;
 
-/** 歌词行字号档位 → design 字号 token */
-const LYRIC_FONT_SIZE_TOKEN = {
-    small: 'md',
-    standard: 'lg',
-    large: 'xl',
-    xlarge: '2xl',
-} as const satisfies Record<
-    ConfigSchema['lyric.fontSize'],
-    keyof typeof fontSize
->;
-
-const LyricLine = memo(function LyricLineBase({
-    index,
-    text,
-    translation,
-    showTranslation,
-    active,
-    dimColor,
-    activeColor,
-    sizeStyle,
-    onLayout,
+export const LyricView = memo(function LyricViewBase({
+    visible = true,
 }: {
-    index: number;
-    text: string;
-    translation?: string;
-    showTranslation: boolean;
-    active: boolean;
-    dimColor: string;
-    activeColor: string;
-    sizeStyle: { fontSize: number; lineHeight: number };
-    onLayout: (index: number, y: number, height: number) => void;
+    /** 歌词画布此刻是否在屏幕上；翻页版停在封面页时传 false，逐字高亮随之停止逐帧推进 */
+    visible?: boolean;
 }) {
-    // 0=非激活（次文字色） 1=激活（强调色 + 轻微放大），平滑过渡
-    const progress = useSharedValue(active ? 1 : 0);
-    useEffect(() => {
-        progress.value = withTiming(active ? 1 : 0, {
-            duration: duration.base,
-            easing: easing.standard,
-        });
-    }, [active, progress]);
-    /*
-     * 当前行走 `coverAccent`（跟随主题主色），并**保留 1.05 缩放**
-     *
-     * 缩放不能删：`coverAccent` 的派生只调 HSL 明度、原样保留色相与饱和度
-     * （见 resolveThemeColors 的 adjustForContrast），所以它**不承诺有色相**——
-     * 用户把主色设成灰或近白，accent 就是灰或近白（实测 #e0e0e0 原样派生成 #e0e0e0），
-     * 而全部歌词行共用同一个 fontWeight：只靠颜色的话，那一档连「哪一行在放」都指不出来
-     * （区分度弱到什么程度随封面与位置而变）
-     *
-     * 缩放是 paint-time 的，跑 UI 线程、不参与 Yoga 布局，故 onLayout 量到的高度与
-     * 居中滚动 / 拖拽定位那套坐标都不受影响——换来的是「色相**或**尺寸」二者必有其一生效
-     */
-    const animStyle = useAnimatedStyle(() => ({
-        color: interpolateColor(
-            progress.value,
-            [0, 1],
-            [dimColor, activeColor],
-        ),
-        transform: [
-            {
-                scale: interpolate(
-                    progress.value,
-                    [0, 1],
-                    [1, ACTIVE_LINE_SCALE],
-                ),
-            },
-        ],
-    }));
-    const handleLayout = (e: LayoutChangeEvent) => {
-        const { y, height } = e.nativeEvent.layout;
-        onLayout(index, y, height);
-    };
-    // 显示译文时原文/译文同一 Text 换行叠放（共享高亮与缩放，onLayout 量到合并高度）
-    const content =
-        showTranslation && translation ? `${text}\n${translation}` : text;
-    return (
-        <Animated.Text
-            allowFontScaling={false}
-            onLayout={handleLayout}
-            style={[styles.line, sizeStyle, animStyle]}
-        >
-            {content}
-        </Animated.Text>
-    );
-});
-
-export const LyricView = memo(function LyricViewBase() {
     const t = useT();
     const colors = useColors();
     const fontSizeLevel = useConfig('lyric.fontSize') ?? 'standard';
     // 字号档位对应行字号和固定行高；档位变化后由 onContentSizeChange 重新测量并居中
-    const lineSizeStyle = useMemo(() => {
-        const size = fontSize[LYRIC_FONT_SIZE_TOKEN[fontSizeLevel]];
-        return {
-            fontSize: size,
-            lineHeight: size * lineHeightMultiplier.normal,
-        };
-    }, [fontSizeLevel]);
+    const sizes = useMemo(() => lyricTextSizes(fontSizeLevel), [fontSizeLevel]);
     const showTranslation = useConfig('lyric.showTranslation') ?? false;
+    const showRomanization = useConfig('lyric.showRomanization') ?? false;
     const { status, lines, timed } = useLyric();
     const { index: activeIndex } = useCurrentLyricLine();
+    // 背景人声的两个颜色：由主行的颜色调淡得到
+    const backgroundDimColor = useMemo(
+        () =>
+            rgbaString(toRgba(colors.coverTextSecondary, BACKGROUND_DIM_ALPHA)),
+        [colors.coverTextSecondary],
+    );
+    const backgroundActiveColor = useMemo(
+        () => rgbaString(toRgba(colors.coverAccent, BACKGROUND_ACTIVE_ALPHA)),
+        [colors.coverAccent],
+    );
+    /*
+     * 带结构化信息的歌词：当前行附近的几行交给歌词时钟驱动（按各行自己的起止高亮、有片段就逐字），
+     * 其余的行、以及所有不带结构化信息的歌词，仍是原来的整行渲染。
+     * 窗口只随当前行变化重算，大小固定，与全曲行数无关
+     */
+    const structured = useMemo(
+        () => timed && isStructuredLyric(lines),
+        [timed, lines],
+    );
+    const clockedWindow = useMemo(
+        () =>
+            structured
+                ? planClockedWindow(lines, activeIndex, showRomanization)
+                : null,
+        [structured, lines, activeIndex, showRomanization],
+    );
+    const clock = useLyricClock(
+        clockedWindow === null
+            ? 'off'
+            : clockedWindow.animated
+            ? 'smooth'
+            : 'coarse',
+        visible,
+    );
     const { effective: offset } = useLyricOffset();
     const totalDuration = useDuration();
     // 纯文本歌词无时间轴：可滚动浏览但不弹 scrub、不可定位
@@ -403,20 +338,45 @@ export const LyricView = memo(function LyricViewBase() {
                         onContentSizeChange={onContentSizeChange}
                     >
                         <View style={{ height: spacer }} />
-                        {lines.map((line, i) => (
-                            <LyricLine
-                                key={i}
-                                index={i}
-                                text={line.text}
-                                translation={line.translation}
-                                showTranslation={showTranslation}
-                                active={i === activeIndex}
-                                dimColor={colors.coverTextSecondary}
-                                activeColor={colors.coverAccent}
-                                sizeStyle={lineSizeStyle}
-                                onLayout={onLineLayout}
-                            />
-                        ))}
+                        {lines.map((line, i) => {
+                            const background = line.isBackground === true;
+                            const common = {
+                                index: i,
+                                line,
+                                showTranslation,
+                                showRomanization,
+                                active: i === activeIndex,
+                                dimColor: background
+                                    ? backgroundDimColor
+                                    : colors.coverTextSecondary,
+                                activeColor: background
+                                    ? backgroundActiveColor
+                                    : colors.coverAccent,
+                                textSize: background
+                                    ? sizes.background
+                                    : sizes.main,
+                                romanizationSize: background
+                                    ? sizes.backgroundRomanization
+                                    : sizes.romanization,
+                                attached: background && i > 0,
+                                onLayout: onLineLayout,
+                            };
+                            const clocked =
+                                clockedWindow?.lines[i - clockedWindow.from];
+                            return clocked ? (
+                                <ClockedLyricLine
+                                    key={i}
+                                    {...common}
+                                    clock={clock}
+                                    start={clocked.start}
+                                    liveEnd={clocked.liveEnd}
+                                    textEnd={clocked.textEnd}
+                                    karaoke={clocked.karaoke}
+                                />
+                            ) : (
+                                <PlainLyricLine key={i} {...common} />
+                            );
+                        })}
                         <View style={{ height: spacer }} />
                     </ScrollView>
                     {scrubPosition != null ? (
@@ -480,13 +440,6 @@ const styles = StyleSheet.create({
         minHeight: layout.hitTarget,
         justifyContent: 'center',
         paddingHorizontal: space.md,
-    },
-    line: {
-        fontWeight: fontWeight.medium,
-        textAlign: 'center',
-        paddingVertical: space.md,
-        paddingHorizontal: space.lg,
-        includeFontPadding: false,
     },
     scrub: {
         position: 'absolute',

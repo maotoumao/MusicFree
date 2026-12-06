@@ -219,6 +219,7 @@ const SETTINGS_WHITELIST: readonly Exclude<
     'lyric.autoSearchLyric',
     'lyric.fontSize',
     'lyric.showTranslation',
+    'lyric.showRomanization',
     'floatingLyric.enabled',
     'floatingLyric.mode',
     'floatingLyric.textColor',
