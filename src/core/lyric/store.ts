@@ -11,6 +11,8 @@ import { atom } from 'jotai';
 
 import { publishToUi, readLatest } from '@/infra/uiMirror';
 
+import { findNextMainLine } from './parser';
+
 import type {
     ActiveLine,
     LyricContent,
@@ -24,6 +26,7 @@ const INITIAL_STATE: LyricState = {
     lines: [],
     meta: {},
     hasTranslation: false,
+    hasRomanization: false,
     timed: false,
     origin: { kind: 'plugin' },
 };
@@ -76,7 +79,10 @@ export function publishLyricOffset(offset: LyricOffset): void {
 /** 无内容哨兵（复用引用，重复派生不产生新对象） */
 const NO_LYRIC_CONTENT: LyricContent = { kind: 'none' };
 
-/** 从内容状态 + 当前行派生「要显示的内容」：区分定时当前行 / 纯文本开头 / 无 */
+/**
+ * 从内容状态 + 当前行派生「要显示的内容」：区分定时当前行 / 纯文本开头 / 无
+ * 下一行跳过背景人声：消费方按整行文字显示当前与下一条主行，和声不占位
+ */
 function deriveLyricContent(
     state: LyricState,
     active: ActiveLine,
@@ -89,7 +95,7 @@ function deriveLyricContent(
             ? {
                   kind: 'line',
                   line: active.line,
-                  next: state.lines[active.index + 1] ?? null,
+                  next: findNextMainLine(state.lines, active.index),
               }
             : NO_LYRIC_CONTENT;
     }

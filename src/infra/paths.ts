@@ -23,6 +23,6 @@ export const defaultDownloadDir = `${basePath}/download`;
 
 /**
  * 歌词文本根目录（app 私有根下的 lyric/）
- * 其下分两区：custom/ 是用户手工编辑的词（持久），cache-v2/ 是插件词与关联来源的词（可淘汰；1.0.0 的 cache/ 已作废）
+ * 其下分两区：custom/ 是用户手工编辑的词（持久），cache-v3/ 是插件词与关联来源的词（可淘汰；更早的 cache/、cache-v2/ 已作废）
  */
 export const lyricDir = `${basePath}/lyric`;

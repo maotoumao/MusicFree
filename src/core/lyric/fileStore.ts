@@ -2,7 +2,7 @@
  * 歌词文本的文件仓库（RNFS）
  *
  * 分两区：`custom/` 是用户手工编辑的词，不可再生故持久保留、不参与淘汰；
- * `cache-v2/` 是插件默认词与关联来源的词，都能重新取回，故按近似 LRU 淘汰
+ * `cache-v3/` 是插件默认词与关联来源的词，都能重新取回，故按近似 LRU 淘汰
  *
  * 文本不进 MMKV：侧表是「一个 key 一个 JSON blob」，把几 KB 歌词塞进去会让改任何字段
  * （扫描写 localPath、拖一下偏移滑杆）都把整份文本重新序列化 append 一遍
@@ -26,18 +26,20 @@ import { lyricDir } from '@/infra/paths';
 import { mediaHash } from '@/utils/media';
 
 import { removeLegacyLyricCache } from './legacyCache';
+import { normalizeRawLyric } from './structured';
 
 import type { LyricText } from './types';
-import type { MediaRef } from '@/types';
+import type { MediaRef, RawLyric } from '@/types';
 
 /** 用户手工编辑的词：持久，不淘汰 */
 const CUSTOM_DIR = `${lyricDir}/custom`;
 /**
  * 插件词与关联来源的词：可重新取回，按近似 LRU 淘汰
- * 目录名带版本：1.0.0 对只给歌词 URL 的旧插件会把「只有译文」或「没词」记进缓存，
- * 补上旧协议后得换个目录才能重新取到原文。旧目录启动时整个删掉（见 legacyCache）
+ * 存的是归一后的插件协议对象（行级文本，以及有的话结构化歌词），读出后再解析
+ * 目录名带版本：存的内容或取词口径变了、旧条目得重新取时换目录，
+ * 旧目录里的条目在启动淘汰时删掉（历次原因见 legacyCache）
  */
-const CACHE_DIR = `${lyricDir}/cache-v2`;
+const CACHE_DIR = `${lyricDir}/cache-v3`;
 
 /** 缓存条数上限；一条几 KB，5000 条约十几 MB 封顶 */
 const CACHE_MAX_ENTRIES = 5000;
@@ -54,7 +56,7 @@ const NEGATIVE_TTL_MS = 24 * 60 * 60 * 1000;
  * hit=有词；none=插件明确说过没词且未过期；absent=没缓存过、已过期或内容损坏
  */
 export type CacheLookup =
-    | { kind: 'hit'; text: LyricText }
+    | { kind: 'hit'; lyric: RawLyric }
     | { kind: 'none' }
     | { kind: 'absent' };
 
@@ -188,10 +190,10 @@ export function deleteCustomLyric(ref: MediaRef): Promise<void> {
 export async function readCachedLyric(ref: MediaRef): Promise<CacheLookup> {
     const hash = mediaHash(ref);
     const textPath = `${CACHE_DIR}/${hash}.json`;
-    const result = await readText(textPath);
+    const result = await readStored(textPath, decodeCachedLyric);
     if (result.status === 'ok') {
         await touch(textPath, new Date()).catch(() => undefined);
-        return { kind: 'hit', text: result.text };
+        return { kind: 'hit', lyric: result.text };
     }
     if (result.status === 'corrupt') {
         // 正文写坏了就地清掉，让下次取词重新拉；不去看负缓存标记——
@@ -215,10 +217,11 @@ export async function readCachedLyric(ref: MediaRef): Promise<CacheLookup> {
 /** 写入某个身份的歌词缓存；同时清掉负缓存标记，保持正负两态互斥 */
 export async function writeCachedLyric(
     ref: MediaRef,
-    text: LyricText,
+    lyric: RawLyric,
 ): Promise<void> {
     const hash = mediaHash(ref);
-    await writeText(CACHE_DIR, `${hash}.json`, text);
+    await ensureDir(CACHE_DIR);
+    await writeFile(`${CACHE_DIR}/${hash}.json`, JSON.stringify(lyric), 'utf8');
     await removeQuietly(`${CACHE_DIR}/${hash}.none`);
 }
 
@@ -299,15 +302,41 @@ export async function pruneLyricCache(): Promise<void> {
 
 // —— 内部 ——
 
-/** 读取结果，含义见 readText */
-type ReadResult =
-    | { status: 'ok'; text: LyricText }
+/** 读取结果，含义见 readStored */
+type ReadResult<T = LyricText> =
+    | { status: 'ok'; text: T }
     | { status: 'missing' }
     | { status: 'corrupt' }
     | { status: 'unreadable' };
 
+/** 读一份自定义歌词文本；结论的含义见 readStored */
+function readText(path: string): Promise<ReadResult> {
+    return readStored(path, decodeCustomText);
+}
+
+/** 自定义歌词的落盘形状：正文必须是字符串 */
+function decodeCustomText(parsed: unknown): LyricText | null {
+    if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        typeof (parsed as LyricText).rawLrc !== 'string'
+    ) {
+        return null;
+    }
+    const { rawLrc, translation } = parsed as LyricText;
+    return typeof translation === 'string'
+        ? { rawLrc, translation }
+        : { rawLrc };
+}
+
+/** 缓存条目的落盘形状：归一后一个认识的字段都不剩，就是写坏了 */
+function decodeCachedLyric(parsed: unknown): RawLyric | null {
+    const lyric = normalizeRawLyric(parsed);
+    return Object.keys(lyric).length > 0 ? lyric : null;
+}
+
 /**
- * 读一份歌词文本
+ * 读一份落盘的歌词；decode 把 JSON 解析结果收成目标形状，形状不对返回 null
  * 持久化数据是系统边界：异常不抛给取词链，而是分成三种结论——
  * missing=判定不存在；corrupt=存在但内容不可用；unreadable=存在但此刻读不到（文件可能完好）
  *
@@ -315,7 +344,10 @@ type ReadResult =
  * File.exists，只能做到与 exists 等价。stat 成功后 readFile 的任何失败都算 unreadable——RNFS 会把打开失败也
  * 映射成 ENOENT，但此时已确认文件在
  */
-async function readText(path: string): Promise<ReadResult> {
+async function readStored<T>(
+    path: string,
+    decode: (parsed: unknown) => T | null,
+): Promise<ReadResult<T>> {
     try {
         await stat(path);
     } catch (error) {
@@ -330,35 +362,11 @@ async function readText(path: string): Promise<ReadResult> {
         return { status: 'unreadable' };
     }
     try {
-        const parsed: unknown = JSON.parse(raw);
-        if (
-            typeof parsed !== 'object' ||
-            parsed === null ||
-            typeof (parsed as LyricText).rawLrc !== 'string'
-        ) {
-            return { status: 'corrupt' };
-        }
-        const { rawLrc, translation } = parsed as LyricText;
-        return {
-            status: 'ok',
-            text:
-                typeof translation === 'string'
-                    ? { rawLrc, translation }
-                    : { rawLrc },
-        };
+        const text = decode(JSON.parse(raw));
+        return text === null ? { status: 'corrupt' } : { status: 'ok', text };
     } catch {
         return { status: 'corrupt' };
     }
-}
-
-/** 覆盖写目的文件；两端的 writeFile 都是覆盖语义，无需先删 */
-async function writeText(
-    dir: string,
-    name: string,
-    text: LyricText,
-): Promise<void> {
-    await ensureDir(dir);
-    await writeFile(`${dir}/${name}`, JSON.stringify(text), 'utf8');
 }
 
 /**

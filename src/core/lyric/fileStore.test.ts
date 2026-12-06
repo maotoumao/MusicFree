@@ -39,7 +39,7 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
 jest.mock('./legacyCache', () => ({ removeLegacyLyricCache: async () => {} }));
 
 const CUSTOM_DIR = '/base/lyric/custom';
-const CACHE_DIR = '/base/lyric/cache-v2';
+const CACHE_DIR = '/base/lyric/cache-v3';
 
 const mockExists = jest.mocked(exists);
 const mockMkdir = jest.mocked(mkdir);
@@ -548,7 +548,7 @@ describe('缓存', () => {
 
         await expect(readCachedLyric(REF)).resolves.toEqual({
             kind: 'hit',
-            text: { rawLrc: 'a' },
+            lyric: { rawLrc: 'a' },
         });
         expect(mockTouch).toHaveBeenCalledTimes(1);
         expect(argAt(mockTouch.mock.calls, 0, 0)).toBe(

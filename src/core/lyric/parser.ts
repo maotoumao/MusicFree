@@ -16,7 +16,7 @@ const TIME_TAG = /^\[\d+:\d+(?::\d+)?(?:\.\d+)?\]$/;
 const LINE_BREAK = /\r\n?|\n/;
 
 /** decodeLyric 的内部结果，额外带 timed 标记供翻译合并选择策略 */
-interface DecodedLyric {
+export interface DecodedLyric {
     lines: LyricLine[];
     /**
      * 与 lines 一一对应的**逻辑行号**：一行多时间戳展开出的多条播放行共享同一个号，
@@ -37,6 +37,7 @@ interface DecodedLyric {
  * - 无任何时间戳时降级为纯文本（每行 time 为 0）
  * - 纯元信息（无正文）不产生歌词行
  * - 正文无歌词行、但有翻译时，用翻译当正文
+ * - 音译与翻译走同一套合并规则，各自配到正文行上
  */
 export function parseLyric(
     raw: string,
@@ -44,6 +45,7 @@ export function parseLyric(
 ): ParseLyricResult {
     const main = (raw ?? '').trim();
     const translation = opts?.translation?.trim();
+    const romanization = opts?.romanization?.trim();
 
     const decoded = decodeLyric(main);
 
@@ -58,7 +60,10 @@ export function parseLyric(
     }
 
     if (translation) {
-        mergeTranslation(decoded, decodeLyric(translation));
+        mergeCompanionText(decoded, decodeLyric(translation), 'translation');
+    }
+    if (romanization) {
+        mergeCompanionText(decoded, decodeLyric(romanization), 'romanization');
     }
 
     return {
@@ -70,7 +75,9 @@ export function parseLyric(
 }
 
 /**
- * 定位 timeSec 时刻应高亮的歌词行（最后一个 time <= timeSec 的行）
+ * 定位 timeSec 时刻应高亮的歌词行：起点不晚于 timeSec 的**非背景**行里起点最晚的一行
+ * 背景行（和声、叠句）不当当前行；行的结束时刻不参与判定——一行唱完、下一行还没开始时它仍是当前行，
+ * 行与行重叠时各自唱到哪由界面按每行自己的 time / end 算
  * 歌词随播放线性推进，故优先探测调用方回传的 hintIndex 及其下一行（O(1)），未命中再二分
  * @param hintIndex 上一次的当前行下标；传 -1 或越界都会安全退回二分
  */
@@ -99,7 +106,7 @@ export function findActiveLine(
         }
     }
 
-    // 二分：最后一个 time <= timeSec 的行
+    // 二分：最后一个 time <= timeSec 的行；落在背景行上就往前退到最近的非背景行
     let lo = 0;
     let hi = len - 1;
     let ans = 0;
@@ -113,21 +120,38 @@ export function findActiveLine(
             hi = mid - 1;
         }
     }
+    while (lines[ans]?.isBackground) {
+        ans -= 1;
+    }
     return { index: ans, line: lines[ans] ?? null };
 }
 
-/** 第 i 行在 timeSec 是否为当前行：time[i] <= timeSec < time[i+1]（末行无上界） */
+/** 第 index 行之后的第一条非背景行；没有返回 null */
+export function findNextMainLine(
+    lines: ParsedLyric,
+    index: number,
+): LyricLine | null {
+    for (let i = index + 1; i < lines.length; i += 1) {
+        const line = lines[i];
+        if (line !== undefined && !line.isBackground) {
+            return line;
+        }
+    }
+    return null;
+}
+
+/** 第 i 行在 timeSec 是否为当前行：非背景行，且 time[i] <= timeSec < 下一条非背景行的 time（末行无上界） */
 function isActiveAt(lines: ParsedLyric, i: number, timeSec: number): boolean {
     const line = lines[i];
-    if (line === undefined || line.time > timeSec) {
+    if (line === undefined || line.isBackground || line.time > timeSec) {
         return false;
     }
-    const nextLine = lines[i + 1];
-    return nextLine === undefined || timeSec < nextLine.time;
+    const nextLine = findNextMainLine(lines, i);
+    return nextLine === null || timeSec < nextLine.time;
 }
 
 /** 解析单条歌词文本（不含翻译合并）：分出带时间戳的行 / 纯文本行 / 头部元信息 */
-function decodeLyric(raw: string): DecodedLyric {
+export function decodeLyric(raw: string): DecodedLyric {
     const meta: LyricMeta = {};
     const timedLines: { line: LyricLine; ordinal: number }[] = [];
     const plainTexts: string[] = [];
@@ -295,7 +319,7 @@ function parseMetaTag(meta: LyricMeta, tag: string): boolean {
 }
 
 /**
- * 把翻译行合并进主歌词行
+ * 把翻译 / 音译行合并进主歌词行（role 决定写进哪个字段，规则相同）
  *
  * 两轨都有时间轴 → 按时间戳精确匹配，行数对不上也不会串位；
  * 只要有一轨没有时间轴 → 按**逻辑行号**逐行配（网上抄来的译文多半只是纯文本行，
@@ -303,7 +327,11 @@ function parseMetaTag(meta: LyricMeta, tag: string): boolean {
  * 一行多时间戳展开出的多条播放行会拿到同一句译文，只有时间戳没正文的行也不会吃掉一句。
  * 一方多出来的行没有对应译文——是否会错位由上游（编辑器状态条）提醒，这里不做判断
  */
-function mergeTranslation(main: DecodedLyric, translation: DecodedLyric): void {
+function mergeCompanionText(
+    main: DecodedLyric,
+    translation: DecodedLyric,
+    role: 'translation' | 'romanization',
+): void {
     if (main.timed && translation.timed) {
         const byTime = new Map<number, string>();
         for (const line of translation.lines) {
@@ -312,7 +340,7 @@ function mergeTranslation(main: DecodedLyric, translation: DecodedLyric): void {
         for (const line of main.lines) {
             const translated = byTime.get(line.time);
             if (translated !== undefined) {
-                line.translation = translated;
+                line[role] = translated;
             }
         }
         return;
@@ -328,7 +356,7 @@ function mergeTranslation(main: DecodedLyric, translation: DecodedLyric): void {
         const translated = ordinal >= 0 ? byOrdinal.get(ordinal) : undefined;
         const line = main.lines[index];
         if (line && translated) {
-            line.translation = translated;
+            line[role] = translated;
         }
     });
 }

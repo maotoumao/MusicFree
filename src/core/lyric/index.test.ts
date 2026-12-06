@@ -1154,7 +1154,7 @@ describe('歌词文件缓存', () => {
     it('命中缓存直接用，不再请求插件', async () => {
         mockReadCache.mockResolvedValue({
             kind: 'hit',
-            text: { rawLrc: '[00:01.00]cached' },
+            lyric: { rawLrc: '[00:01.00]cached' },
         });
         const h = makeHarness(async () => ({ rawLrc: '[00:01.00]fresh' }));
 
