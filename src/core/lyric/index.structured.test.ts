@@ -291,12 +291,12 @@ describe('当前行与派生内容', () => {
 });
 
 describe('交给编辑器的文本', () => {
-    it('结构化歌词 → 行级 LRC（由解析出的行生成）；缓存里的结构化数据不动', async () => {
+    it('结构化歌词 → 行级 LRC（由解析出的行生成，背景行不写）；缓存里的结构化数据不动', async () => {
         const h = makeHarness(async () => STRUCTURED);
 
         await expect(h.lyric.getEffectiveLyric(SONG)).resolves.toStrictEqual({
             text: {
-                rawLrc: '[00:01.00]Hello\n[00:02.00](ooh)\n[00:03.00]World',
+                rawLrc: '[00:01.00]Hello\n[00:03.00]World',
                 translation: '[00:01.00]你好\n[00:03.00]世界',
             },
             origin: { kind: 'plugin' },
@@ -331,9 +331,7 @@ describe('交给编辑器的文本', () => {
             kind: 'associated',
             musicItem: source,
         });
-        expect(effective.text?.rawLrc).toBe(
-            '[00:01.00]Hello\n[00:02.00](ooh)\n[00:03.00]World',
-        );
+        expect(effective.text?.rawLrc).toBe('[00:01.00]Hello\n[00:03.00]World');
     });
 
     it('取不到词 → text 为 null', async () => {

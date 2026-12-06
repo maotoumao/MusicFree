@@ -41,7 +41,11 @@ const CUSTOM_DIR = `${lyricDir}/custom`;
  */
 const CACHE_DIR = `${lyricDir}/cache-v3`;
 
-/** 缓存条数上限；一条几 KB，5000 条约十几 MB 封顶 */
+/**
+ * 缓存条数上限
+ * 行级歌词一条几 KB；带逐字时间的结构化歌词一条通常几十 KB，结构化部分受 structured 的片段、字数预算约束，
+ * 最坏约 1 MB。顶层文本（rawLrc 等）是插件给多长存多长，没有单条封顶
+ */
 const CACHE_MAX_ENTRIES = 5000;
 /** 超限时一次清到上限的这个比例，留出余量避免刚清完又超限 */
 const CACHE_PRUNE_TARGET_RATIO = 0.8;
@@ -95,13 +99,13 @@ export async function readCustomLyric(
     const dest = `${CUSTOM_DIR}/${mediaHash(ref)}.json`;
     const result = await readText(dest);
     if (result.status === 'ok') {
-        return result.text;
+        return result.value;
     }
     if (result.status === 'unreadable') {
         return null;
     }
     const backup = await readText(`${dest}${BACKUP_SUFFIX}`);
-    return backup.status === 'ok' ? backup.text : null;
+    return backup.status === 'ok' ? backup.value : null;
 }
 
 /** 写某首歌的自定义歌词（覆盖已有）；写失败抛出，由调用方决定是否提示 */
@@ -193,7 +197,7 @@ export async function readCachedLyric(ref: MediaRef): Promise<CacheLookup> {
     const result = await readStored(textPath, decodeCachedLyric);
     if (result.status === 'ok') {
         await touch(textPath, new Date()).catch(() => undefined);
-        return { kind: 'hit', lyric: result.text };
+        return { kind: 'hit', lyric: result.value };
     }
     if (result.status === 'corrupt') {
         // 正文写坏了就地清掉，让下次取词重新拉；不去看负缓存标记——
@@ -304,7 +308,7 @@ export async function pruneLyricCache(): Promise<void> {
 
 /** 读取结果，含义见 readStored */
 type ReadResult<T = LyricText> =
-    | { status: 'ok'; text: T }
+    | { status: 'ok'; value: T }
     | { status: 'missing' }
     | { status: 'corrupt' }
     | { status: 'unreadable' };
@@ -362,8 +366,8 @@ async function readStored<T>(
         return { status: 'unreadable' };
     }
     try {
-        const text = decode(JSON.parse(raw));
-        return text === null ? { status: 'corrupt' } : { status: 'ok', text };
+        const value = decode(JSON.parse(raw));
+        return value === null ? { status: 'corrupt' } : { status: 'ok', value };
     } catch {
         return { status: 'corrupt' };
     }

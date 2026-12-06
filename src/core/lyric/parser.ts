@@ -4,6 +4,7 @@
  */
 import type {
     ActiveLine,
+    CompanionRole,
     LyricMeta,
     ParseLyricOptions,
     ParseLyricResult,
@@ -16,7 +17,7 @@ const TIME_TAG = /^\[\d+:\d+(?::\d+)?(?:\.\d+)?\]$/;
 const LINE_BREAK = /\r\n?|\n/;
 
 /** decodeLyric 的内部结果，额外带 timed 标记供翻译合并选择策略 */
-export interface DecodedLyric {
+interface DecodedLyric {
     lines: LyricLine[];
     /**
      * 与 lines 一一对应的**逻辑行号**：一行多时间戳展开出的多条播放行共享同一个号，
@@ -37,7 +38,7 @@ export interface DecodedLyric {
  * - 无任何时间戳时降级为纯文本（每行 time 为 0）
  * - 纯元信息（无正文）不产生歌词行
  * - 正文无歌词行、但有翻译时，用翻译当正文
- * - 音译与翻译走同一套合并规则，各自配到正文行上
+ * - 音译与翻译走同一套合并规则，配到实际当正文的那一轨上（翻译顶替正文时就是翻译轨）；音译自己不顶替正文
  */
 export function parseLyric(
     raw: string,
@@ -49,28 +50,24 @@ export function parseLyric(
 
     const decoded = decodeLyric(main);
 
+    // 先定下实际当正文的那一轨，音译再往它上面合
+    let body = decoded;
+    let meta = decoded.meta;
     if (decoded.lines.length === 0 && translation) {
-        const fromTranslation = decodeLyric(translation);
-        return {
-            lines: fromTranslation.lines,
-            meta: { ...fromTranslation.meta, ...decoded.meta },
-            timed: fromTranslation.timed,
-            sourceLines: fromTranslation.sourceLines,
-        };
-    }
-
-    if (translation) {
+        body = decodeLyric(translation);
+        meta = { ...body.meta, ...decoded.meta };
+    } else if (translation) {
         mergeCompanionText(decoded, decodeLyric(translation), 'translation');
     }
     if (romanization) {
-        mergeCompanionText(decoded, decodeLyric(romanization), 'romanization');
+        mergeCompanionText(body, decodeLyric(romanization), 'romanization');
     }
 
     return {
-        lines: decoded.lines,
-        meta: decoded.meta,
-        timed: decoded.timed,
-        sourceLines: decoded.sourceLines,
+        lines: body.lines,
+        meta,
+        timed: body.timed,
+        sourceLines: body.sourceLines,
     };
 }
 
@@ -330,7 +327,7 @@ function parseMetaTag(meta: LyricMeta, tag: string): boolean {
 function mergeCompanionText(
     main: DecodedLyric,
     translation: DecodedLyric,
-    role: 'translation' | 'romanization',
+    role: CompanionRole,
 ): void {
     if (main.timed && translation.timed) {
         const byTime = new Map<number, string>();

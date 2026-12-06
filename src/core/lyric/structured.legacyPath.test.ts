@@ -124,6 +124,34 @@ describe('行级路径上的音译', () => {
         ]);
     });
 
+    it('rawLrc 缺失、译文顶替正文时，音译合到顶替上来的那一轨上', () => {
+        expect(
+            parseRawLyric({
+                translation: '[ti:译]\n[00:01.00]你\n[00:02.00]我',
+                romanization: '[00:02.00]wo',
+            }),
+        ).toStrictEqual({
+            lines: [
+                { time: 1, text: '你', index: 0 },
+                { time: 2, text: '我', index: 1, romanization: 'wo' },
+            ],
+            meta: { ti: '译' },
+            timed: true,
+            sourceLines: 2,
+        });
+        // 纯文本同理，按行号配
+        expect(
+            parseRawLyric({
+                rawLrc: '[ar:x]',
+                translation: '你\n我',
+                romanization: 'ni',
+            }).lines,
+        ).toStrictEqual([
+            { time: 0, text: '你', index: 0, romanization: 'ni' },
+            { time: 0, text: '我', index: 1 },
+        ]);
+    });
+
     it('正文没有歌词行时，音译不顶替正文', () => {
         expect(parseRawLyric({ romanization: '[00:01.00]kimi' }).lines).toEqual(
             [],
