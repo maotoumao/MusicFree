@@ -35,6 +35,21 @@ export function changeLogFor(
         : release.changeLogEn;
 }
 
+/** 发布脚本给每条加的类型前缀：中文【修复】，英文 [Fixed] */
+const CHANGELOG_TAG =
+    /^(?:【([^】]{1,8})】|\[([A-Z][A-Za-z ]{2,15})\])\s*(\S[\s\S]*)$/;
+
+/** 拆出更新说明条目的类型前缀；没有前缀（旧清单、手写的条目）时 tag 为 null */
+export function splitChangeLogTag(line: string): {
+    tag: string | null;
+    text: string;
+} {
+    const match = CHANGELOG_TAG.exec(line);
+    const tag = match?.[1] ?? match?.[2];
+    const text = match?.[3];
+    return tag && text ? { tag, text } : { tag: null, text: line };
+}
+
 /** 检查结果：区分「已最新」与「取不到清单」，前者是结论、后者是失败 */
 export type UpdateCheckResult =
     | { kind: 'upToDate' }

@@ -39,6 +39,12 @@ const ENGLISH_SECTION_TAGS = new Map([
     ['Deprecated', 'Deprecated'],
     ['Breaking Changes', 'Breaking'],
 ]);
+// 只给开发者看的小节（构建、CI、发版流程、插件协议等）：留在 changelog 与 Release 页，不进 App 的更新弹窗
+const DEVELOPER_SECTIONS = new Set(['开发者', 'Developers']);
+// 条目末尾的 issue 引用「（#727）」「(#1, #2)」（后面可以跟句号）：弹窗里点不了，不带进清单；正文中间的不动
+const ISSUE_REFS = /\s*[（(]\s*#\d+(?:\s*[,，、]\s*#\d+)*\s*[)）](?=[。.]?$)/;
+// 条目正文（不含类型前缀）的建议长度，超了发版时提示
+export const MAX_ENTRY_LENGTH = { zh: 40, en: 100 };
 
 class InputError extends Error {}
 
@@ -114,37 +120,49 @@ function truncate(line, max) {
     return `${line.slice(0, end)}…`;
 }
 
-/** 加小节前缀：中文【修复】，英文 [Fixed]；正文已以该词开头时不重复加 */
+/** 加小节前缀：中文【修复】，英文 [Fixed]；正文以该词开头时（「修复…」「Fixed …」）换成前缀，不重复 */
 function withTag(tag, text, english) {
     if (!tag) {
         return text;
     }
-    if (english) {
-        // 按词判断：「Fixed …」不重复加，「Newly …」仍要加 [New]（tag 都是字母，无需转义）
-        return new RegExp(`^${tag}\\b`, 'i').test(text) ? text : `[${tag}] ${text}`;
+    const label = english ? `[${tag}]` : `【${tag}】`;
+    if (text.startsWith(label)) {
+        return text;
     }
-    return text.startsWith(tag) ? text : `【${tag}】${text}`;
+    if (english) {
+        // 只去掉独立的词「Fixed …」「Fixed: …」；「Newly …」「Fixed-width …」不动（tag 都是字母，无需转义）。
+        // 剩下的首词全是小写才改首字母大写，「iOS」这类专名保持原样
+        const rest = text.replace(new RegExp(`^${tag}(?:\\s*:\\s*|\\s+)`, 'i'), '');
+        if (rest === text) {
+            return `${label} ${text}`;
+        }
+        return `${label} ${/^[a-z]+\b/.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest}`;
+    }
+    return `${label}${text.startsWith(tag) ? text.slice(tag.length).replace(/^[\s:：，,]+/, '') : text}`;
 }
 
 /**
- * 更新说明 → 清单条目：顶层列表项（含续行），跳过代码块
+ * 更新说明 → 清单条目：顶层列表项（含续行），跳过代码块，去掉 issue 引用
  * - lang 'zh'（changeLog）：按所在小节加【新增】等前缀，跳过中文之后的英文译文小节；没有中文小节时照收（无前缀）
  * - lang 'en'（changeLogEn）：只收英文小节（Added / Fixed …），加 [New] 等前缀；没有英文小节时为空
+ * - lang 'dev'：只收「开发者 / Developers」小节（无前缀），供发版脚本判断有没有条目
+ * 「开发者 / Developers」小节不进 'zh' 和 'en'
  */
 export function changeLogFromNotes(notes, lang = 'zh') {
     const english = lang === 'en';
+    const developerOnly = lang === 'dev';
     const items = [];
     let tag = '';
     let seenChinese = false;
     // 英文清单在遇到英文小节之前一律不收
-    let skip = english;
+    let skip = english || developerOnly;
     /** 当前小节标题的级别；更深的子标题（如 #### Windows）沿用小节的前缀与跳过状态 */
     let sectionLevel = 0;
     let fence = null;
     let current = null;
     const flush = () => {
         if (current && !skip) {
-            const text = plainText(current.text);
+            const text = plainText(current.text).replace(ISSUE_REFS, '');
             if (text) {
                 items.push(
                     truncate(
@@ -185,15 +203,19 @@ export function changeLogFromNotes(notes, lang = 'zh') {
             const title = plainText(heading[2]);
             const chineseTag = SECTION_TAGS.get(title) ?? '';
             const englishTag = ENGLISH_SECTION_TAGS.get(title) ?? '';
+            const developer = DEVELOPER_SECTIONS.has(title);
             seenChinese ||= Boolean(chineseTag);
-            if (english) {
+            if (developerOnly) {
+                tag = '';
+                skip = !developer;
+            } else if (english) {
                 tag = englishTag;
                 skip = !englishTag;
             } else {
                 tag = chineseTag;
-                skip = seenChinese && Boolean(englishTag);
+                skip = developer || (seenChinese && Boolean(englishTag));
             }
-            sectionLevel = chineseTag || englishTag ? level : 0;
+            sectionLevel = chineseTag || englishTag || developer ? level : 0;
             continue;
         }
         const item = raw.match(/^(?:[-*+]|\d+[.)])\s+(.+)$/);
@@ -210,6 +232,14 @@ export function changeLogFromNotes(notes, lang = 'zh') {
     }
     flush();
     return items;
+}
+
+/** 正文（去掉类型前缀）超过建议长度的条目；只用于发版提示 */
+export function longEntries(notes, lang = 'zh') {
+    const limit = MAX_ENTRY_LENGTH[lang === 'en' ? 'en' : 'zh'];
+    return changeLogFromNotes(notes, lang).filter(
+        item => item.replace(/^(?:【[^】]*】|\[[^\]]*\] )/, '').length > limit,
+    );
 }
 
 /** 与 App 的 isAllowedDownloadUrl 同口径：小写 https:// 开头、能解析出主机、不超过 2048 字符 */
@@ -295,7 +325,11 @@ function main() {
     const notes = readFileSync(args.notes, 'utf8');
     const allItems = changeLogFromNotes(notes);
     if (allItems.length === 0) {
-        throw new InputError('更新说明里没有可用的列表项');
+        // 只有开发者条目的版本照常发布，App 更新弹窗不显示更新内容
+        if (changeLogFromNotes(notes, 'dev').length === 0) {
+            throw new InputError('更新说明里没有可用的列表项');
+        }
+        process.stderr.write('更新说明里没有面向用户的条目，App 更新弹窗将不显示更新内容\n');
     }
     if (allItems.length > MAX_CHANGELOG_LINES) {
         process.stderr.write(

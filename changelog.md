@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+### 变更
+
+- 更新说明在条目左侧显示分类标签，条目间距也加大了。
+
+### 开发者
+
+- 补全类型前缀并去重，应用内说明不再带末尾 issue 号。
+- 新增「开发者」小节，仅入更新日志和 Release，不进弹窗；纯开发者版可发版。
+- 发布时对超过中文 40 字或英文 100 字符的条目发出非阻塞警告。
+
+### Changed
+
+- Update notes show category tags on the left and leave more space between entries.
+
+### Developers
+
+- Tag every entry, dedupe type words, and drop trailing issue refs from in-app notes.
+- Add Developers section: changelog and GitHub Release only, not app dialog; dev-only releases work.
+- Warn without blocking release when entries exceed 40 Chinese or 100 English characters.
+
 ## [1.0.1] - 2026-12-06
 
 ### 新增
