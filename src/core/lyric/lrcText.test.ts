@@ -39,7 +39,7 @@ describe('formatLrc：歌词行 → 行级 LRC', () => {
         );
     });
 
-    it('舍入后时间戳相同的行顺延 0.01 秒，保证译文能按时间戳配回各自的行', () => {
+    it('舍入后时间戳相同的行在组内顺延 0.01 秒，保证译文能按时间戳配回各自的行', () => {
         const text = formatLrc([
             { time: 1, text: 'a', translation: '甲' },
             { time: 1, text: 'b', translation: '乙' },
@@ -60,6 +60,111 @@ describe('formatLrc：歌词行 → 行级 LRC', () => {
             ['c', '丙'],
             ['d', undefined],
         ]);
+    });
+
+    it('顺延不越过下一组原本的时间戳：挤不下的行停在最后一格，后面的行不被推迟', () => {
+        // 三行同在 1.00，下一行在 1.02：只有 1.00、1.01 两格可用
+        expect(
+            formatLrc([
+                { time: 1, text: 'a' },
+                { time: 1, text: 'b' },
+                { time: 1, text: 'c' },
+                { time: 1.02, text: 'd' },
+                { time: 1.02, text: 'e' },
+                { time: 5, text: 'f' },
+            ]).rawLrc,
+        ).toBe(
+            '[00:01.00]a\n[00:01.01]b\n[00:01.01]c\n' +
+                '[00:01.02]d\n[00:01.03]e\n[00:05.00]f',
+        );
+    });
+
+    it('50 行挤在同一时刻、紧跟着一行独立的：那一行的时间原样不动', () => {
+        const crowd = Array.from({ length: 50 }, (_item, i) => ({
+            time: 61,
+            text: `c${i}`,
+        }));
+        const rows = formatLrc([
+            ...crowd,
+            { time: 61.01, text: 'next' },
+            { time: 62, text: 'last' },
+        ]).rawLrc.split('\n');
+
+        expect(rows).toHaveLength(52);
+        // 中间没有空格可挪：50 行都留在 61.00
+        expect(
+            rows.slice(0, 50).every(row => row.startsWith('[01:01.00]')),
+        ).toBe(true);
+        expect(rows[50]).toBe('[01:01.01]next');
+        expect(rows[51]).toBe('[01:02.00]last');
+    });
+
+    it('时间戳不回头：顺延之后各行仍按原顺序、时间不减', () => {
+        const lines = Array.from({ length: 400 }, (_item, i) => ({
+            // 每 7 行挤在同一时刻，组与组之间只隔 0.03 秒
+            time: Math.floor(i / 7) * 0.03,
+            text: `t${i}`,
+        }));
+        const parsed = parseLyric(formatLrc(lines).rawLrc).lines;
+
+        expect(parsed.map(line => line.text)).toEqual(
+            lines.map(line => line.text),
+        );
+    });
+
+    it('背景行不写：否则保存后它成了普通行，会抢当前行', () => {
+        expect(
+            formatLrc([
+                { time: 1, text: 'a', translation: '甲' },
+                {
+                    time: 1,
+                    text: '(ooh)',
+                    translation: '（呜）',
+                    isBackground: true,
+                },
+                { time: 2, text: 'b' },
+            ]),
+        ).toStrictEqual({
+            rawLrc: '[00:01.00]a\n[00:02.00]b',
+            translation: '[00:01.00]甲',
+        });
+        // 背景行也不占顺延的格子
+        expect(
+            formatLrc([
+                { time: 1, text: 'a' },
+                { time: 1, text: '(bg)', isBackground: true },
+                { time: 1, text: 'b' },
+            ]).rawLrc,
+        ).toBe('[00:01.00]a\n[00:01.01]b');
+    });
+
+    it.each([
+        ['超大', Number.MAX_VALUE / 1000],
+        ['超出安全整数', 1e15],
+        ['Infinity', Infinity],
+        ['NaN', NaN],
+        ['负数', -5],
+    ])('时间没法写成时间戳的行（%s）不写，别的行照常', (_name, time) => {
+        const text = formatLrc([
+            { time: 1, text: 'a' },
+            { time, text: 'weird', translation: '怪' },
+            { time: 2, text: 'b' },
+        ]);
+
+        expect(text).toStrictEqual({ rawLrc: '[00:01.00]a\n[00:02.00]b' });
+    });
+
+    it('仍在安全整数内的大时间照实写，不出科学计数法', () => {
+        expect(formatLrc([{ time: 9e12, text: 'x' }]).rawLrc).toBe(
+            '[150000000000:00.00]x',
+        );
+        expect(formatLrc([{ time: -0, text: 'x' }]).rawLrc).toBe('[00:00.00]x');
+    });
+
+    it('全是背景行：正文为空串', () => {
+        expect(
+            formatLrc([{ time: 1, text: '(ooh)', isBackground: true }]),
+        ).toStrictEqual({ rawLrc: '' });
     });
 });
 
@@ -96,7 +201,7 @@ describe('toLyricText：交给编辑器的文本', () => {
         ).toStrictEqual({ rawLrc: 'a' });
     });
 
-    it('结构化来源 → 由解析出的行生成 LRC：逐字片段拼成整行，行内译文、背景行都带上，音译不带', () => {
+    it('结构化来源 → 由解析出的行生成 LRC：逐字片段拼成整行，行内译文带上，音译与背景行不带', () => {
         const raw: RawLyric = {
             rawLrc: '[00:09.00]顶层不读',
             lines: [
@@ -114,7 +219,7 @@ describe('toLyricText：交给编辑器的文本', () => {
         };
 
         expect(toLyricText(raw)).toStrictEqual({
-            rawLrc: '[00:01.23]Hello\n[00:02.00](ooh)',
+            rawLrc: '[00:01.23]Hello',
             translation: '[00:01.23]你好',
         });
     });

@@ -18,6 +18,9 @@ export interface LyricMeta {
     [tag: string]: string | number | undefined;
 }
 
+/** 配在原文行上的两类伴随文本：译文 / 音译（合并规则相同，各自独立） */
+export type CompanionRole = 'translation' | 'romanization';
+
 /** parseLyric 的可选参数 */
 export interface ParseLyricOptions {
     /** 翻译轨：**两轨都有时间轴**时按时间戳合并，否则按非空行的行号逐行配 */
