@@ -23,7 +23,9 @@ Release New Version（输入版本号；仅仓库拥有者，不审批）
 
 - changelog 中英双语：同一版本先写中文小节（新增 / 变更 / 修复 / 移除 / 破坏性变更），再写对应的英文小节
   （Added / Changed / Fixed / Removed / Breaking Changes）。英文可选，正式版缺英文条目时 Release New Version 只提示（`::warning::`），不拦。
-- 正式版要求 changelog 的 Unreleased 至少有一条列表条目；版本号带 `-` 的预发布可以没有（Release 说明用 GitHub 自动生成的）。
+  只给开发者看的改动写在「开发者 / Developers」小节，进 changelog 与 Release 说明，不进 App 的更新弹窗。
+  条目正文超过中文 40 字、英文 100 字符时也只提示，不拦。
+- 正式版要求 changelog 的 Unreleased 至少有一条列表条目（「开发者」小节的也算；只有开发者条目时 `changeLog` 为空数组，App 弹窗不显示更新内容）；版本号带 `-` 的预发布可以没有（Release 说明用 GitHub 自动生成的）。
   预发布也会把 Unreleased 的条目挪到预发布标题下，所以发正式版前要把这些条目合并写回 Unreleased。
   手机版保留空的 `## [Unreleased]`、在下面插入 `## [x.y.z] - 日期`；桌面版把 `## Unreleased` 原地改成 `## x.y.z - 日期`。
 - 中途失败：在那次运行页面点 "Re-run failed jobs"；或重新运行并填同一个版本号，package.json 已是这个版本时跳过第 1 步，
@@ -179,7 +181,7 @@ Build 每次都会产出全部安装包，所以第一个带新安装包的预�
 - 官网下载页在浏览器里读 `https://dl.catcat.work/musicfree/<product>/latest.json`（R2 已为 `https://musicfree.catcat.work` 配 CORS）；读不到时改读 GitHub API 的 latest release，再不行给 Releases 页链接。
 - App 的更新检查读仓库 master 上的 `release/version.json`（经 raw / jsDelivr 等镜像）。字段：
   - `version`：正式版版本号（不带 v）；
-  - `changeLog`：中文更新说明（string[]，按所在小节加【新增】等前缀（条目已以该词开头时不重复加），最多 30 条、每条 200 字）。所有版本的 App 都读它，类型不能改；
+  - `changeLog`：中文更新说明（string[]，按所在小节加【新增】等前缀（条目以该词开头时换成前缀，不重复），去掉句末的 issue 号，可以是空数组，最多 30 条、每条 200 字）。所有版本的 App 都读它，类型不能改；
   - `changeLogEn`（可选）：英文更新说明，前缀为 [New] / [Improved] / [Fixed] 等，最多 30 条、每条 400 字（英文比中文长），取自 Release 说明里的英文小节，没有英文小节时不写。
     新版 App 在界面语言不是中文（zh-CN / zh-TW）时显示它，缺失或为空时回退 `changeLog`；旧版 App 忽略它；
   - `download`：下载地址，`download[0]` 为下载页

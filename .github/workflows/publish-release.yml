@@ -358,7 +358,7 @@ jobs:
           if [ "$rc" -ne 0 ]; then
             exit "$rc"
           fi
-          node -e "const m=require('./version.json'); if (!m.version || !m.changeLog.length || !m.download.length) process.exit(1)"
+          node -e "const m=require('./version.json'); if (!m.version || !Array.isArray(m.changeLog) || !m.download.length) process.exit(1)"
           {
             echo "### release/version.json（预览，Sync R2 写入）"
             echo '```json'
