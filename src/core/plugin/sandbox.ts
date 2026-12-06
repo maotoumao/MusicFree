@@ -174,7 +174,7 @@ const HOST_CAPABILITIES: HostCapabilities = Object.freeze({
 export function createSandboxEnv(
     getUserVariables: () => Record<string, string>,
 ): SandboxEnv {
-    return {
+    const env = {
         getUserVariables,
         get userVariables() {
             return getUserVariables();
@@ -183,11 +183,15 @@ export function createSandboxEnv(
         os,
         // 插件协议：0.x 起恒为 'zh-CN' 的普通可写属性，插件可能依赖这个值或对它赋值，勿改成 getter 或界面语言
         lang: 'zh-CN',
-        // 只读：getter + 冻结对象，插件改不了，也不会串到别的插件
-        get capabilities() {
-            return HOST_CAPABILITIES;
-        },
     };
+    // 插件改不动：值是冻结对象，属性不可重定义。setter 留成空操作而不是不设——
+    // 插件代码跑在严格模式下，防御式写法 `env.capabilities = env.capabilities || {}` 遇到没有 setter 的属性会抛错、整个插件加载失败
+    return Object.defineProperty(env, 'capabilities', {
+        get: () => HOST_CAPABILITIES,
+        set: () => undefined,
+        enumerable: true,
+        configurable: false,
+    }) as SandboxEnv;
 }
 
 export interface CompileResult {

@@ -286,10 +286,6 @@ async function legacyLyric(
     if (isRecord(raw) && isNonBlankLyric(raw.rawLrc)) {
         return raw;
     }
-    // 给了结构化歌词（lines）的是新协议，rawLrc 允许省略，不按旧协议补拉
-    if (isRecord(raw) && Array.isArray(raw.lines) && raw.lines.length > 0) {
-        return raw;
-    }
     // 0.x 插件返回 null / 不返回时同样回落到歌曲自带的歌词；什么都没找到就原样交回
     const found = isRecord(raw) ? raw : {};
     const item: unknown = args[0];

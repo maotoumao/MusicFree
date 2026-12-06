@@ -81,9 +81,9 @@ describe('env.capabilities', () => {
         });
     });
 
-    it('只读：插件改不动（插件代码是严格模式，写入直接抛错），也不会影响别的插件拿到的值', () => {
+    it('插件改不动：值是冻结对象，属性不可重定义，也不会影响别的插件拿到的值', () => {
         const env = createSandboxEnv(() => ({}));
-        const tamper = (statement: string) =>
+        const run = (statement: string) =>
             compile(
                 `
                 module.exports = {
@@ -95,14 +95,50 @@ describe('env.capabilities', () => {
             ).definition.getLyric?.(MUSIC);
 
         expect(Object.isFrozen(env.capabilities)).toBe(true);
+        expect(
+            Object.getOwnPropertyDescriptor(env, 'capabilities'),
+        ).toMatchObject({ configurable: false, enumerable: true });
+        // 严格模式下往冻结对象上写、重定义不可配置的属性都会抛，值不变
+        expect(() => run('env.capabilities.structuredLyric = false;')).toThrow(
+            TypeError,
+        );
         expect(() =>
-            tamper('env.capabilities.structuredLyric = false;'),
+            run(
+                "Object.defineProperty(env, 'capabilities', { value: { structuredLyric: false } });",
+            ),
         ).toThrow(TypeError);
-        expect(() => tamper('env.capabilities = {};')).toThrow(TypeError);
         expect(env.capabilities).toEqual({ structuredLyric: true });
         expect(createSandboxEnv(() => ({})).capabilities).toEqual({
             structuredLyric: true,
         });
+    });
+
+    it('防御式赋值不抛错、不生效：插件照常加载，读到的仍是 true', async () => {
+        const { definition } = compile(
+            `
+            env.capabilities = env.capabilities || {};
+            env.capabilities = { structuredLyric: false };
+            process.env.capabilities = undefined;
+            module.exports = {
+                platform: 'defensive',
+                async getLyric() {
+                    return { rawLrc: String(env.capabilities.structuredLyric) };
+                },
+            };
+            `,
+            createSandboxEnv(() => ({})),
+        );
+
+        expect(definition.platform).toBe('defensive');
+        await expect(definition.getLyric?.(MUSIC)).resolves.toEqual({
+            rawLrc: 'true',
+        });
+    });
+
+    it('展开 / 拷贝 env 时带得出来（可枚举）', () => {
+        const env = createSandboxEnv(() => ({}));
+
+        expect({ ...env }.capabilities).toEqual({ structuredLyric: true });
     });
 });
 
@@ -125,29 +161,25 @@ describe('getLyric 返回值里的新字段', () => {
         ).resolves.toEqual({ ...linesOnly, rawLrc: '[00:01.00]embedded' });
     });
 
-    it('只给了 lines（rawLrc 省略）：不按旧协议去下载歌词 URL', async () => {
-        const get = jest.spyOn(axios, 'get');
+    it('0.x 兼容适配不看 lines：只给了 lines 的返回照旧按旧协议补拉，lines 还在', async () => {
+        const get = jest
+            .spyOn(axios, 'get')
+            .mockResolvedValue({ data: '[00:01.00]fetched' });
         const linesOnly = { lines: STRUCTURED.lines };
         const methods = methodsOf({ getLyric: async () => linesOnly }, true);
 
         await expect(
             methods.getLyric({ ...MUSIC, lrc: 'https://ex/a.lrc' }),
-        ).resolves.toEqual(linesOnly);
-        expect(get).not.toHaveBeenCalled();
+        ).resolves.toEqual({ ...linesOnly, rawLrc: '[00:01.00]fetched' });
+        expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('lines 是空数组不算新协议：仍按旧协议补拉', async () => {
-        const get = jest
-            .spyOn(axios, 'get')
-            .mockResolvedValue({ data: '[00:01.00]fetched' });
-        const methods = methodsOf(
-            { getLyric: async () => ({ lines: [] }) },
-            true,
-        );
+    it('只给了 lines、条目也没有自带歌词：原样交回，不发请求', async () => {
+        const get = jest.spyOn(axios, 'get');
+        const linesOnly = { lines: STRUCTURED.lines };
+        const methods = methodsOf({ getLyric: async () => linesOnly }, true);
 
-        await expect(
-            methods.getLyric({ ...MUSIC, lrc: 'https://ex/a.lrc' }),
-        ).resolves.toEqual({ lines: [], rawLrc: '[00:01.00]fetched' });
-        expect(get).toHaveBeenCalledTimes(1);
+        await expect(methods.getLyric(MUSIC)).resolves.toEqual(linesOnly);
+        expect(get).not.toHaveBeenCalled();
     });
 });
