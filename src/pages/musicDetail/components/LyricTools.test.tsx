@@ -1,6 +1,6 @@
 /**
- * 歌词工具行的「音译」按钮：当前歌曲有音译才出现（不置灰），
- * 没有音译的歌工具行与加入音译之前一致；翻译按钮仍是没有译文就置灰
+ * 歌词工具行：「翻译」「音译」已移到歌词画布右下角（见 LyricToggles.test.tsx），
+ * 这一行只剩偏移 / 字号 / 搜索 / 桌面歌词（Android）/ 更多，且不随有无译文、音译增减
  */
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -11,15 +11,9 @@ const mockLyric = {
     hasRomanization: false,
     timed: true,
 };
-const mockConfig: Record<string, unknown> = {};
-const mockSet = jest.fn();
 const mockDevice = { os: 'android' };
 
 jest.mock('./ToolButton', () => ({ ToolButton: 'ToolButton' }));
-jest.mock('@/core/config', () => ({
-    config: { set: (key: string, value: unknown) => mockSet(key, value) },
-    useConfig: (key: string) => mockConfig[key],
-}));
 jest.mock('@/core/lyric', () => ({ useLyric: () => mockLyric }));
 jest.mock('@/core/player', () => ({ useCurrentMusic: () => null }));
 jest.mock('@/design', () => ({
@@ -67,72 +61,51 @@ function buttons() {
         .map(node => node.props);
 }
 
-const ROMANIZATION = 'musicDetail.lyricTools.romanization';
-const TRANSLATE = 'musicDetail.lyricTools.translate';
-
 beforeEach(() => {
     mockLyric.hasTranslation = false;
     mockLyric.hasRomanization = false;
+    mockLyric.timed = true;
     mockDevice.os = 'android';
-    for (const key of Object.keys(mockConfig)) {
-        delete mockConfig[key];
-    }
-    mockSet.mockClear();
 });
 
 afterEach(() => {
     act(() => renderer.unmount());
 });
 
-it('没有音译：不出现音译按钮，工具行仍是原来的六个（Android）', () => {
-    expect(buttons().map(props => props.label)).toEqual([
-        'musicDetail.lyricTools.offset',
-        'musicDetail.lyricTools.fontSize',
-        'musicDetail.searchLyric',
-        TRANSLATE,
-        'musicDetail.lyricTools.floatingLyric',
-        'common.more',
-    ]);
+const ANDROID_ROW = [
+    'musicDetail.lyricTools.offset',
+    'musicDetail.lyricTools.fontSize',
+    'musicDetail.searchLyric',
+    'musicDetail.lyricTools.floatingLyric',
+    'common.more',
+];
+
+it('Android：偏移 / 字号 / 搜索 / 桌面歌词 / 更多五个', () => {
+    expect(buttons().map(props => props.label)).toEqual(ANDROID_ROW);
 });
 
-it('没有音译但开关是开着的：照样不出现', () => {
-    mockConfig['lyric.showRomanization'] = true;
-    expect(buttons().some(props => props.label === ROMANIZATION)).toBe(false);
-});
-
-it('有音译：按钮紧跟在翻译之后，可点、不置灰', () => {
+it('有译文、有音译也不往工具行里加按钮', () => {
+    mockLyric.hasTranslation = true;
     mockLyric.hasRomanization = true;
     const list = buttons();
-    const at = list.findIndex(props => props.label === ROMANIZATION);
-    expect(list[at - 1]?.label).toBe(TRANSLATE);
-    expect(list[at]).toMatchObject({
-        icon: 'speech',
-        accent: false,
-        selected: false,
-        accessibilityLabel: ROMANIZATION,
-    });
-    expect(list[at]?.disabled).toBeUndefined();
+    expect(list.map(props => props.label)).toEqual(ANDROID_ROW);
+    const icons = list.map(props => props.icon);
+    expect(icons).not.toContain('languages');
+    expect(icons).not.toContain('speech');
 });
 
-it('有音译：点按翻转 lyric.showRomanization，开启态高亮', () => {
-    mockLyric.hasRomanization = true;
-    mockConfig['lyric.showRomanization'] = true;
-    const button = buttons().find(props => props.label === ROMANIZATION);
-    expect(button).toMatchObject({ accent: true, selected: true });
-    button?.onPress();
-    expect(mockSet).toHaveBeenCalledWith('lyric.showRomanization', false);
-});
-
-it('翻译按钮不受影响：没有译文时仍在、置灰', () => {
-    mockLyric.hasRomanization = true;
-    const translate = buttons().find(props => props.label === TRANSLATE);
-    expect(translate?.disabled).toBe(true);
-});
-
-it('iOS 没有悬浮歌词：无音译五个，有音译六个', () => {
+it('iOS 没有桌面歌词：四个', () => {
     mockDevice.os = 'ios';
-    expect(buttons()).toHaveLength(5);
-    act(() => renderer.unmount());
-    mockLyric.hasRomanization = true;
-    expect(buttons()).toHaveLength(6);
+    expect(buttons().map(props => props.label)).toEqual(
+        ANDROID_ROW.filter(
+            label => label !== 'musicDetail.lyricTools.floatingLyric',
+        ),
+    );
+});
+
+it('纯文本歌词：偏移置灰，其余不变', () => {
+    mockLyric.timed = false;
+    const list = buttons();
+    expect(list[0]).toMatchObject({ icon: 'clock', disabled: true });
+    expect(list).toHaveLength(5);
 });

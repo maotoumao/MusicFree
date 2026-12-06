@@ -1,7 +1,7 @@
 /**
  * 短窗口（手机横屏 / 分屏）的工具入口：顶栏右侧的「收藏 + 更多」两键
  *
- * 竖屏那两条工具行（封面 6 项 + 歌词 6 项，有音译时 7 项）在矮窗口里要占 120dp，而那正是封面与歌词
+ * 竖屏那两条工具行（封面 6 项 + 歌词 5 项）在矮窗口里要占 120dp，而那正是封面与歌词
  * 唯一能长大的空间。故短窗口只留最高频的收藏，其余全进一张 action sheet——
  * 面板本体全是既有的（音质 / 倍速 / 均衡器 / 歌词偏移 / 字号 / 搜索 / 桌面歌词 / 单曲更多），
  * 判据也与竖屏共用（歌曲侧 useNowPlayingSongTools、歌词侧 useLyricMoreItems）：
@@ -76,7 +76,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
     /**
      * 一张表列完：先歌曲侧（音质 / 倍速或均衡器 / 下载 / 评论），再歌词侧，末尾「更多」转既有单曲面板
      * 不可用的项置灰而非隐藏——与竖屏工具行同一口径，让能力差异可见
-     * （音译是例外：竖屏为了不挤，没有音译就不放按钮，这里跟着不列）
+     * （翻译、音译是例外：竖屏那两个开关在歌词画布右下角，没有对应内容就不出现，这里跟着不列）
      */
     const openMenu = useCallback(() => {
         const items: ActionSheetItem[] = [
@@ -159,13 +159,15 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
                     }
                 },
             },
-            {
+        ];
+        // 翻译、音译与竖屏歌词画布右下角那两个开关同口径：当前歌曲有对应内容才出现，没有就不列（不置灰）
+        if (hasTranslation) {
+            items.push({
                 icon: 'languages',
                 label: t('musicDetail.lyricTools.translate'),
-                // toggle：开关行要让读屏在关态也报「未选中」，与竖屏 ToolButton 同口径
+                // toggle：开关行要让读屏在关态也报「未选中」，与竖屏的开关同口径
                 toggle: true,
                 selected: showTranslation,
-                disabled: !hasTranslation,
                 // 按下那刻现读：面板开着时别处改了这项，翻转不该写回过期值
                 // （桌面歌词那行经 hook 也是按下时重读，两行同口径）
                 onPress: () =>
@@ -173,9 +175,8 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
                         'lyric.showTranslation',
                         !(config.get('lyric.showTranslation') ?? false),
                     ),
-            },
-        ];
-        // 音译与竖屏工具行同口径：当前歌曲有音译才出现，没有就不列（不置灰）
+            });
+        }
         if (hasRomanization) {
             items.push({
                 icon: 'speech',

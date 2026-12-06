@@ -20,6 +20,7 @@ import { Backdrop } from './Backdrop';
 import { CoverStage } from './CoverStage';
 import { CoverTools } from './CoverTools';
 import { KeepScreenAwake } from './KeepScreenAwake';
+import { LyricToggles } from './LyricToggles';
 import { LyricTools } from './LyricTools';
 import { LyricView } from './LyricView';
 import { NowPlayingNav } from './NowPlayingNav';
@@ -30,7 +31,7 @@ import { Progress } from './Progress';
  * 正在播放页·平板横屏：封面与歌词并排，不再左右翻页
  *
  * 左栏（playerLeadWidth，窄折叠屏收到半宽）= 手机封面页原样堆叠：封面 · 标题 · 封面工具行 · 进度 · 控件；
- * 右栏 = 手机歌词页原样堆叠：歌词画布满高 · 歌词工具行贴底。两栏底部同一基线，各自就是一个完整的「手机页」。
+ * 右栏 = 手机歌词页原样堆叠：歌词画布满高（右下角叠翻译 / 音译开关）· 歌词工具行贴底。两栏底部同一基线，各自就是一个完整的「手机页」。
  * 顶栏不再显示「封面 / 歌词」切换；「播放页默认显示」设置在此形态下无效但保留。
  */
 export function NowPlayingWide() {
@@ -81,7 +82,11 @@ export function NowPlayingWide() {
                         </View>
                     </View>
                     <View style={[styles.pane, styles.lyricPane]}>
-                        <LyricView key={key} />
+                        {/* 与歌词画布等大的一层：只为给右下角的翻译 / 音译开关一个定位基准 */}
+                        <View style={styles.lyricCanvas}>
+                            <LyricView key={key} />
+                            <LyricToggles />
+                        </View>
                         <LyricTools />
                     </View>
                 </View>
@@ -111,6 +116,9 @@ const styles = StyleSheet.create({
     lyricPane: {
         flex: 1,
         minWidth: 0,
+    },
+    lyricCanvas: {
+        flex: 1,
     },
     // 进度 + 控件：CoverStage 的 flex:1 吃掉剩余高度，本块自然贴底，与右栏贴底的歌词工具行同一基线
     transport: {
