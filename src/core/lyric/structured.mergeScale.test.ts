@@ -188,10 +188,10 @@ describe('顶层文本里的大段空白 / 空行 / 长数字：判别是否带�
     });
 
     it('行首是没闭合的超长数字标签：不算时间标签，按纯文本配', () => {
-        // 20 万字：再长就超出整首的字数预算，配不进去了
+        // 这一行本身超过单行字数上限，配不上；但仍按纯文本走，下一行照常按序号配
         const unclosed = `[${'1'.repeat(200_000)}`;
 
-        expect(translations(`${unclosed}\n乙`)).toEqual([unclosed, '乙']);
+        expect(translations(`${unclosed}\n乙`)).toEqual([undefined, '乙']);
     });
 
     it('每行都是「空白 + 没闭合的标签」', () => {

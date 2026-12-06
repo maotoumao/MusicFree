@@ -42,7 +42,10 @@ const MAX_TOTAL_SEGMENTS = 20_000;
  * 空片段不留、也不占上面的预算，但扫它们同样花时间；这道闸封住「塞满空片段」的输入
  */
 const MAX_SCANNED_SEGMENTS = 60_000;
-/** 单段文本的字数上限（UTF-16 码元）：超过即去掉这段文本。一句歌词到不了这么长 */
+/**
+ * 单段文本的字数上限（UTF-16 码元）：超过即去掉这段文本。一句歌词到不了这么长
+ * 顶层译文 / 音译合进来的单行也按它拦（见 topLevelMerge）
+ */
 const MAX_TEXT_LENGTH = 1000;
 /**
  * 整首的字数总预算（三类文本合计）：行内文本超过即放弃 lines；
@@ -341,6 +344,7 @@ function roundEnd(
 export {
     asRecord,
     COMPANION_ROLES,
+    MAX_TEXT_LENGTH,
     MAX_TOTAL_TEXT_LENGTH,
     readField,
     validateLines,
