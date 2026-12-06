@@ -151,7 +151,21 @@ export interface SandboxEnv {
     appVersion: string;
     os: 'android' | 'ios';
     lang: string;
+    readonly capabilities: HostCapabilities;
 }
+
+/**
+ * 宿主能力声明（插件协议 `env.capabilities`）：告诉插件「返回这些新字段宿主会读」
+ * 静态只读，与用户设置无关；整个对象或某一项缺失，插件都按不支持处理
+ */
+interface HostCapabilities {
+    /** getLyric 返回的结构化歌词（`lines`）会被读取 */
+    readonly structuredLyric: boolean;
+}
+
+const HOST_CAPABILITIES: HostCapabilities = Object.freeze({
+    structuredLyric: true,
+});
 
 /**
  * 装配沙箱环境：install 编译取元数据 与 PluginImpl.load 共用（env 形状单一源）
@@ -169,6 +183,10 @@ export function createSandboxEnv(
         os,
         // 插件协议：0.x 起恒为 'zh-CN' 的普通可写属性，插件可能依赖这个值或对它赋值，勿改成 getter 或界面语言
         lang: 'zh-CN',
+        // 只读：getter + 冻结对象，插件改不了，也不会串到别的插件
+        get capabilities() {
+            return HOST_CAPABILITIES;
+        },
     };
 }
 
