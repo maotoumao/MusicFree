@@ -14,6 +14,7 @@
 
 - 修复部分模拟器上全新安装 1.0.1 后应用无法启动的问题（#740）
 - 修复移动端逐字歌词中无时间戳的译文或音译遇到空行时错位的问题。
+- 修复网络慢时安装插件或同步订阅失败、重试也失败的问题（#731）
 
 ### 开发者
 
@@ -28,6 +29,7 @@
 ### Fixed
 
 - The app failed to launch after a fresh install of 1.0.1 on some emulators (#740)
+- Plugin installs or subscription syncs failed on slow connections, even after retrying (#731)
 
 ### Developers
 
