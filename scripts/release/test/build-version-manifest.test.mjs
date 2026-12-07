@@ -30,6 +30,13 @@ const BILINGUAL = [
 test('中文清单：每条都有小节前缀，正文以该词开头时换成前缀；英文小节（含 Breaking Changes）都不收', () => {
     assert.deepEqual(changeLogFromNotes(BILINGUAL), ['【新增】甲', '【修复】乙', '【破坏性变更】丙']);
     assert.deepEqual(changeLogFromNotes('### 修复\n- 【修复】丁\n- 修复：戊\n'), ['【修复】丁', '【修复】戊']);
+    // 0.x 口吻：「修复了…的问题」「优化了…」，「了」随开头的词一起去掉；不以该词开头的照常加前缀
+    assert.deepEqual(
+        changeLogFromNotes('### 修复\n- 修复了己无法播放的问题\n### 变更\n- 优化了庚的表现\n- 调整辛\n'),
+        ['【修复】己无法播放的问题', '【优化】庚的表现', '【优化】调整辛'],
+    );
+    // 「新增了解…」会被误删成「解…」，规则要求写成「新增：了解…」
+    assert.deepEqual(changeLogFromNotes('### 新增\n- 新增：了解更多按钮\n'), ['【新增】了解更多按钮']);
 });
 
 test('英文清单：只收英文小节并加前缀，正文以该词开头时换成前缀', () => {

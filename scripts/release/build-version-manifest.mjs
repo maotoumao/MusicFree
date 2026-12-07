@@ -120,7 +120,7 @@ function truncate(line, max) {
     return `${line.slice(0, end)}…`;
 }
 
-/** 加小节前缀：中文【修复】，英文 [Fixed]；正文以该词开头时（「修复…」「Fixed …」）换成前缀，不重复 */
+/** 加小节前缀：中文【修复】，英文 [Fixed]；正文以该词开头时（「修复（了）…」「Fixed …」）换成前缀，不重复 */
 function withTag(tag, text, english) {
     if (!tag) {
         return text;
@@ -138,7 +138,8 @@ function withTag(tag, text, english) {
         }
         return `${label} ${/^[a-z]+\b/.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : rest}`;
     }
-    return `${label}${text.startsWith(tag) ? text.slice(tag.length).replace(/^[\s:：，,]+/, '') : text}`;
+    // 0.x 口吻常写「修复了…」「优化了…」，连同「了」一起换成前缀
+    return `${label}${text.replace(new RegExp(`^${tag}了?[\\s:：，,]*`), '')}`;
 }
 
 /**
