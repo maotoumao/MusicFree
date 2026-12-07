@@ -1,18 +1,44 @@
 /**
  * app 私有文件路径布局
  * basePath = app 私有外部根目录（Android 外部私有目录 / iOS 文档目录）：免权限、文件管理器可见、= legacy 原路径
+ * （Android 外部私有目录不可写时退到内部文件目录，见 basePath）
  * 持久化 MMKV、插件源码、下载等「用户可见 / 需升级延续」的文件都挂在此根下
  */
 import {
     DocumentDirectoryPath,
     ExternalDirectoryPath,
 } from '@dr.pogodin/react-native-fs';
+import { createMMKV } from 'react-native-mmkv';
 
 import { os } from '@/infra/device';
 
-/** ExternalDirectoryPath 在 iOS 为空串，故 iOS 走文档目录 */
+/**
+ * 外部私有目录能否放 MMKV：部分模拟器（如雷电）上它可能为 null 或无法 mmap，
+ * MMKV 照样建出实例、写入时才抛错，启动装配随之中断（#740）。故先建个探针写一次
+ */
+function canStoreIn(dir: string | null | undefined): dir is string {
+    if (!dir) {
+        return false;
+    }
+    try {
+        createMMKV({ id: 'App.storageProbe', path: `${dir}/mmkv` }).set(
+            'ok',
+            true,
+        );
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * ExternalDirectoryPath 在 iOS 为空串，故 iOS 走文档目录；
+ * Android 外部私有目录不可写时退到内部文件目录（文件管理器看不到，但 App 能用）
+ */
 export const basePath =
-    os === 'ios' ? DocumentDirectoryPath : ExternalDirectoryPath;
+    os !== 'ios' && canStoreIn(ExternalDirectoryPath)
+        ? ExternalDirectoryPath
+        : DocumentDirectoryPath;
 
 /**
  * **默认**下载目录（app 私有根下的 download/）：免权限、卸载即删
