@@ -179,17 +179,22 @@ describe('顶层文本里的大段空白 / 空行 / 长数字：判别是否带�
         ]);
     });
 
+    // 空行占号：中间隔着空行的「乙」排到了第二行之后，没有行可配
     it('一百万个空行', () => {
         expect(translations(`甲${'\n'.repeat(1_000_000)}乙`)).toEqual([
             '甲',
-            '乙',
+            undefined,
         ]);
     });
 
     it('一千行、每行一千个制表符', () => {
         const blank = `${'\t'.repeat(1000)}\n`.repeat(1000);
 
-        expect(translations(`${blank}甲\n${blank}乙`)).toEqual(['甲', '乙']);
+        // 开头的空白行随整段去首尾空白一起去掉，中间的占号
+        expect(translations(`${blank}甲\n${blank}乙`)).toEqual([
+            '甲',
+            undefined,
+        ]);
     });
 
     it('行首是没闭合的超长数字标签：不算时间标签，按纯文本配', () => {

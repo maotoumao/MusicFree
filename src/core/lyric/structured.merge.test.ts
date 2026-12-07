@@ -275,18 +275,53 @@ describe('顶层带时间轴：按开始时刻最近匹配', () => {
 });
 
 describe('顶层是纯文本：按行序号逐行配', () => {
-    it('第 k 个非空文本行配给第 k 个非背景结构化行，空行不占号', () => {
+    it('第 k 个文本行配给第 k 个非背景结构化行，空行也占号', () => {
         const raw: RawLyric = {
             translation: '甲\n\n乙\n丙',
             lines: [
                 line(1000, 'a'),
                 line(1500, '(bg)', { isBackground: true }),
                 line(2000, 'b'),
+                line(3000, 'c'),
             ],
         };
 
-        // 背景行跳过；多出来的「丙」没有行可配
-        expect(column(raw, 'translation')).toEqual(['甲', undefined, '乙']);
+        // 背景行跳过；空行让 b 没有译文；多出来的「丙」没有行可配
+        expect(column(raw, 'translation')).toEqual([
+            '甲',
+            undefined,
+            undefined,
+            '乙',
+        ]);
+    });
+
+    it('插件按行拼接、没有译文的行留空：逐行对上，首尾空行不算', () => {
+        const raw: RawLyric = {
+            translation: ['', '乙', '', '丁'].join('\n'),
+            lines: [
+                line(1000, 'a'),
+                line(2000, 'b'),
+                line(3000, 'c'),
+                line(4000, 'd'),
+            ],
+        };
+
+        // 整段先去掉首尾空白：开头的空行不占号，与桌面端一致
+        expect(column(raw, 'translation')).toEqual([
+            '乙',
+            undefined,
+            '丁',
+            undefined,
+        ]);
+    });
+
+    it('中间的空行占号、CRLF 换行同样切分', () => {
+        const raw: RawLyric = {
+            translation: '甲\r\n\r\n丙',
+            lines: [line(1000, 'a'), line(2000, 'b'), line(3000, 'c')],
+        };
+
+        expect(column(raw, 'translation')).toEqual(['甲', undefined, '丙']);
     });
 
     it('顶层行数不够时，后面的行没有这个角色', () => {
