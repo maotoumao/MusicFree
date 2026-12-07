@@ -12,6 +12,7 @@
 
 ### 修复
 
+- 修复部分模拟器上全新安装 1.0.1 后应用无法启动的问题（#740）
 - 修复移动端逐字歌词中无时间戳的译文或音译遇到空行时错位的问题。
 
 ### 开发者
@@ -23,6 +24,10 @@
 ### Changed
 
 - Update notes show category tags on the left and leave more space between entries.
+
+### Fixed
+
+- The app failed to launch after a fresh install of 1.0.1 on some emulators (#740)
 
 ### Developers
 
