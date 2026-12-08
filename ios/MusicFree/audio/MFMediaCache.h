@@ -28,9 +28,15 @@ NS_ASSUME_NONNULL_BEGIN
 /// 某 offset 起的数据入盘 + 合并 range 元数据；触发 LRU 淘汰
 - (void)storeData:(NSData *)data forKey:(NSString *)key atOffset:(long long)offset;
 
+/// 字节缓存键 = cacheKey + 换行 + 链接的 SHA-256（与 Android 的 byteCacheKey 一致）。只按 cacheKey 存时，
+/// 插件换了链接（试听版换成完整版、换了来源）也会读到旧文件的字节；带上链接后换链接即换桶，旧桶交给 LRU 淘汰。
+/// 链接只存摘要，免得带签名的完整链接写进 .meta
++ (NSString *)byteKeyForCacheKey:(NSString *)cacheKey url:(NSString *)url;
+
 - (long long)totalBytes;
 - (void)clearWithCompletion:(nullable void (^)(void))completion;
-- (void)removeKey:(NSString *)key completion:(nullable void (^)(void))completion;
+/// 删掉某 cacheKey 的所有桶：各链接的桶，连同旧版只按 cacheKey 存的桶
+- (void)removeCacheKey:(NSString *)cacheKey completion:(nullable void (^)(void))completion;
 
 @end
 

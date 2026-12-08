@@ -21,7 +21,7 @@ export interface ResolvedSource {
 
 /**
  * 音源缓存键：platform + id + quality
- * 同一首歌不同音质分开缓存；也直接作为 AudioItem.cacheKey 交给原生（Android progressive 的字节缓存再按解析出的链接细分）
+ * 同一首歌不同音质分开缓存；也直接作为 AudioItem.cacheKey 交给原生（progressive 的字节缓存再按解析出的链接细分）
  * 与 mediaKey 一样用 JSON 编码防撞键
  */
 export function sourceCacheKey(ref: MediaRef, quality: QualityKey): string {

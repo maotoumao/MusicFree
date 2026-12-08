@@ -26,6 +26,8 @@ NSString *const MFPlaceholderPrefix = @"musicfree://resolve/";
 @property(nonatomic, copy) NSDictionary<NSString *, NSString *> *resolvedHeaders;
 /// 解析结果是否允许按 cacheKey 读写字节缓存
 @property(nonatomic, assign) BOOL resolvedCacheByKey;
+/// 字节缓存实际用的键：cacheKey + 解析出的链接摘要（见 MFMediaCache byteKeyForCacheKey:url:）
+@property(nonatomic, copy, nullable) NSString *byteCacheKey;
 
 @property(nonatomic, strong) NSMutableArray<AVAssetResourceLoadingRequest *> *waitingForResolve;
 /// 正在按偏移读本地文件的请求（失效时统一结算）
@@ -167,6 +169,7 @@ static BOOL MFIsSettled(AVAssetResourceLoadingRequest *_Nullable request) {
     self.resolvedURL = url;
     self.resolvedHeaders = headers ?: @{};
     self.resolvedCacheByKey = cacheByKey;
+    self.byteCacheKey = [MFMediaCache byteKeyForCacheKey:self.cacheKey url:url.absoluteString];
     NSArray *waiting = [self.waitingForResolve copy];
     [self.waitingForResolve removeAllObjects];
     for (AVAssetResourceLoadingRequest *req in waiting) [self routeRequest:req];
@@ -384,7 +387,7 @@ static BOOL MFIsUsableMediaType(UTType *_Nullable type) {
         if (dr && !dr.requestsAllDataToEndOfResource) {
             long long start = dr.currentOffset;
             NSInteger len = (NSInteger)(dr.requestedOffset + dr.requestedLength - dr.currentOffset);
-            NSData *cached = len > 0 ? [self.cache cachedDataForKey:self.cacheKey offset:start length:len] : nil;
+            NSData *cached = len > 0 ? [self.cache cachedDataForKey:self.byteCacheKey offset:start length:len] : nil;
             if (cached) {
                 if (request.contentInformationRequest) [self fillContentInfoFromCache:request.contentInformationRequest];
                 [dr respondWithData:cached];
@@ -421,7 +424,7 @@ static BOOL MFIsUsableMediaType(UTType *_Nullable type) {
 /// 缓存命中时填 contentInformationRequest
 - (BOOL)fillContentInfoFromCache:(AVAssetResourceLoadingContentInformationRequest *)info {
     long long len = 0; NSString *type = nil;
-    if ([self.cache contentInfoForKey:self.cacheKey length:&len type:&type]) {
+    if ([self.cache contentInfoForKey:self.byteCacheKey length:&len type:&type]) {
         if (type) info.contentType = type;
         if (len > 0) info.contentLength = len;
         info.byteRangeAccessSupported = YES;
@@ -473,7 +476,7 @@ didReceiveResponse:(NSURLResponse *)response
         if (request.contentInformationRequest) {
             [self fillContentInfo:request.contentInformationRequest fromResponse:response];
             if (canCache) {
-                [self.cache storeContentInfoForKey:self.cacheKey
+                [self.cache storeContentInfoForKey:self.byteCacheKey
                                             length:request.contentInformationRequest.contentLength
                                               type:request.contentInformationRequest.contentType];
             }
@@ -495,7 +498,7 @@ didReceiveResponse:(NSURLResponse *)response
         if ([self.taskToCacheable[@(dataTask.taskIdentifier)] boolValue] && self.cache) {
             NSNumber *off = self.taskToWriteOffset[@(dataTask.taskIdentifier)];
             if (off) {
-                [self.cache storeData:data forKey:self.cacheKey atOffset:off.longLongValue];
+                [self.cache storeData:data forKey:self.byteCacheKey atOffset:off.longLongValue];
                 self.taskToWriteOffset[@(dataTask.taskIdentifier)] = @(off.longLongValue + (long long)data.length);
             }
         }

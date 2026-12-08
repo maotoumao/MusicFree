@@ -276,8 +276,26 @@
     });
 }
 
-- (void)removeKey:(NSString *)key completion:(nullable void (^)(void))completion {
-    dispatch_async(self.queue, ^{ [self removeKeyLocked:key]; if (completion) completion(); });
++ (NSString *)byteKeyForCacheKey:(NSString *)cacheKey url:(NSString *)url {
+    NSData *d = [url dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+    unsigned char out[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(d.bytes, (CC_LONG)d.length, out);
+    NSMutableString *s = [NSMutableString stringWithCapacity:cacheKey.length + 1 + CC_SHA256_DIGEST_LENGTH * 2];
+    [s appendString:cacheKey];
+    [s appendString:@"\n"];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [s appendFormat:@"%02x", out[i]];
+    return s;
+}
+
+- (void)removeCacheKey:(NSString *)cacheKey completion:(nullable void (^)(void))completion {
+    dispatch_async(self.queue, ^{
+        // cacheKey 是 JSON 编码、不含裸换行，按「cacheKey + 换行」前缀找回同一首的所有桶
+        NSString *prefix = [cacheKey stringByAppendingString:@"\n"];
+        for (NSString *k in self.entries.allKeys) {
+            if ([k isEqualToString:cacheKey] || [k hasPrefix:prefix]) [self removeKeyLocked:k];
+        }
+        if (completion) completion();
+    });
 }
 
 - (void)removeKeyLocked:(NSString *)key {
