@@ -822,13 +822,22 @@ object AudioEngine {
     }
 
     /**
-     * 移除某 cacheKey 的缓存（progressive-only）。先 runOnMain 串在 configureCache 之后，再后台线程删(best-effort)；无论如何 cb 必回。
+     * 移除某 cacheKey 的缓存（progressive-only）：该 cacheKey 下各链接的桶（见 byteCacheKey），连同旧版只按 cacheKey 存的桶。
+     * 先 runOnMain 串在 configureCache 之后，再后台线程删(best-effort)；无论如何 cb 必回。
      * 注意：HLS/DASH 不落盘缓存（见 upstreamFor），无需清理。
      */
     fun removeCache(cacheKey: String, cb: () -> Unit) = runOnMain {
         cacheExecutor.execute {
             try {
-                simpleCache?.removeResource(cacheKey)
+                simpleCache?.let { c ->
+                    val prefix = cacheKey + BYTE_CACHE_KEY_SEPARATOR
+                    HashSet(c.keys).filter { it == cacheKey || it.startsWith(prefix) }.forEach { k ->
+                        try {
+                            c.removeResource(k)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
             } catch (_: Exception) {
             } finally {
                 cb()
@@ -1217,10 +1226,10 @@ object AudioEngine {
         // 类型不靠 URI 推断（占位 URI 无扩展名），按 streamType 显式选工厂，都包同一 resolving
         return when (item.streamType) {
             null, "progressive" ->
-                // progressive 单文件：整首归一个稳定 cacheKey（不按易变 resolved URL），作 customCacheKey 喂 SimpleCache
+                // progressive 单文件：字节缓存键在 resolver 里按 cacheKey + 解析出的链接摘要定（见 byteCacheKey）
                 ProgressiveMediaSource.Factory(resolving)
                     .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(placeholder.setCustomCacheKey(item.cacheKey).build())
+                    .createMediaSource(placeholder.build())
             "hls" ->
                 // HLS：占位 URI 解析一次拿到真实 .m3u8（resolver 用其 getUri 的已解析地址作分片相对基址）；
                 // 不落盘缓存，分片经 resolver 放行只做同 host header 隔离
@@ -1268,10 +1277,27 @@ object AudioEngine {
             dataSpec.buildUpon()
                 .setUri(resolvedUri)
                 .setHttpRequestHeaders(mergeHeaders(resolved.headers, dataSpec.httpRequestHeaders))
-                // 不精确的资源绕过字节缓存：按 cacheKey 会把不同文件拼进同一桶，按 URL 又会被同 URL 不同鉴权串用
-                .apply { if (!resolved.cacheByKey) setCustomData(RoutingDataSource.BYPASS_CACHE) }
+                // 精确的资源按 cacheKey + 链接分桶；不精确的（音质回退 / 相似歌）绕过字节缓存
+                .apply {
+                    if (resolved.cacheByKey) {
+                        setKey(byteCacheKey(cacheKey, resolved.url))
+                    } else {
+                        setCustomData(RoutingDataSource.BYPASS_CACHE)
+                    }
+                }
                 .build()
         }
+    }
+
+    /**
+     * 字节缓存键 = cacheKey + 解析出的链接的摘要。只按 cacheKey 分桶时，插件换了链接（试听版换成完整版、换了来源）
+     * 也会读到旧文件的字节：整首缓存过就一直播旧的，只缓存了一段就把新旧两个文件拼在一起。带上链接后换链接即换桶，
+     * 旧桶交给 LRU 淘汰；同一链接在插件声明的有效期内重复播放仍命中缓存。带 cacheKey 防不同歌共用同一链接时串桶；
+     * 链接只存 SHA-256，免得带签名的完整链接写进缓存索引库
+     */
+    private fun byteCacheKey(cacheKey: String, url: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+        return cacheKey + BYTE_CACHE_KEY_SEPARATOR + digest.joinToString("") { "%02x".format(it) }
     }
 
     /** item headers 作 base，dataSpec 自带 headers 覆盖（一般为空）。 */
@@ -1419,6 +1445,8 @@ object AudioEngine {
     /** 播放字节缓存目录（cacheDir 下）；改名即让旧缓存整体失效，旧名记进 LEGACY_AUDIO_CACHE_DIR 以便清理 */
     private const val AUDIO_CACHE_DIR = "audio-v2"
     private const val LEGACY_AUDIO_CACHE_DIR = "audio"
+    /** 字节缓存键里 cacheKey 与链接摘要之间的分隔符；cacheKey 是 JSON 编码、不含裸换行，按「cacheKey + 分隔符」前缀可找回同一首的所有桶 */
+    private const val BYTE_CACHE_KEY_SEPARATOR = "\n"
     private const val REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS = 10_000L
     private val NATIVE_PAUSE_REASONS = setOf(
         Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
