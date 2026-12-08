@@ -50,8 +50,11 @@ const CLEANUP_DELAY_MS = 3000;
 /** 批量安装插件时，CDN 请求的最大并发数 */
 const FETCH_CONCURRENCY = 6;
 
-/** 单次插件源码或订阅清单请求的超时时间（ms），避免单个请求阻塞整批任务并长期保持 busy 状态 */
-const FETCH_TIMEOUT_MS = 15000;
+/**
+ * 单次插件源码或订阅清单请求的超时时间（ms），避免单个请求阻塞整批任务并长期保持 busy 状态
+ * Android 上含下载正文（OkHttp callTimeout），iOS 按空闲计时；批量时多个请求分带宽，取 30 秒给慢网留出下完的时间
+ */
+const FETCH_TIMEOUT_MS = 30000;
 
 /** 自动更新的最小间隔：每天最多一轮 */
 const AUTO_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
