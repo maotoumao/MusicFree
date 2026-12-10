@@ -21,6 +21,9 @@ interface BackdropProps {
 export const Backdrop = memo(function BackdropBase({ artwork }: BackdropProps) {
     const colors = useColors();
     const veil = colors.coverVeil;
+    // 插件给的封面不保证是字符串（#746）：不是非空字符串就不铺，免得图片组件遇到怪对象抛错
+    const uri =
+        typeof artwork === 'string' && artwork.trim() ? artwork : undefined;
     // LinearGradient 的 colors 要求「至少两项」的元组，故显式解构成定长。
     // 标注成四元组不是多余：`locations` 是整条转发过去的，而 LinearGradient 两个 prop
     // 的类型都是 `readonly [T, T, ...T[]]`，任意 ≥2 的长度都过——往 token 里加第 5 档
@@ -39,9 +42,9 @@ export const Backdrop = memo(function BackdropBase({ artwork }: BackdropProps) {
     ] as const;
     return (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            {artwork ? (
+            {uri ? (
                 <Image
-                    source={artwork}
+                    source={uri}
                     style={styles.art}
                     contentFit="cover"
                     blurRadius={BACKDROP_BLUR}

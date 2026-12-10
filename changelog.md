@@ -15,6 +15,7 @@
 - 修复部分模拟器上全新安装 1.0.1 后应用无法启动的问题（#740）
 - 修复逐字歌词中无时间戳的译文或音译遇到空行时错位的问题
 - 修复网络慢时安装插件或同步订阅失败、重试也失败的问题（#731）
+- 修复播放队列里有些歌点了没反应、播完一首就停住的问题（#746、#751）
 
 ### 开发者
 
@@ -31,6 +32,7 @@
 - The app failed to launch after a fresh install of 1.0.1 on some emulators (#740)
 - Untimed translations or romanizations became misaligned at blank lines in word-by-word lyrics
 - Plugin installs or subscription syncs failed on slow connections, even after retrying (#731)
+- Some queued songs did not play when tapped, and playback stopped before the next song (#746, #751)
 
 ### Developers
 

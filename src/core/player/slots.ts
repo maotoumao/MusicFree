@@ -16,6 +16,7 @@ import {
 } from '@/native/audioEngine';
 import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
 
+import { nativeDisplayFields } from './nativeDisplay';
 import { sourceCacheKey, type SourceCache } from './sourceCache';
 import {
     RepeatMode,
@@ -399,13 +400,8 @@ export class SlotController {
             }
             // 原地更新展示字段、保 Slot 对象引用：错误恢复 / 自动跳歌按引用比较判 occurrence，替换对象会误判 stale
             // 不动 duration：时长归引擎实测（onProgress），不由 getMusicInfo 覆盖，避免双源漂移
-            cur.audioItem = {
-                ...cur.audioItem,
-                title: item.title,
-                artist: item.artist,
-                album: item.album,
-                artwork: item.artwork,
-            };
+            const { title, artist, album, artwork } = nativeDisplayFields(item);
+            cur.audioItem = { ...cur.audioItem, title, artist, album, artwork };
             cur.item = item;
             await audioEngine.updateMeta(cur.audioItem);
         });
@@ -1051,11 +1047,8 @@ export class SlotController {
                 slotId,
                 cacheKey,
                 streamType: this.#cache.getStreamType(cacheKey),
-                title: item.title,
-                artist: item.artist,
-                album: item.album,
-                artwork: item.artwork,
-                duration: item.duration,
+                // 类型不对的展示字段会让原生拒掉整次下发，只给合法的（#746）
+                ...nativeDisplayFields(item),
                 // 本地歌的内嵌封面走本地插件那条 TagLib 链路，原生不必再解一份落缓存
                 extractEmbeddedArtwork: !isLocalPlatform(item.platform),
             },
