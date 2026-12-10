@@ -9,6 +9,7 @@
 ### 变更
 
 - 更新说明在条目左侧显示分类标签，条目间距也加大了。
+- 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
 
 ### 修复
 
@@ -27,6 +28,7 @@
 ### Changed
 
 - Update notes show category tags on the left and leave more space between entries.
+- The desktop lyrics card now has larger font size options (#750)
 
 ### Fixed
 
