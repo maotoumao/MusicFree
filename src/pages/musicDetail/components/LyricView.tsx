@@ -11,6 +11,7 @@ import {
     type NativeScrollEvent,
     type NativeSyntheticEvent,
     type ScrollViewInstance,
+    useWindowDimensions,
 } from 'react-native';
 
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
@@ -27,7 +28,7 @@ import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
 
 import { useLineLayouts } from '../hooks/useLineLayouts';
 import { useLyricClock } from '../hooks/useLyricClock';
-import { lyricTextSizes } from '../lib/lyricFontSize';
+import { lyricFontScaleFor, lyricTextSizes } from '../lib/lyricFontSize';
 import { isStructuredLyric, planClockedWindow } from '../lib/lyricTiming';
 import { rgbaString, toRgba } from '../lib/rgba';
 
@@ -56,8 +57,19 @@ export const LyricView = memo(function LyricViewBase({
     const t = useT();
     const colors = useColors();
     const fontSizeLevel = useConfig('lyric.fontSize') ?? 'standard';
-    // 字号档位对应行字号和固定行高；档位变化后由 onContentSizeChange 重新测量并居中
-    const sizes = useMemo(() => lyricTextSizes(fontSizeLevel), [fontSizeLevel]);
+    // 字号档位对应行字号和固定行高（大屏再整体放大）；字号变化后由 onContentSizeChange 重新测量并居中
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+    // 歌词画布宽：大屏放大倍数按它封顶（窄栏里不放大）；未量到前为 0，此时倍数为 1，且歌词要等量完才渲染
+    const [canvasWidth, setCanvasWidth] = useState(0);
+    const lyricScale = lyricFontScaleFor(
+        windowWidth,
+        windowHeight,
+        canvasWidth,
+    );
+    const sizes = useMemo(
+        () => lyricTextSizes(fontSizeLevel, lyricScale),
+        [fontSizeLevel, lyricScale],
+    );
     const showTranslation = useConfig('lyric.showTranslation') ?? false;
     const showRomanization = useConfig('lyric.showRomanization') ?? false;
     const { status, lines, timed } = useLyric();
@@ -285,7 +297,10 @@ export const LyricView = memo(function LyricViewBase({
     return (
         <View
             style={styles.wrap}
-            onLayout={e => setViewportH(e.nativeEvent.layout.height)}
+            onLayout={e => {
+                setViewportH(e.nativeEvent.layout.height);
+                setCanvasWidth(e.nativeEvent.layout.width);
+            }}
         >
             {empty ? (
                 <View style={styles.center}>
