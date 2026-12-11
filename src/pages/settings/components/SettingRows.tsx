@@ -3,6 +3,8 @@
  * 直接绑 core/config，故只能作页私有组件（components/ 是纯 UI 层、禁 import core）
  * 三种行都整行可点：尾部一律走 trailingInline 进入行主体 Pressable，行内无死区
  */
+import { StyleSheet } from 'react-native';
+
 import { ListItem } from '@/components/ui/ListItem';
 import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
@@ -129,7 +131,12 @@ export function ControlledChoiceRow<V extends string | number | boolean>({
             title={<Text>{label}</Text>}
             subtitle={subtitleOf(description)}
             trailing={
-                <Text color="textSecondary" numberOfLines={1}>
+                // 尾部限宽（见 ListItem），长档位名（多见于英文）换到第二行
+                <Text
+                    color="textSecondary"
+                    numberOfLines={2}
+                    style={styles.value}
+                >
                     {currentLabel ?? ''}
                 </Text>
             }
@@ -236,3 +243,10 @@ export function ActionRow({
         />
     );
 }
+
+const styles = StyleSheet.create({
+    // 换成两行时右对齐，贴住行的右缘
+    value: {
+        textAlign: 'right',
+    },
+});

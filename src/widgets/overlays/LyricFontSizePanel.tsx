@@ -59,6 +59,9 @@ function LyricFontSizePanelView() {
                                 size="md"
                                 weight="medium"
                                 color={selected ? 'onPrimary' : 'text'}
+                                // 窄屏放不下一个整词时加连字符断开，不从词中间硬切
+                                android_hyphenationFrequency="normal"
+                                style={styles.label}
                             >
                                 {label}
                             </Text>
@@ -92,5 +95,9 @@ const styles = StyleSheet.create({
         borderRadius: radius.md,
         paddingVertical: space.md,
         paddingHorizontal: space.xs,
+    },
+    // 换成两行时（如英文「Extra large」）各行居中，不偏左
+    label: {
+        textAlign: 'center',
     },
 });

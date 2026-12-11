@@ -81,7 +81,14 @@ export function LabeledIconButton({
             ) : null}
             <View style={busy ? styles.hiddenContent : styles.content}>
                 <Icon name={icon} size="lg" color={tone} />
-                <Text size="xs" numberOfLines={1} color={labelTone ?? tone}>
+                {/* 标签最多两行、按词换行（长词加连字符），窄屏下的长英文不截断 */}
+                <Text
+                    size="xs"
+                    numberOfLines={2}
+                    color={labelTone ?? tone}
+                    android_hyphenationFrequency="normal"
+                    style={styles.label}
+                >
                     {label}
                 </Text>
             </View>
@@ -94,15 +101,21 @@ const styles = StyleSheet.create({
         flex: 1,
         minHeight: layout.hitTarget,
         alignItems: 'center',
-        justifyContent: 'center',
+        // 顶对齐：同排有标签换成两行时整排变高，各格图标仍在同一水平线
+        justifyContent: 'flex-start',
         gap: space.xs,
         paddingVertical: space.md,
+        // 相邻两格的标签之间至少留出两倍此距，不会连成一串
+        paddingHorizontal: space.xs,
         borderRadius: radius.md,
         overflow: 'hidden',
     },
     content: {
         alignItems: 'center',
         gap: space.xs,
+    },
+    label: {
+        textAlign: 'center',
     },
     // 忙碌时内容留位但隐形，spinner 绝对居中叠上，宽度零跳动
     hiddenContent: {

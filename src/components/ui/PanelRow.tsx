@@ -101,7 +101,7 @@ export function PanelRow({
                 <Text
                     size="sm"
                     color={disabled ? 'textDisabled' : 'textSecondary'}
-                    numberOfLines={1}
+                    numberOfLines={3}
                     style={styles.value}
                 >
                     {value}
@@ -130,8 +130,10 @@ const styles = StyleSheet.create({
     label: {
         flex: 1,
     },
+    // 值最多占行宽 40%、超出换行：长值（如英文「插件不支持评论」）不再把标签挤没
     value: {
         flexShrink: 1,
+        maxWidth: '40%',
         textAlign: 'right',
     },
 });

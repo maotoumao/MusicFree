@@ -193,9 +193,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         paddingRight: layout.screenGutter,
     },
-    /** 内联尾部：右 gutter 由主体全内边距提供，只需与内容留间距 */
+    /**
+     * 内联尾部：右 gutter 由主体全内边距提供，只需与内容留间距
+     * 最多占主体宽度 40%：长的当前值（如英文设置值）在尾部内换行或截断，不把标题挤成好几行
+     */
     trailingInline: {
         justifyContent: 'center',
         marginLeft: space.md,
+        flexShrink: 1,
+        maxWidth: '40%',
     },
 });
