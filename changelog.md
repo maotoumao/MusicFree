@@ -18,6 +18,7 @@
 - 修复网络慢时安装插件或同步订阅失败、重试也失败的问题（#731）
 - 修复播放队列里有些歌点了没反应、播完一首就停住的问题（#746、#751）
 - 修复平板、车机等大屏上歌词字号调到最大也看不清的问题（#750）
+- 修复部分歌曲一直只播 30 秒试听或重播时提前切歌的问题
 
 ### 开发者
 
@@ -37,6 +38,7 @@
 - Plugin installs or subscription syncs failed on slow connections, even after retrying (#731)
 - Some queued songs did not play when tapped, and playback stopped before the next song (#746, #751)
 - Lyrics were too small even at max size on tablets, car displays, and other large screens (#750)
+- Some songs only played a 30-second preview or skipped to the next track early on replay
 
 ### Developers
 
