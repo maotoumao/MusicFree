@@ -304,7 +304,12 @@ function RestoreConfirmPanelView({
                             </Text>
                         }
                         trailing={
-                            <Text size="sm" color="textSecondary">
+                            // 尾部限宽（见 ListItem），长值换行时右对齐贴住行的右缘
+                            <Text
+                                size="sm"
+                                color="textSecondary"
+                                style={styles.modeValue}
+                            >
                                 {t(`restoreConfirmPanel.mode.${mode}`)}
                             </Text>
                         }
@@ -367,6 +372,9 @@ const styles = StyleSheet.create({
     modeRow: {
         // ListItem 自带行内边距，抵消 root 的横向留白让它整行贯通，看着就是可点的一条
         marginHorizontal: -space.lg,
+    },
+    modeValue: {
+        textAlign: 'right',
     },
     actions: {
         flexDirection: 'row',

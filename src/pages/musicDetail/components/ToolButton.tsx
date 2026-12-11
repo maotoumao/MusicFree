@@ -1,5 +1,6 @@
 /**
- * 工具行按钮：图标 + 单行标签（封面 / 歌词工具行共用）
+ * 工具行按钮：图标 + 标签（封面 / 歌词工具行共用）
+ * 标签最多两行、按词换行：英文等长文案在窄屏放不下一行时换行而不截断，图标一律顶对齐保持整行齐平
  * accent = 非默认态，图标与标签转 accentColor 强调（缺省跟随封面取色）
  */
 import { useEffect } from 'react';
@@ -78,7 +79,10 @@ export function ToolButton({
                 <Text
                     size="xs"
                     color={showAccent ? accentColor : 'coverTextSecondary'}
-                    numberOfLines={1}
+                    numberOfLines={2}
+                    // 单词比格子还宽时（如 320dp 下的英文）按音节断字加连字符，而不是从词中间硬切
+                    android_hyphenationFrequency="normal"
+                    style={styles.label}
                 >
                     {label}
                 </Text>
@@ -92,7 +96,10 @@ const styles = StyleSheet.create({
         flex: 1,
         minHeight: layout.hitTarget,
         alignItems: 'center',
-        justifyContent: 'center',
+        // 顶对齐：同行有标签换成两行时整行变高，各格图标仍在同一水平线
+        justifyContent: 'flex-start',
+        // 相邻两格的标签至少隔开两倍此距，不连成一串；一行五六格本就窄，取半档，免得 360dp 下「Download」也被断字
+        paddingHorizontal: space.xs / 2,
     },
     toolDisabled: {
         opacity: opacity.disabled,
@@ -100,5 +107,8 @@ const styles = StyleSheet.create({
     toolInner: {
         alignItems: 'center',
         gap: space.xs,
+    },
+    label: {
+        textAlign: 'center',
     },
 });
