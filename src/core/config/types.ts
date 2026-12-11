@@ -290,7 +290,7 @@ export const configRules = {
     'floatingLyric.mode': oneOf('desktop', 'statusBar'),
     'floatingLyric.textColor': stringMatching(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i),
     // 值域比档位表宽：档位是 UI 的取值手段，能正常渲染的范围由此把关（原生另有 clamp）
-    'floatingLyric.desktop.fontSize': numberInRange(12, 24),
+    'floatingLyric.desktop.fontSize': numberInRange(12, 32),
     'floatingLyric.desktop.backgroundOpacity': numberInRange(0, 0.9),
     'floatingLyric.desktop.positionY': isUnitInterval,
     'floatingLyric.desktop.locked': isBoolean,

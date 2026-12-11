@@ -257,14 +257,14 @@ describe('配置值域校验', () => {
 
     it('桌面歌词字号：类型是 number，故区间内的小数也合法（档位表只约束 UI 取值）', () => {
         expect(config.isValid('floatingLyric.desktop.fontSize', 12)).toBe(true);
-        expect(config.isValid('floatingLyric.desktop.fontSize', 24)).toBe(true);
+        expect(config.isValid('floatingLyric.desktop.fontSize', 32)).toBe(true);
         expect(config.isValid('floatingLyric.desktop.fontSize', 17.5)).toBe(
             true,
         );
         expect(config.isValid('floatingLyric.desktop.fontSize', 11.5)).toBe(
             false,
         );
-        expect(config.isValid('floatingLyric.desktop.fontSize', 24.5)).toBe(
+        expect(config.isValid('floatingLyric.desktop.fontSize', 32.5)).toBe(
             false,
         );
     });

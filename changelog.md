@@ -9,12 +9,15 @@
 ### 变更
 
 - 更新说明在条目左侧显示分类标签，条目间距也加大了。
+- 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
 
 ### 修复
 
 - 修复部分模拟器上全新安装 1.0.1 后应用无法启动的问题（#740）
 - 修复逐字歌词中无时间戳的译文或音译遇到空行时错位的问题
 - 修复网络慢时安装插件或同步订阅失败、重试也失败的问题（#731）
+- 修复播放队列里有些歌点了没反应、播完一首就停住的问题（#746、#751）
+- 修复平板、车机等大屏上歌词字号调到最大也看不清的问题（#750）
 - 修复部分歌曲一直只播 30 秒试听或重播时提前切歌的问题
 
 ### 开发者
@@ -26,12 +29,15 @@
 ### Changed
 
 - Update notes show category tags on the left and leave more space between entries.
+- The desktop lyrics card now has larger font size options (#750)
 
 ### Fixed
 
 - The app failed to launch after a fresh install of 1.0.1 on some emulators (#740)
 - Untimed translations or romanizations became misaligned at blank lines in word-by-word lyrics
 - Plugin installs or subscription syncs failed on slow connections, even after retrying (#731)
+- Some queued songs did not play when tapped, and playback stopped before the next song (#746, #751)
+- Lyrics were too small even at max size on tablets, car displays, and other large screens (#750)
 - Some songs only played a 30-second preview or skipped to the next track early on replay
 
 ### Developers

@@ -36,8 +36,11 @@ const FLOATING_LYRIC_KEYS = [
     'lyric.showTranslation',
 ] as const satisfies readonly ConfigKey[];
 
-/** 桌面歌词卡字号档位（dp，严格递增）：档位表是产品策略，原生只按当前值的下标取相邻项；设置面板共用同一份 */
-export const DESKTOP_FONT_SIZE_STEPS = [14, 16, 18, 21, 24] as const;
+/**
+ * 桌面歌词卡字号档位（dp，严格递增）：档位表是产品策略，原生只按当前值的下标取相邻项；设置面板共用同一份
+ * 上限 32：0.x 悬浮歌词在常见手机上最大约 31（#750 反馈范围变窄）
+ */
+export const DESKTOP_FONT_SIZE_STEPS = [14, 16, 18, 21, 24, 28, 32] as const;
 
 /** 状态栏条字号档位（dp，严格递增）：单行且贴顶，整体比卡片小一档 */
 export const STATUS_BAR_FONT_SIZE_STEPS = [12, 13, 14, 16, 18] as const;
