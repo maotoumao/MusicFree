@@ -526,7 +526,7 @@ static const void *kMFReportedAsCurrentKey = &kMFReportedAsCurrentKey;  // è¯¥é¡
 }
 - (void)removeCacheKey:(NSString *)cacheKey completion:(void (^)(void))completion {
     [self runOnMain:^{
-        if (self.cache) [self.cache removeKey:cacheKey completion:^{ completion(); }];
+        if (self.cache) [self.cache removeCacheKey:cacheKey completion:^{ completion(); }];
         else completion();
     }];
 }
