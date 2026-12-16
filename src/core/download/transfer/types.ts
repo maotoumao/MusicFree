@@ -154,4 +154,7 @@ export interface DownloadSource {
     readonly url: string;
     readonly headers: Record<string, string>;
     readonly resolvedQuality: QualityKey;
+    /** 插件给的积分响度（LUFS）/ 峰值（dBFS），已校验；只随解析结果走，不进下载记录 */
+    readonly loudness?: number;
+    readonly peak?: number;
 }

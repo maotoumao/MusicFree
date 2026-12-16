@@ -5,6 +5,7 @@ import { URL as WhatwgURL } from 'react-native-url-polyfill';
 import { getNetworkClass, onNetworkClassChange } from '@/infra/network';
 import { delay, TimeoutError, withTimeout } from '@/infra/timer';
 import { StreamType, type AudioSource } from '@/native/audioEngine';
+import { pickLoudness } from '@/utils/loudness';
 import {
     localAnchorToUri,
     isLocalPlatform,
@@ -423,6 +424,7 @@ export class SourceResolver {
                         source,
                         streamType: detectStreamType(source.url),
                         quality: ms.quality ?? q,
+                        ...pickLoudness(ms),
                     },
                     maxAge:
                         ms.maxAge ??
@@ -489,6 +491,7 @@ export class SourceResolver {
                         source: embedSource,
                         streamType: detectStreamType(embedSource.url),
                         quality: embed.quality ?? q,
+                        ...pickLoudness(embed),
                     },
                     maxAge: embed.maxAge,
                 };
