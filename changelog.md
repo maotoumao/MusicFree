@@ -30,6 +30,7 @@
 - 修复部分歌曲一直只播 30 秒试听或重播时提前切歌的问题
 - 修复窄屏手机上英文界面部分文字显示不全或挤在一起的问题
 - 修复多次恢复备份后出现多个同名歌单的问题（#762）
+- 修复部分 Android 15 及以上机型自动切歌后没有声音的问题（#763）
 
 ### 开发者
 
@@ -64,6 +65,7 @@
 - Some songs only played a 30-second preview or skipped to the next track early on replay
 - Some text in the English UI was cut off or crowded together on phones with narrow screens
 - Restoring the same backup more than once created duplicate playlists (#762)
+- No sound after automatically moving to the next song on some Android 15+ devices (#763)
 
 ### Developers
 
