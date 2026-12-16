@@ -32,6 +32,8 @@ Release New Version（输入版本号；仅仓库拥有者，不审批）
   直接构建 master 最新提交。tag 已存在（版本已发布）时拒绝。
 - 想先冒烟测试再发：手动运行 Build，测过后手动运行 Publish Release 并填它的 run_id，发布的就是测过的那份产物。
   这条路不改 changelog 和版本号，要先自己在 master 上改好。
+- 测试其他分支：Build 的 Use workflow from 选那个分支即可，release 签名包也能打。
+  这类包只用于测试：Publish Release 要求那次构建的提交已在 master 上，否则拒绝。
 
 Sync R2 也可以从 master 手动运行并填 tag：补传 / 重传某个已公开的版本。它不收草稿，
 草稿要先在网页上发布，再从 master 手动运行 Sync R2。Sync R2 不再响应 `release: published`；
@@ -51,10 +53,15 @@ Sync R2 也可以从 master 手动运行并填 tag：补传 / 重传某个已公
 那次 Build 的发起人与每一次重跑者也要是拥有者。不再设环境审批（原 github-release 环境可以删掉）。
 仓库只允许协作者开 PR，不再需要 PR gate 和自动关闭外部 PR 的工作流。
 
-工作流里的 `if` 只管 master 上的工作流文件：有写权限的人可以在自己的分支上改掉它再手动运行。
-所以存放密钥的环境要在仓库 Settings → Environments 里把 Deployment branches and tags 设为 "Selected branches and tags"，
-只放行 `master`：手机版的 `android-release`（签名密钥），两个仓库的 `r2-sync`（R2 密钥与 bot 私钥）。
-这样只有进了 master 的工作流能拿到密钥。
+工作流里的 `if` 写在各分支自己的工作流文件里：能往分支推送工作流改动的人可以改掉它再运行。
+所以 Settings → Environments 里：
+- `r2-sync`（两个仓库，R2 密钥与 bot 私钥）：Deployment branches and tags 设为 "Selected branches and tags"，只放行 `master`。
+- `android-release`（手机版，签名密钥）：不限分支（No restriction），这样拥有者可以在任意分支上打签名测试包。
+  这依赖两点：仓库没有其他有写权限的协作者，有写权限的 GitHub App（如发版 bot）也都可信；
+  以后加了协作者，要把它改回只放行 `master`。另外，选哪个分支打 release 包，就等于信任这个分支的全部构建代码
+  （gradle 脚本、npm 依赖等会在有签名密钥的环境里运行），所以只构建自己信任的分支。
+  发布把关：Publish Release 手动填 run_id 时，要求构建提交已在 master 上；网页上直接创建 / 发布 Release
+  再手动运行 Sync R2 的路径不核对安装包来源，由拥有者自己保证附件来自 master 的构建。
 
 ## 进 master：发版 bot 开 PR
 
