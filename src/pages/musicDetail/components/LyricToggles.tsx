@@ -41,8 +41,6 @@ import type { IconName } from '@/components/ui/icons.generated';
 
 interface LyricToggleProps {
     icon: IconName;
-    /** 字形边长（dp）：两个字形的墨量不同，各取各的才等重 */
-    glyphSize: number;
     checked: boolean;
     accessibilityLabel: string;
     onPress: () => void;
@@ -65,12 +63,6 @@ const SHELL_PAD = (layout.hitTarget - DISC_SIZE) / 2;
 const ON_FILL_ALPHA = 0.16;
 /** 字形与工具行图标同档（ToolButton 用 md = 20） */
 const GLYPH_SIZE = iconSize.md;
-/**
- * speech 的光学补偿：它的墨迹只占 24 格里的 20 × 17、且只有三笔，
- * languages 占满 20 × 20、六笔。同尺寸并排时 speech 明显偏小偏轻，放大一成（20 → 22）
- * 后墨迹高度相近（15.7 对 16.7），描边也随之略粗；两者仍在 Icon 的同一档描边内
- */
-const SPEECH_GLYPH_SIZE = GLYPH_SIZE + 2;
 
 /** 开启态圆底色：强调色的淡色，不透明度取 ON_FILL_ALPHA 与强调色自身 alpha 的较小者 */
 function onFill(accent: string): string {
@@ -81,7 +73,6 @@ function onFill(accent: string): string {
 /** 单个开关：44 的命中壳里居中一个 36 的圆底，按压只缩圆底 */
 function LyricToggle({
     icon,
-    glyphSize,
     checked,
     accessibilityLabel,
     onPress,
@@ -114,7 +105,7 @@ function LyricToggle({
             <Animated.View style={[styles.disc, stateStyle, animatedStyle]}>
                 <Icon
                     name={icon}
-                    size={glyphSize}
+                    size={GLYPH_SIZE}
                     color={checked ? 'coverAccent' : 'coverTextSecondary'}
                 />
             </Animated.View>
@@ -140,8 +131,7 @@ const LyricToggles = memo(function LyricTogglesBase() {
         <View pointerEvents="box-none" style={styles.group}>
             {hasRomanization ? (
                 <LyricToggle
-                    icon="speech"
-                    glyphSize={SPEECH_GLYPH_SIZE}
+                    icon="romanization"
                     checked={showRomanization}
                     accessibilityLabel={t(
                         'musicDetail.lyricTools.romanization',
@@ -152,7 +142,6 @@ const LyricToggles = memo(function LyricTogglesBase() {
             {hasTranslation ? (
                 <LyricToggle
                     icon="languages"
-                    glyphSize={GLYPH_SIZE}
                     checked={showTranslation}
                     accessibilityLabel={t('musicDetail.lyricTools.translate')}
                     onPress={toggleTranslation}

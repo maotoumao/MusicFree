@@ -33,6 +33,19 @@ import ExternalLinkIcon from '@/assets/icons/external-link.svg';
 import FlameIcon from '@/assets/icons/flame.svg';
 import FolderOpenIcon from '@/assets/icons/folder-open.svg';
 import FolderPlusIcon from '@/assets/icons/folder-plus.svg';
+import FxBassBoostIcon from '@/assets/icons/fx-bass-boost.svg';
+import FxClarityIcon from '@/assets/icons/fx-clarity.svg';
+import FxConcertIcon from '@/assets/icons/fx-concert.svg';
+import FxCrossfeedIcon from '@/assets/icons/fx-crossfeed.svg';
+import FxGenericIcon from '@/assets/icons/fx-generic.svg';
+import FxHallIcon from '@/assets/icons/fx-hall.svg';
+import FxKtvIcon from '@/assets/icons/fx-ktv.svg';
+import FxNightModeIcon from '@/assets/icons/fx-night-mode.svg';
+import FxNoneIcon from '@/assets/icons/fx-none.svg';
+import FxStudioIcon from '@/assets/icons/fx-studio.svg';
+import FxSurroundIcon from '@/assets/icons/fx-surround.svg';
+import FxVocalBoostIcon from '@/assets/icons/fx-vocal-boost.svg';
+import FxWideStereoIcon from '@/assets/icons/fx-wide-stereo.svg';
 import GaugeIcon from '@/assets/icons/gauge.svg';
 import GripVerticalIcon from '@/assets/icons/grip-vertical.svg';
 import HeartIcon from '@/assets/icons/heart.svg';
@@ -45,6 +58,7 @@ import ImportIcon from '@/assets/icons/import.svg';
 import InboxIcon from '@/assets/icons/inbox.svg';
 import InfoIcon from '@/assets/icons/info.svg';
 import LanguagesIcon from '@/assets/icons/languages.svg';
+import LayoutGridIcon from '@/assets/icons/layout-grid.svg';
 import LinkIcon from '@/assets/icons/link.svg';
 import ListChecksIcon from '@/assets/icons/list-checks.svg';
 import ListEndIcon from '@/assets/icons/list-end.svg';
@@ -52,20 +66,26 @@ import ListMusicIcon from '@/assets/icons/list-music.svg';
 import ListStartIcon from '@/assets/icons/list-start.svg';
 import LoaderCircleIcon from '@/assets/icons/loader-circle.svg';
 import LocateFixedIcon from '@/assets/icons/locate-fixed.svg';
+import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
 import LogOutIcon from '@/assets/icons/log-out.svg';
 import MenuIcon from '@/assets/icons/menu.svg';
 import MessageCircleIcon from '@/assets/icons/message-circle.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
+import PackageIcon from '@/assets/icons/package.svg';
+import PackageOpenIcon from '@/assets/icons/package-open.svg';
 import PaletteIcon from '@/assets/icons/palette.svg';
 import PauseIcon from '@/assets/icons/pause.svg';
 import PencilIcon from '@/assets/icons/pencil.svg';
 import PlayIcon from '@/assets/icons/play.svg';
 import PlusIcon from '@/assets/icons/plus.svg';
+import PowerIcon from '@/assets/icons/power.svg';
 import PuzzleIcon from '@/assets/icons/puzzle.svg';
 import QrCodeIcon from '@/assets/icons/qr-code.svg';
 import RefreshCwIcon from '@/assets/icons/refresh-cw.svg';
 import RepeatIcon from '@/assets/icons/repeat.svg';
 import Repeat1Icon from '@/assets/icons/repeat-1.svg';
+import RomanizationIcon from '@/assets/icons/romanization.svg';
+import RotateCcwIcon from '@/assets/icons/rotate-ccw.svg';
 import RouteIcon from '@/assets/icons/route.svg';
 import RssIcon from '@/assets/icons/rss.svg';
 import SearchIcon from '@/assets/icons/search.svg';
@@ -75,7 +95,6 @@ import ShuffleIcon from '@/assets/icons/shuffle.svg';
 import SkipBackIcon from '@/assets/icons/skip-back.svg';
 import SkipForwardIcon from '@/assets/icons/skip-forward.svg';
 import SlidersVerticalIcon from '@/assets/icons/sliders-vertical.svg';
-import SpeechIcon from '@/assets/icons/speech.svg';
 import SunIcon from '@/assets/icons/sun.svg';
 import SunMoonIcon from '@/assets/icons/sun-moon.svg';
 import Trash2Icon from '@/assets/icons/trash-2.svg';
@@ -117,6 +136,19 @@ export type IconName =
     | 'flame'
     | 'folder-open'
     | 'folder-plus'
+    | 'fx-bass-boost'
+    | 'fx-clarity'
+    | 'fx-concert'
+    | 'fx-crossfeed'
+    | 'fx-generic'
+    | 'fx-hall'
+    | 'fx-ktv'
+    | 'fx-night-mode'
+    | 'fx-none'
+    | 'fx-studio'
+    | 'fx-surround'
+    | 'fx-vocal-boost'
+    | 'fx-wide-stereo'
     | 'gauge'
     | 'grip-vertical'
     | 'heart'
@@ -129,6 +161,7 @@ export type IconName =
     | 'inbox'
     | 'info'
     | 'languages'
+    | 'layout-grid'
     | 'link'
     | 'list-checks'
     | 'list-end'
@@ -136,20 +169,26 @@ export type IconName =
     | 'list-start'
     | 'loader-circle'
     | 'locate-fixed'
+    | 'lock-keyhole'
     | 'log-out'
     | 'menu'
     | 'message-circle'
     | 'moon'
+    | 'package'
+    | 'package-open'
     | 'palette'
     | 'pause'
     | 'pencil'
     | 'play'
     | 'plus'
+    | 'power'
     | 'puzzle'
     | 'qr-code'
     | 'refresh-cw'
     | 'repeat'
     | 'repeat-1'
+    | 'romanization'
+    | 'rotate-ccw'
     | 'route'
     | 'rss'
     | 'search'
@@ -159,7 +198,6 @@ export type IconName =
     | 'skip-back'
     | 'skip-forward'
     | 'sliders-vertical'
-    | 'speech'
     | 'sun'
     | 'sun-moon'
     | 'trash-2'
@@ -201,6 +239,19 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     flame: FlameIcon,
     'folder-open': FolderOpenIcon,
     'folder-plus': FolderPlusIcon,
+    'fx-bass-boost': FxBassBoostIcon,
+    'fx-clarity': FxClarityIcon,
+    'fx-concert': FxConcertIcon,
+    'fx-crossfeed': FxCrossfeedIcon,
+    'fx-generic': FxGenericIcon,
+    'fx-hall': FxHallIcon,
+    'fx-ktv': FxKtvIcon,
+    'fx-night-mode': FxNightModeIcon,
+    'fx-none': FxNoneIcon,
+    'fx-studio': FxStudioIcon,
+    'fx-surround': FxSurroundIcon,
+    'fx-vocal-boost': FxVocalBoostIcon,
+    'fx-wide-stereo': FxWideStereoIcon,
     gauge: GaugeIcon,
     'grip-vertical': GripVerticalIcon,
     heart: HeartIcon,
@@ -213,6 +264,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     inbox: InboxIcon,
     info: InfoIcon,
     languages: LanguagesIcon,
+    'layout-grid': LayoutGridIcon,
     link: LinkIcon,
     'list-checks': ListChecksIcon,
     'list-end': ListEndIcon,
@@ -220,20 +272,26 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'list-start': ListStartIcon,
     'loader-circle': LoaderCircleIcon,
     'locate-fixed': LocateFixedIcon,
+    'lock-keyhole': LockKeyholeIcon,
     'log-out': LogOutIcon,
     menu: MenuIcon,
     'message-circle': MessageCircleIcon,
     moon: MoonIcon,
+    package: PackageIcon,
+    'package-open': PackageOpenIcon,
     palette: PaletteIcon,
     pause: PauseIcon,
     pencil: PencilIcon,
     play: PlayIcon,
     plus: PlusIcon,
+    power: PowerIcon,
     puzzle: PuzzleIcon,
     'qr-code': QrCodeIcon,
     'refresh-cw': RefreshCwIcon,
     repeat: RepeatIcon,
     'repeat-1': Repeat1Icon,
+    romanization: RomanizationIcon,
+    'rotate-ccw': RotateCcwIcon,
     route: RouteIcon,
     rss: RssIcon,
     search: SearchIcon,
@@ -243,7 +301,6 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'skip-back': SkipBackIcon,
     'skip-forward': SkipForwardIcon,
     'sliders-vertical': SlidersVerticalIcon,
-    speech: SpeechIcon,
     sun: SunIcon,
     'sun-moon': SunMoonIcon,
     'trash-2': Trash2Icon,

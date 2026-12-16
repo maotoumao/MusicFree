@@ -1,4 +1,5 @@
 import type { ArtistDetailParams } from '@/pages/artistDetail';
+import type { AudioEffectParams } from '@/pages/audioEffect';
 import type { DirectoryBrowserParams } from '@/pages/directoryBrowser';
 import type { EditLyricParams } from '@/pages/editLyric';
 import type { EditPlaylistInfoParams } from '@/pages/editPlaylistInfo';
@@ -47,6 +48,7 @@ type RootStackParamList = {
     Appearance: undefined;
     ThemeEditor: ThemeEditorParams;
     Settings: SettingsParams | undefined;
+    AudioEffect: AudioEffectParams | undefined;
     About: undefined;
     ErrorLog: undefined;
 };

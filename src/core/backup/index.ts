@@ -228,7 +228,8 @@ const SETTINGS_WHITELIST: readonly Exclude<
     'floatingLyric.desktop.locked',
     'floatingLyric.statusBar.fontSize',
     'floatingLyric.statusBar.backgroundOpacity',
-    'audioEffect.eqEnabled',
+    'audioEffect.eq',
+    'audioEffect.effect',
 ];
 
 /** 缺省导出集 = 全部段 */

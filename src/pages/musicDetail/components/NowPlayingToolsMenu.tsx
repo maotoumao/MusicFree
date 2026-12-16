@@ -19,8 +19,9 @@ import { space } from '@/design';
 import { useT } from '@/i18n';
 import { os } from '@/infra/device';
 import { stash } from '@/infra/stash';
+import { useAudioEffectSummary } from '@/widgets/hooks/useAudioEffectSummary';
+import { useOpenAudioEffect } from '@/widgets/hooks/useOpenAudioEffect';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
 import { showLyricFontSizePanel } from '@/widgets/overlays/LyricFontSizePanel';
 import { showLyricOffsetPanel } from '@/widgets/overlays/LyricOffsetPanel';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
@@ -72,6 +73,9 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         useFloatingLyricToggle();
     // 歌词工具行的溢出动作（复制 / 编辑 / 恢复默认 / 桌面歌词设置）与竖屏同一份
     const lyricMoreItems = useLyricMoreItems();
+    // 音效项：引擎可用时弹快捷面板，行尾带当前摘要（已关闭 / 「均衡 · 音效」）
+    const openAudioEffect = useOpenAudioEffect();
+    const audioEffectSummary = useAudioEffectSummary();
 
     /**
      * 一张表列完：先歌曲侧（音质 / 倍速或均衡器 / 下载 / 评论），再歌词侧，末尾「更多」转既有单曲面板
@@ -92,8 +96,9 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
             eqAvailable
                 ? {
                       icon: 'sliders-vertical',
-                      label: t('equalizerPanel.title'),
-                      onPress: () => showEqualizerPanel(),
+                      label: t('media.audioEffect.title'),
+                      value: audioEffectSummary,
+                      onPress: openAudioEffect,
                   }
                 : {
                       icon: 'gauge',
@@ -179,7 +184,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         }
         if (hasRomanization) {
             items.push({
-                icon: 'speech',
+                icon: 'romanization',
                 label: t('musicDetail.lyricTools.romanization'),
                 toggle: true,
                 selected: showRomanization,
@@ -239,6 +244,8 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         floatingLyricEnabled,
         toggleFloatingLyric,
         lyricMoreItems,
+        openAudioEffect,
+        audioEffectSummary,
     ]);
 
     return (

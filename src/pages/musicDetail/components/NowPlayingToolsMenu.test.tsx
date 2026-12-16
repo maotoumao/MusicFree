@@ -1,6 +1,7 @@
 /**
  * 短窗口「更多」菜单里的翻译、音译两项：与竖屏歌词画布右下角的两个开关同口径，
  * 当前歌曲有对应内容才列出（不置灰）
+ * 音效项：音效可用时代替倍速，行尾带当前摘要，点了走音效入口
  */
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -16,6 +17,11 @@ const mockLyric = {
 const mockConfig: Record<string, unknown> = {};
 const mockSet = jest.fn();
 const mockShowActionSheet = jest.fn();
+const mockOpenAudioEffect = jest.fn();
+const mockAudio = {
+    available: false,
+    summary: undefined as string | undefined,
+};
 
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({ navigate: jest.fn() }),
@@ -36,11 +42,14 @@ jest.mock('@/design', () => ({ space: { xs: 4 } }));
 jest.mock('@/i18n', () => ({ useT: () => (key: string) => key }));
 jest.mock('@/infra/device', () => ({ os: 'android' }));
 jest.mock('@/infra/stash', () => ({ stash: jest.fn() }));
+jest.mock('@/widgets/hooks/useAudioEffectSummary', () => ({
+    useAudioEffectSummary: () => mockAudio.summary,
+}));
+jest.mock('@/widgets/hooks/useOpenAudioEffect', () => ({
+    useOpenAudioEffect: () => mockOpenAudioEffect,
+}));
 jest.mock('@/widgets/overlays/ActionSheetPanel', () => ({
     showActionSheetPanel: (options: unknown) => mockShowActionSheet(options),
-}));
-jest.mock('@/widgets/overlays/EqualizerPanel', () => ({
-    showEqualizerPanel: jest.fn(),
 }));
 jest.mock('@/widgets/overlays/LyricFontSizePanel', () => ({
     showLyricFontSizePanel: jest.fn(),
@@ -74,7 +83,7 @@ jest.mock('../hooks/useNowPlayingSongTools', () => ({
         toggleFavorite: () => {},
         quality: 'standard',
         rate: 1,
-        eqAvailable: false,
+        eqAvailable: mockAudio.available,
         isLocal: false,
         downloaded: false,
         canDownload: false,
@@ -109,6 +118,9 @@ beforeEach(() => {
     }
     mockSet.mockClear();
     mockShowActionSheet.mockClear();
+    mockOpenAudioEffect.mockClear();
+    mockAudio.available = false;
+    mockAudio.summary = undefined;
 });
 
 afterEach(() => {
@@ -162,7 +174,7 @@ it('译文、音译都有：音译紧跟翻译列出，是可点的开关', () =
     const at = items.findIndex(item => item.label === ROMANIZATION);
     expect(items[at - 1]?.label).toBe(TRANSLATE);
     expect(items[at]).toMatchObject({
-        icon: 'speech',
+        icon: 'romanization',
         toggle: true,
         selected: false,
     });
@@ -176,4 +188,26 @@ it('有音译：点按时按当下的配置翻转', () => {
     mockConfig['lyric.showRomanization'] = true;
     item?.onPress();
     expect(mockSet).toHaveBeenCalledWith('lyric.showRomanization', false);
+});
+
+const AUDIO_EFFECT = 'media.audioEffect.title';
+
+it('音效可用：列音效项（不列倍速），行尾是当前摘要，点了走音效入口', () => {
+    mockAudio.available = true;
+    mockAudio.summary = '摇滚 · 演唱会';
+    const items = openMenu();
+    expect(items.some(item => item.label === 'media.playbackRate')).toBe(false);
+    const item = items.find(entry => entry.label === AUDIO_EFFECT);
+    expect(item).toMatchObject({
+        icon: 'sliders-vertical',
+        value: '摇滚 · 演唱会',
+    });
+    item?.onPress();
+    expect(mockOpenAudioEffect).toHaveBeenCalledTimes(1);
+});
+
+it('音效不可用：列倍速，不列音效', () => {
+    const items = openMenu();
+    expect(items.some(item => item.label === AUDIO_EFFECT)).toBe(false);
+    expect(items.some(item => item.label === 'media.playbackRate')).toBe(true);
 });

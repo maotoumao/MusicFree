@@ -76,6 +76,9 @@ yarn-error.log
 # 原生 C++ 引擎本地构建产物（cpp/taglib-engine 独立 CMake 构建）
 cpp/**/.build-*/
 
+# 音效引擎 dev 构件（不校验签名，只供本机 debug 包验证；正式 .so 在 src/main/jniLibs）
+android/audiofx/dev-jniLibs/
+
 # Yarn
 .yarn/*
 !.yarn/patches

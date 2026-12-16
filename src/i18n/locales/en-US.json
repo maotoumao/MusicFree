@@ -90,6 +90,59 @@
         "songCount": {
             "one": "{count} song",
             "other": "{count} songs"
+        },
+        "audioEffect": {
+            "title": "Sound Effects",
+            "off": "Off",
+            "custom": "Custom",
+            "none": "None",
+            "eqPreset": {
+                "flat": "Flat",
+                "pop": "Pop",
+                "rock": "Rock",
+                "classical": "Classical",
+                "jazz": "Jazz",
+                "dance": "Dance",
+                "folk": "Folk",
+                "heavyMetal": "Heavy Metal",
+                "hipHop": "Hip Hop",
+                "vocal": "Vocal",
+                "bass": "Bass",
+                "treble": "Treble"
+            },
+            "effect": {
+                "bassBoost": "Bass Boost",
+                "vocalBoost": "Vocal Boost",
+                "clarity": "Clarity",
+                "wideStereo": "Wide Stereo",
+                "crossfeed": "Crossfeed",
+                "nightMode": "Night Mode",
+                "concert": "Concert",
+                "studio": "Studio",
+                "ktv": "Karaoke",
+                "hall": "Hall",
+                "surround": "3D Surround"
+            },
+            "knob": {
+                "intensity": "Intensity",
+                "width": "Width",
+                "space": "Space",
+                "echo": "Echo"
+            },
+            "effectFromPack": "From \"{pack}\"",
+            "effectDescription": {
+                "bassBoost": "Boosts the low end of kick drums and bass.",
+                "vocalBoost": "Brings vocals forward and cuts low-end muddiness.",
+                "clarity": "Brightens the highs while preserving detail.",
+                "wideStereo": "Widens the stereo image.",
+                "crossfeed": "Gently blends the left and right channels.",
+                "nightMode": "Evens out loud and quiet parts and softens the bass.",
+                "concert": "Recreates the space and reverb of a live show.",
+                "studio": "Simulates reflections in a small room.",
+                "ktv": "Adds a clear echo to vocals.",
+                "hall": "Simulates the long reverb of a hall.",
+                "surround": "Widens the soundstage and adds depth."
+            }
         }
     },
     "feedback": {
@@ -135,7 +188,8 @@
         "tools": {
             "favorite": "Favorite",
             "downloaded": "Downloaded",
-            "comment": "Comment"
+            "comment": "Comment",
+            "audioEffect": "Effects"
         },
         "lyricTools": {
             "offset": "Offset",
@@ -318,31 +372,151 @@
         "backgroundHint": "Overlay permission required. Open MusicFree and try again.",
         "openSettingsFailed": "Couldn't open system settings. Please grant \"Display over other apps\" manually."
     },
-    "equalizerPanel": {
-        "title": "Sound Effects",
-        "scope": "Global audio effect",
-        "presetLabel": "Presets",
-        "custom": "Custom",
-        "off": "Off",
-        "reset": "Reset",
-        "unavailable": "Equalizer isn't available on this device",
-        "presets": {
-            "normal": "Normal",
-            "classical": "Classical",
-            "dance": "Dance",
-            "folk": "Folk",
-            "heavyMetal": "Heavy Metal",
-            "hipHop": "Hip Hop",
-            "jazz": "Jazz",
-            "pop": "Pop",
-            "rock": "Rock"
+    "audioEffect": {
+        "unavailable": {
+            "unsupported": "Sound effects aren't supported on this device",
+            "unlicensed": "This build doesn't support sound effects",
+            "unlicensedHint": "Install the official version to use them",
+            "missing": "Sound effect component is missing",
+            "missingHint": "Reinstall the app and try again",
+            "originalPlayback": "Music still plays without effects"
         },
+        "equalizer": {
+            "title": "Equalizer",
+            "packPresetHint": "You can't adjust individual bands in this preset.",
+            "customExportName": "Custom EQ",
+            "scale": {
+                "low": "Low",
+                "mid": "Mid",
+                "high": "High"
+            },
+            "parametricTitle": "Imported EQ · {pack}",
+            "switchToCustom": "Use custom EQ"
+        },
+        "effect": {
+            "title": "Effects"
+        },
+        "pack": {
+            "title": "Effect packs",
+            "import": "Import effect pack",
+            "importHint": "MusicFree effect packs (.mfeffect), Equalizer APO parameter files (.txt), and impulse responses (.wav)",
+            "presetCount": {
+                "one": "{count} preset",
+                "other": "{count} presets"
+            },
+            "exportPreset": "Export \"{name}\"",
+            "deleteTitle": "Delete \"{name}\"?",
+            "myPacks": "My effect packs",
+            "importAction": "Import",
+            "empty": "No effect packs yet",
+            "supportedTitle": "Supported files",
+            "source": {
+                "apo": "Equalizer APO",
+                "impulse": "Impulse response"
+            },
+            "deleteAction": "Delete effect pack",
+            "deleteInUse": "Presets in use from this pack will reset to Custom for EQ or None for effects.",
+            "deleteNotInUse": "Its presets will be removed too.",
+            "importFromFile": "Import from file",
+            "importFromLink": "Import from link",
+            "linkPrompt": {
+                "title": "Import from link",
+                "placeholder": "Paste an effect pack link",
+                "invalid": "Enter a valid URL"
+            }
+        },
+        "exportFailed": "Couldn't export",
         "a11y": {
-            "toggle": "Equalizer",
-            "curveGroup": "Equalizer curves",
+            "exportCurrentEq": "Export current preset",
+            "exportCurrentEffect": "Export current effect",
             "band": "{freq} band",
-            "reset": "Reset all bands to 0 dB"
+            "curve": "Equalizer frequency response",
+            "packActions": "{name}, more actions",
+            "allPresets": "All EQ presets",
+            "bandDoubleTap": "Double-tap to reset to 0"
+        },
+        "title": "Sound effect settings"
+    },
+    "effectImportPanel": {
+        "kind": {
+            "eq": "EQ",
+            "effect": "Effect"
+        },
+        "droppedIndex": "Preset {n}",
+        "droppedUnknown": "Unknown preset",
+        "droppedItem": "{name}: {reason}",
+        "dropReason": {
+            "invalid": "Invalid format",
+            "maybeNeedsUpdate": "May need a newer app version",
+            "missingIr": "Missing audio file",
+            "irTooLong": "Audio exceeds 4 seconds"
+        },
+        "overwrites": "This will replace the installed version.",
+        "confirm": "Import",
+        "imported": "Imported \"{name}\"",
+        "error": {
+            "invalid": "Not a valid effect pack",
+            "maybeNeedsUpdate": "Can't read this effect pack. You may need a newer app version.",
+            "tooLarge": "File is too large",
+            "missingIr": "The pack is missing a required audio file",
+            "irTooLong": "Audio exceeds 4 seconds",
+            "network": "Download failed. Check your network.",
+            "failed": "Couldn't import",
+            "unsupported": "Sound effects aren't supported on this device",
+            "engineUnavailable": "This build doesn't support sound effects",
+            "expired": "This import has expired. Please import again."
+        },
+        "confirmTitle": "Confirm import",
+        "importable": {
+            "one": "{count} preset to import",
+            "other": "{count} presets to import"
+        },
+        "skipped": {
+            "one": "{count} preset will be skipped",
+            "other": "{count} presets will be skipped"
+        },
+        "confirmOverwrite": "Replace"
+    },
+    "eqPresetPanel": {
+        "title": "EQ presets",
+        "hint": "Dragging any band switches to Custom.",
+        "openMixer": "Open mixer"
+    },
+    "effectParamsPanel": {
+        "export": "Export",
+        "resetKnobs": "Restore defaults",
+        "a11y": {
+            "exportEffect": "Export current effect"
         }
+    },
+    "effectPickerPanel": {
+        "title": "Choose an effect"
+    },
+    "effectGrid": {
+        "builtinGroup": "Built-in effects",
+        "importedGroup": "Imported effects",
+        "manage": "Manage",
+        "a11y": {
+            "effectFromPack": "{name}, from {pack}"
+        }
+    },
+    "currentEffectBar": {
+        "noneTitle": "No added effects",
+        "noneHint": "Only the equalizer is applied.",
+        "adjust": "Adjust"
+    },
+    "audioEffectQuickPanel": {
+        "equalizer": "Equalizer",
+        "effect": "Effect",
+        "openPage": "Open mixer"
+    },
+    "effectImportFailedPanel": {
+        "title": "Can't import",
+        "retry": "Choose again"
+    },
+    "effectDownloadPanel": {
+        "title": "Downloading effect pack",
+        "cancel": "Cancel download"
     },
     "sleepTimerPanel": {
         "title": "Sleep timer",

@@ -80,6 +80,8 @@ interface AppBarProps {
     actions?: AppBarAction[];
     /** 溢出 ⋮：给了才渲染，按下调用方自行唤起 ActionSheet 等 */
     overflow?: AppBarOverflowAction;
+    /** 行尾自定义内容（如页面级总开关），排在 actions / overflow 之后；自带命中区与无障碍语义 */
+    trailing?: ReactNode;
     /**
      * 平板上行内内容对齐到哪一档内容列（reading 680 / list 840）：单列页传、分栏页不传
      * 栏本身恒通栏铺色；只影响行内元素的横向位置。手机上无效果
@@ -128,6 +130,7 @@ export function AppBar({
     leading,
     actions,
     overflow,
+    trailing,
     contentWidth,
     style,
 }: AppBarProps) {
@@ -140,7 +143,8 @@ export function AppBar({
     // 矮窗（手机横屏）换矮档行高。两档都是静态样式，不按帧拼 { height } 字面量
     const rowBase = useCompactHeight() ? styles.rowCompact : styles.row;
     // 无尾部动作时 center 右侧无物可靠，需自补到内容线（填充型 center 如首页搜索 pill 尤其明显）
-    const hasTrailing = (actions?.length ?? 0) > 0 || overflow != null;
+    const hasTrailing =
+        (actions?.length ?? 0) > 0 || overflow != null || trailing != null;
     return (
         <View
             style={[
@@ -205,6 +209,9 @@ export function AppBar({
                         disabled={overflow.disabled}
                     />
                 ) : null}
+                {trailing != null ? (
+                    <View style={styles.trailing}>{trailing}</View>
+                ) : null}
             </View>
         </View>
     );
@@ -232,6 +239,12 @@ const styles = StyleSheet.create({
     title: {
         /** 接在 leading 槽(44)之后固定留白，标题起点 = ROW_INSET + hitTarget + lg */
         marginLeft: space.lg,
+    },
+    /** 自定义尾部：与文字动作同样补到内容线（ROW_INSET + md = screenGutter） */
+    trailing: {
+        minHeight: layout.hitTarget,
+        paddingHorizontal: space.md,
+        justifyContent: 'center',
     },
     textAction: {
         minWidth: layout.hitTarget,

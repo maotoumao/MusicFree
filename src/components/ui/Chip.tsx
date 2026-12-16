@@ -32,7 +32,7 @@ interface ChipProps {
     selected?: boolean;
     /** 无障碍标签，默认使用 label */
     accessibilityLabel?: string;
-    /** 无障碍角色，默认 button；用作单选行时（如 ChipRow）使用 tab */
+    /** 无障碍角色，默认 button；用作单选行时（如 ChipRow）使用 tab；radio 时 selected 同时作为 checked 报给读屏 */
     accessibilityRole?: AccessibilityRole;
     /** 布局回调，供父容器测量位置（如 ChipRow 将选中项滚动至视野内） */
     onLayout?: (event: LayoutChangeEvent) => void;
@@ -97,7 +97,12 @@ export function Chip({
                 onHoverOut={interactive ? deactivate : undefined}
                 hitSlop={onRemove ? undefined : HIT_SLOP}
                 accessibilityRole={accessibilityRole}
-                accessibilityState={{ selected }}
+                // radio 语义读 checked 而非 selected：Android 只有前者会设 isCheckable / isChecked
+                accessibilityState={{
+                    selected,
+                    checked:
+                        accessibilityRole === 'radio' ? !!selected : undefined,
+                }}
                 accessibilityLabel={accessibilityLabel ?? label}
                 style={[styles.label, onRemove ? styles.removableLabel : null]}
             >

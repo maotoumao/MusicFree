@@ -14,6 +14,7 @@ import TagProbeScreen from '@/dev/TagProbeScreen';
 import AboutScreen from '@/pages/about';
 import AppearanceScreen from '@/pages/appearance';
 import ArtistDetailScreen from '@/pages/artistDetail';
+import AudioEffectScreen from '@/pages/audioEffect';
 import BackupRestoreScreen from '@/pages/backupRestore';
 import DirectoryBrowserScreen from '@/pages/directoryBrowser';
 import DownloadManagerScreen from '@/pages/downloadManager';
@@ -146,6 +147,7 @@ export function RootNavigator() {
             <Stack.Screen name="Appearance" component={AppearanceScreen} />
             <Stack.Screen name="ThemeEditor" component={ThemeEditorScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
+            <Stack.Screen name="AudioEffect" component={AudioEffectScreen} />
             <Stack.Screen name="About" component={AboutScreen} />
             <Stack.Screen name="ErrorLog" component={ErrorLogScreen} />
             {__DEV__ && (

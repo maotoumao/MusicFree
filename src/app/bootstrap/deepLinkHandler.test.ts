@@ -6,11 +6,13 @@ import { AppState, Linking } from 'react-native';
 
 import { closeBlockingOverlays, showToast } from '@/components/overlay';
 import { appWidget } from '@/core/appWidget';
+import { audioEffect } from '@/core/audioEffect';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { navigationRef } from '@/infra/navigation';
 
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
+import { parseEffectInstallLink } from './effectInstallLink';
 
 import type { MusicItem } from '@/types';
 
@@ -28,6 +30,9 @@ jest.mock('@/core/player', () => ({
     player: { play: jest.fn(), getCurrentMusic: jest.fn() },
 }));
 jest.mock('@/i18n', () => ({ t: (key: string) => key }));
+jest.mock('@/core/audioEffect', () => ({
+    audioEffect: { importFromLink: jest.fn(async () => undefined) },
+}));
 // 插件安装入口另见 pluginInstallLink.test.ts；这里只测音频与正在播放页入口
 jest.mock('./pluginInstallLink', () => ({
     isPluginInstallLink: () => false,
@@ -236,4 +241,42 @@ it('其它 musicfree:// 地址照旧忽略', async () => {
     await flush();
     expect(localMusic.resolveMusicFile).not.toHaveBeenCalled();
     expect(navigationRef.navigate).not.toHaveBeenCalled();
+});
+
+it('音效包链接：取出地址交给 audioEffect.importFromLink，不碰播放', async () => {
+    jest.mocked(player.play).mockClear();
+    emitUrl(
+        `musicfree://effect/${encodeURIComponent(
+            'https://example.com/a.mfeffect?x=1&y=2',
+        )}`,
+    );
+    await flush();
+    expect(audioEffect.importFromLink).toHaveBeenCalledWith(
+        'https://example.com/a.mfeffect?x=1&y=2',
+    );
+    expect(player.play).not.toHaveBeenCalled();
+});
+
+it('音效包链接参数不是 http(s) 地址：提示链接无效，不交给 core', async () => {
+    jest.mocked(audioEffect.importFromLink).mockClear();
+    jest.mocked(showToast).mockClear();
+    emitUrl('musicfree://effect/notaurl');
+    await flush();
+    expect(audioEffect.importFromLink).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+        'audioEffect.pack.linkPrompt.invalid',
+        { type: 'error' },
+    );
+});
+
+it('parseEffectInstallLink：编码过的解一层，直接嵌入的原样保留', () => {
+    expect(
+        parseEffectInstallLink('musicfree://effect/https://a.com/p?s=%26'),
+    ).toBe('https://a.com/p?s=%26');
+    expect(
+        parseEffectInstallLink('musicfree://effect/https%3A%2F%2Fa.com%2Fp'),
+    ).toBe('https://a.com/p');
+    expect(parseEffectInstallLink('musicfree://effect/%E0%A4%A')).toBe(
+        '%E0%A4%A',
+    );
 });

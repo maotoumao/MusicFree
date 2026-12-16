@@ -1,49 +1,87 @@
 /**
- * 音效模块：均衡器的业务属主
- * config 是 EQ 配置真相源（enabled / gains / preset），原生 Equalizer 不跨进程持久（重启归零），
- * 故 setup() 在引擎就绪后把持久配置重放到原生；每次动作先同步提交 JS 态（atom + config）再 post 原生
- * available 由 eqGetBands 是否返回频段判定，false 时 UI 隐藏入口
+ * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 已安装包）的业务属主
+ * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」组出关态链（只有共用余量 −3 dB）即关闭；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
+ * config 是持久化真相源，atoms 是反应式镜像（读写见 SelectionStore）；外部改了这些键（备份恢复）时重新读回
+ * 只在 Android 提供（iOS 无原生实现，available 为 false）；引擎不可用（未授权 / 缺库）时选择照常落库，只是不发链
+ *（冷启动先推的那一条关态链会被原生拒绝，等同一次探测）
+ * 导入 / 删包见 ImportFlow
  */
-import { audioEngine } from '@/native/audioEngine';
+import { os } from '@/infra/device';
 import { atomStore } from '@/utils/atomStore';
 
+import { EngineLink } from './engine';
+import { ImportFlow } from './importFlow';
+import { migrateLegacyEq } from './legacyEq';
 import {
-    equalizerAvailableAtom,
-    equalizerBandMetaAtom,
-    equalizerEnabledAtom,
-    equalizerGainsAtom,
-    equalizerPresetAtom,
-    equalizerPresetsAtom,
+    eqExportSource,
+    exportPreset as writeExport,
+    withCurrentKnobs,
+} from './pack/exporter';
+import { PackImporter } from './pack/importer';
+import { PackStore } from './pack/packStore';
+import { customEq, reconcileSelection, SelectionStore } from './selection';
+import { effectOffChain } from './spec/compose';
+import { GRAPHIC_EQ } from './spec/limits';
+import { builtinEqCurve } from './spec/presets';
+import {
+    availableAtom,
+    builtinEffectsAtom,
+    catalogAtom,
+    chainAtom,
+    effectStateAtom,
+    engineStatusAtom,
+    eqStateAtom,
+    installedPacksAtom,
 } from './store';
 
-import type { AudioEffectDeps, EqualizerBandMeta, IAudioEffect } from './types';
+import type { EffectChain, EffectPreset } from './spec/types';
+import type {
+    AudioEffectDeps,
+    AudioEffectStats,
+    ConfirmImportResult,
+    EqState,
+    IAudioEffect,
+    PrepareImportResult,
+} from './types';
 import type { IConfig } from '@/core/config';
 
-/** 归一化到有限整数并夹到设备区间（millibel）；非数字 / NaN → 0，与原生 toInt 截断对齐 */
-function normalizeGain(value: unknown, min: number, max: number): number {
-    const n =
-        typeof value === 'number' && Number.isFinite(value)
-            ? Math.round(value)
-            : 0;
-    return n < min ? min : n > max ? max : n;
+function clamp(value: number, min: number, max: number): number {
+    return value < min ? min : value > max ? max : value;
 }
 
-export class AudioEffect implements IAudioEffect {
+class AudioEffect implements IAudioEffect {
     readonly #config: IConfig;
-    /** setup 单次 promise：并发 / 重复调用共享同一次初始化 */
+    readonly #packs: PackStore;
+    readonly #importer: PackImporter;
+    readonly #selection: SelectionStore;
+    readonly #imports: ImportFlow;
+    readonly #engine = new EngineLink(status =>
+        atomStore.set(engineStatusAtom, status),
+    );
     #setupPromise: Promise<void> | null = null;
-    /** 曲线编辑代次：拖频段 / 重置 / 套预设各 +1；预设回读发现代次已变即丢弃（被更新的编辑抢先） */
-    #editSeq = 0;
-    /**
-     * 原生曲线可能与 JS 不一致：预设已写进原生但回读还没提交，或整条曲线有段没写成功
-     * 此时单段编辑要把整条曲线重申到原生，否则其余各段停在旧值，与界面和持久化分叉
-     */
-    #presetUnsynced = false;
-    /** 曲线同步代次：每次可能让原生分叉（写预设）或开始整条重申都 +1；迟到的重申完成不能清掉更新的分叉 */
-    #syncSeq = 0;
+    /** 包列表是完整读回的：之前包里的预设查不到才算失效 */
+    #packsKnown = false;
+    /** setup 的异步部分做完了（之后清单补取成功要自己复核目录、重发链） */
+    #settled = false;
+    /** 均衡器手势开始前的选择（beginEqGesture 记下，cancel 时恢复） */
+    #eqGesture: EqState | undefined;
 
     constructor(deps: AudioEffectDeps) {
         this.#config = deps.config;
+        this.#packs = new PackStore(deps.config);
+        this.#importer = new PackImporter(this.#packs);
+        this.#selection = new SelectionStore(deps.config);
+        this.#imports = new ImportFlow({
+            importer: this.#importer,
+            packs: this.#packs,
+            engine: this.#engine,
+            ready: async () => {
+                await this.setup();
+                return this.#available();
+            },
+            reloadBuiltins: () => this.#loadBuiltins(),
+            onPacksChanged: () => this.#afterPacksChanged(),
+        });
     }
 
     setup(): Promise<void> {
@@ -52,268 +90,355 @@ export class AudioEffect implements IAudioEffect {
     }
 
     async #runSetup(): Promise<void> {
-        const bands = await this.#getBands();
-        if (bands.length === 0) {
-            return; // 设备无均衡器：available 保持 false，入口隐藏
-        }
-        const meta: EqualizerBandMeta[] = bands.map(b => ({
-            index: b.index,
-            centerFreq: b.centerFreq,
-            minGain: b.minGain,
-            maxGain: b.maxGain,
-        }));
-        // 「Flat」（全 0）与中性 / 自定义态等价、冗余，不作为可选预设呈现
-        const presets = (await this.#getPresets()).filter(p => p !== 'Flat');
-
-        const enabled = this.#config.get('audioEffect.eqEnabled') ?? false;
-        const persisted = this.#config.get('audioEffect.eqGains');
-
-        // 段数匹配 → 重放（归一化 + clamp）；与持久值不同则写回，保持 config↔atom 一致
-        // 首次 / 换设备段数不符 → 拉平并落库
-        let gains: number[];
-        if (Array.isArray(persisted) && persisted.length === meta.length) {
-            let changed = false;
-            gains = meta.map((m, i) => {
-                const g = normalizeGain(persisted[i], m.minGain, m.maxGain);
-                if (g !== persisted[i]) {
-                    changed = true;
-                }
-                return g;
-            });
-            if (changed) {
-                this.#config.set('audioEffect.eqGains', gains);
-            }
-        } else {
-            gains = meta.map(() => 0);
-            this.#config.set('audioEffect.eqGains', gains);
-            this.#config.set('audioEffect.eqPreset', undefined);
-        }
-
-        // 选中预设仅当仍在设备预设列表内才保留，否则回落自定义
-        let preset = this.#config.get('audioEffect.eqPreset') ?? null;
-        if (preset !== null && !presets.includes(preset)) {
-            preset = null;
-            this.#config.set('audioEffect.eqPreset', undefined);
-        }
-
-        // 重放到原生（同步 post，保持顺序；写失败记为待同步，下次单段编辑整条重申）
-        for (const m of meta) {
-            this.#writeBand(m.index, gains[m.index] ?? 0);
-        }
-        audioEngine.eqSetEnabled(enabled).catch(() => {});
-
-        atomStore.set(equalizerBandMetaAtom, meta);
-        atomStore.set(equalizerPresetsAtom, presets);
-        atomStore.set(equalizerGainsAtom, gains);
-        atomStore.set(equalizerEnabledAtom, enabled);
-        atomStore.set(equalizerPresetAtom, preset);
-        atomStore.set(equalizerAvailableAtom, true);
-    }
-
-    setEqualizerEnabled(enabled: boolean): Promise<void> {
-        if (!atomStore.get(equalizerAvailableAtom)) {
-            return Promise.resolve();
-        }
-        // 开关与曲线编辑正交，不动 editSeq；先提交 JS 态再 post 原生
-        atomStore.set(equalizerEnabledAtom, enabled);
-        this.#config.set('audioEffect.eqEnabled', enabled);
-        return audioEngine.eqSetEnabled(enabled).catch(() => {});
-    }
-
-    setEqualizerBandGain(index: number, millibel: number): Promise<void> {
-        const band = atomStore.get(equalizerBandMetaAtom)[index];
-        if (!band) {
-            return Promise.resolve();
-        }
-        this.#editSeq++;
-        const gain = normalizeGain(millibel, band.minGain, band.maxGain);
-        const gains = atomStore.get(equalizerGainsAtom).slice();
-        gains[index] = gain;
-        // 同步提交：曲线 + 转自定义 + 关闭态自动开启，均在 post 原生前完成，杜绝并发拖动丢更新
-        this.#commitGains(gains);
-        this.#dropPreset();
-        if (this.#turnOnIfOff()) {
-            audioEngine.eqSetEnabled(true).catch(() => {});
-        }
-        if (this.#presetUnsynced) {
-            return this.#postAllGains(gains);
-        }
-        return this.#writeBand(index, gain).then(() => {});
-    }
-
-    async applyEqualizerPreset(name: string): Promise<void> {
-        if (!atomStore.get(equalizerAvailableAtom)) {
+        if (os !== 'android') {
+            atomStore.set(availableAtom, false);
             return;
         }
-        if (!atomStore.get(equalizerPresetsAtom).includes(name)) {
-            return; // 未知预设名：忽略（原生对不存在的名字也是 no-op）
+        // 同步部分：调用 setup() 时即完成，之后界面读到的就是用户的选择
+        try {
+            // 迁移失败时 eq 读回为缺省值；SelectionStore 只写真正变了的键，不会把它写回去占住完成标记
+            migrateLegacyEq(this.#config);
+            this.#selection.read();
+        } catch (e) {
+            atomStore.set(availableAtom, false);
+            throw e;
         }
-        // 自定义 → 预设的跃迁：先把当下曲线快照进自定义槽，供之后切回自定义时恢复
-        if (atomStore.get(equalizerPresetAtom) === null) {
-            this.#config.set(
-                'audioEffect.eqCustomGains',
-                atomStore.get(equalizerGainsAtom).slice(),
+        atomStore.set(availableAtom, true);
+        this.#selection.subscribe(() => this.#onExternalChange());
+        // 先推关态链（共用余量 −3 dB），免得自动续播开头一段按原音量出声；开着音效的随后由完整链接替
+        this.#engine.push(effectOffChain());
+        // 异步部分：包索引与引擎探测并行；重建索引（少见）时才等引擎能力
+        const builtins = this.#loadBuiltins();
+        const packs = this.#packs
+            .load(() => builtins.then(() => this.#engine.support))
+            .then(
+                loaded => {
+                    atomStore.set(installedPacksAtom, loaded);
+                    this.#packsKnown = this.#packs.complete;
+                },
+                () => {
+                    // 索引读不回也不挡音效：没有包可用而已，选择不回落
+                },
             );
-        }
-        const gen = ++this.#editSeq;
-        // 乐观自动开启：与选预设同一视觉节拍翻转开关；后发的显式关闭晚于此、故能胜出
-        if (this.#turnOnIfOff()) {
-            audioEngine.eqSetEnabled(true).catch(() => {});
-        }
-        audioEngine.eqUsePreset(name).catch(() => {}); // 同步 post 原生写各段
-        this.#presetUnsynced = true;
-        this.#syncSeq++;
-        const bands = await this.#getBands(); // 回读预设写好的增益
-        if (gen !== this.#editSeq) {
-            return; // 回读期间有更新的编辑抢先 → 丢弃本次结果（抢先的编辑已把整条曲线重申到原生）
-        }
-        const meta = atomStore.get(equalizerBandMetaAtom);
-        if (bands.length !== meta.length) {
-            // 回读异常：不提交预设名 / 增益，避免「新名 + 旧值」；原生仍是预设值，保留重申标记
+        await Promise.all([builtins, packs]);
+        reconcileSelection(id => this.#preset(id), this.#packsKnown);
+        this.#selection.persist();
+        this.#push();
+        this.#settled = true;
+        this.#importer.cleanupStale().catch(() => undefined);
+    }
+
+    // —— 均衡器 ——
+
+    previewEqBand(index: number, db: number): void {
+        this.#editEqBand(index, db, false);
+    }
+
+    commitEqBand(index: number, db: number): void {
+        this.#eqGesture = undefined;
+        this.#editEqBand(index, db, true);
+    }
+
+    beginEqGesture(): void {
+        this.#eqGesture = atomStore.get(eqStateAtom);
+    }
+
+    cancelEqGesture(): void {
+        const before = this.#eqGesture;
+        this.#eqGesture = undefined;
+        if (!before || !this.#available()) {
             return;
         }
-        const gains = meta.map((m, i) =>
-            normalizeGain(bands[i]?.gain, m.minGain, m.maxGain),
+        // 恢复手势前的选择并落库：正常路径 config 里本就是手势前的值，SelectionStore 只写变了的键、零写入；
+        // 拖动中若有别的落库（如包变更）把预览值写进了 config，这里一并写回
+        atomStore.set(eqStateAtom, before);
+        this.#commit();
+    }
+
+    selectEqPreset(presetId: string): void {
+        const preset = this.#preset(presetId);
+        if (!this.#available() || !preset || preset.kind !== 'eq') {
+            return;
+        }
+        const eq = atomStore.get(eqStateAtom);
+        // 内置预设就是一条 10 段曲线；音效包的预设不是，曲线保持原样（画曲线用 useEqCurve）
+        const next: EqState = {
+            gains: [...(builtinEqCurve(presetId) ?? eq.gains)],
+            presetId,
+        };
+        // 自定义 → 预设：快照当前曲线，切回自定义时恢复
+        const snapshot = eq.presetId === undefined ? eq.gains : eq.customGains;
+        if (snapshot) next.customGains = [...snapshot];
+        atomStore.set(eqStateAtom, next);
+        this.#commit(true);
+    }
+
+    selectEqCustom(): void {
+        const eq = atomStore.get(eqStateAtom);
+        if (!this.#available() || eq.presetId === undefined) {
+            return;
+        }
+        atomStore.set(
+            eqStateAtom,
+            customEq(eq.customGains ?? eq.gains, eq.customGains),
         );
-        this.#commitGains(gains);
-        this.#presetUnsynced = false;
-        atomStore.set(equalizerPresetAtom, name);
-        this.#config.set('audioEffect.eqPreset', name);
+        this.#commit(true);
     }
 
-    /** 切回自定义：恢复自定义槽曲线（无有效快照则全 0）；与选预设同规则，关闭时自动开启 */
-    applyEqualizerCustom(): Promise<void> {
-        const meta = atomStore.get(equalizerBandMetaAtom);
-        if (meta.length === 0) {
-            return Promise.resolve();
+    #editEqBand(index: number, db: number, commit: boolean): void {
+        if (
+            !this.#available() ||
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= GRAPHIC_EQ.freqs.length ||
+            !Number.isFinite(db)
+        ) {
+            return;
         }
-        // 代次先行：作废可能在途的预设回读（其 eqUsePreset 已写脏原生，下面逐段重申即可覆盖）
-        this.#editSeq++;
-        const gains =
-            atomStore.get(equalizerPresetAtom) === null
-                ? // 已是自定义态：曲线就是用户眼前这条，不动它，只重申到原生
-                  atomStore.get(equalizerGainsAtom).slice()
-                : this.#restoreCustomGains(meta);
-        this.#commitGains(gains);
-        this.#dropPreset();
-        if (this.#turnOnIfOff()) {
-            audioEngine.eqSetEnabled(true).catch(() => {});
-        }
-        return this.#postAllGains(gains);
+        const eq = atomStore.get(eqStateAtom);
+        const gains = [...eq.gains];
+        gains[index] = clamp(db, GRAPHIC_EQ.minGain, GRAPHIC_EQ.maxGain);
+        // 在预设上拖动 = 以眼前的曲线为起点转成自定义（快照槽不动）
+        atomStore.set(eqStateAtom, customEq(gains, eq.customGains));
+        this.#afterEdit(commit, true);
     }
 
-    resetEqualizer(): Promise<void> {
-        const meta = atomStore.get(equalizerBandMetaAtom);
-        if (meta.length === 0) {
-            return Promise.resolve();
+    // —— 音效 ——
+
+    selectEffect(presetId: string | null): void {
+        if (!this.#available()) {
+            return;
         }
-        this.#editSeq++;
-        const gains = meta.map(() => 0);
-        this.#commitGains(gains);
-        this.#dropPreset();
-        // 开关状态不变；各段归零同步 post
-        return this.#postAllGains(gains);
+        const { knobs } = atomStore.get(effectStateAtom);
+        if (presetId === null) {
+            atomStore.set(effectStateAtom, { knobs });
+            this.#commit();
+            return;
+        }
+        const preset = this.#preset(presetId);
+        if (!preset || preset.kind !== 'effect') {
+            return;
+        }
+        atomStore.set(effectStateAtom, { presetId, knobs });
+        this.#commit();
+    }
+
+    previewKnob(knobId: string, value: number): void {
+        this.#editKnob(knobId, value, false);
+    }
+
+    commitKnob(knobId: string, value: number): void {
+        this.#editKnob(knobId, value, true);
+    }
+
+    resetKnobs(): void {
+        const effect = atomStore.get(effectStateAtom);
+        const presetId = effect.presetId;
+        if (!this.#available() || !presetId || !effect.knobs[presetId]) {
+            return;
+        }
+        const knobs = { ...effect.knobs };
+        delete knobs[presetId];
+        atomStore.set(effectStateAtom, { presetId, knobs });
+        this.#commit();
+    }
+
+    #editKnob(knobId: string, value: number, commit: boolean): void {
+        const effect = atomStore.get(effectStateAtom);
+        const presetId = effect.presetId;
+        const preset = presetId ? this.#preset(presetId) : undefined;
+        if (
+            !this.#available() ||
+            !presetId ||
+            !preset ||
+            !Number.isFinite(value)
+        ) {
+            return;
+        }
+        if (!preset.knobs.some(k => k.id === knobId)) {
+            return;
+        }
+        const knobs = {
+            ...effect.knobs,
+            [presetId]: {
+                ...effect.knobs[presetId],
+                [knobId]: clamp(value, 0, 1),
+            },
+        };
+        atomStore.set(effectStateAtom, { presetId, knobs });
+        this.#afterEdit(commit);
+    }
+
+    // —— 导入 / 导出 / 删除 ——
+
+    prepareImport(
+        uri: string,
+        fileName?: string,
+    ): Promise<PrepareImportResult> {
+        return this.#imports.prepareImport(uri, fileName);
+    }
+
+    pickAndPrepareImport(): Promise<PrepareImportResult | undefined> {
+        return this.#imports.pickAndPrepareImport();
+    }
+
+    confirmImport(token: string): Promise<ConfirmImportResult> {
+        return this.#imports.confirmImport(token);
+    }
+
+    cancelImport(token: string): Promise<void> {
+        return this.#imports.cancelImport(token);
+    }
+
+    importFromLink(url: string): Promise<void> {
+        return this.#imports.importFromLink(url);
+    }
+
+    dismissPendingImport(id?: number): Promise<void> {
+        return this.#imports.dismissPendingImport(id);
+    }
+
+    deletePack(packId: string): Promise<void> {
+        return this.#imports.deletePack(packId);
+    }
+
+    exportEq(name: string): Promise<string> {
+        const eq = atomStore.get(eqStateAtom);
+        const preset = eq.presetId ? this.#preset(eq.presetId) : undefined;
+        return writeExport(eqExportSource(eq.gains, preset, name), name);
+    }
+
+    exportPreset(presetId: string, name: string): Promise<string> {
+        const preset = this.#preset(presetId);
+        if (!preset) {
+            return Promise.reject(new Error(`未知预设：${presetId}`));
+        }
+        const values = atomStore.get(effectStateAtom).knobs;
+        return writeExport(withCurrentKnobs(preset, values), name);
+    }
+
+    getStats(): Promise<AudioEffectStats | undefined> {
+        return this.#available()
+            ? this.#engine.stats()
+            : Promise.resolve(undefined);
+    }
+
+    /** 等链同步落定（测试用） */
+    whenSynced(): Promise<void> {
+        return this.#engine.idle();
+    }
+
+    // —— 内部 ——
+
+    #available(): boolean {
+        return atomStore.get(availableAtom);
+    }
+
+    #preset(id: string): EffectPreset | undefined {
+        return atomStore.get(catalogAtom).presets.get(id);
     }
 
     /**
-     * 整条曲线逐段同步 post 原生；全部段确认写入、且期间没有新的分叉才清除待同步标记，
-     * 任一段失败则保留（置上）标记，下次单段编辑再整条重申
+     * 取内置音效清单（兼作引擎探测）；取不到时目录保持原样
+     * 启动后从「未知」恢复为有效：按能力复核当初没核对内置音效的包列表，并把当前选择重新同步给原生
      */
-    async #postAllGains(gains: readonly number[]): Promise<void> {
-        const seq = ++this.#syncSeq;
-        const results = await Promise.all(
-            atomStore
-                .get(equalizerBandMetaAtom)
-                .map(m => this.#writeBand(m.index, gains[m.index] ?? 0)),
-        );
-        if (results.every(Boolean) && seq === this.#syncSeq) {
-            this.#presetUnsynced = false;
+    async #loadBuiltins(): Promise<void> {
+        const wasUnknown = !this.#engine.support;
+        const effects = await this.#engine.loadBuiltins();
+        const support = this.#engine.support;
+        if (!effects || !support) {
+            return;
+        }
+        atomStore.set(builtinEffectsAtom, effects);
+        if (wasUnknown && this.#settled) {
+            await this.#packs.revalidate(support).catch(() => false);
+            this.#afterPacksChanged();
         }
     }
 
-    /**
-     * 写一段到原生，返回是否确认写入：原生没写成会 reject，桥同步抛错也归入失败
-     * 失败即置待同步标记，原生曲线可能与界面不一致，下次单段编辑整条重申
-     */
-    async #writeBand(index: number, gain: number): Promise<boolean> {
-        try {
-            await audioEngine.eqSetBandGain(index, gain);
-            return true;
-        } catch {
-            this.#presetUnsynced = true;
-            return false;
+    #chain(): EffectChain {
+        return atomStore.get(chainAtom);
+    }
+
+    #push(): void {
+        this.#engine.push(this.#chain());
+    }
+
+    /** 落库 + 整链同步；eqExplicit = 用户显式提交了均衡器（eq 一定写） */
+    #commit(eqExplicit = false): void {
+        this.#selection.persist(eqExplicit);
+        this.#push();
+    }
+
+    /** 拖动中只发参数差；松手落库并整链同步（增益余量等随之落定） */
+    #afterEdit(commit: boolean, eqExplicit = false): void {
+        if (commit) {
+            this.#commit(eqExplicit);
+        } else {
+            this.#engine.preview(this.#chain());
         }
     }
 
-    // —— 同步提交助手（atom 镜像 + config 落库）——
-
-    /** 读自定义槽：段数不符（换设备）/ 非数组则全 0；个别非法值按 normalizeGain 归 0 */
-    #restoreCustomGains(meta: readonly EqualizerBandMeta[]): number[] {
-        const saved = this.#config.get('audioEffect.eqCustomGains');
-        if (!Array.isArray(saved) || saved.length !== meta.length) {
-            return meta.map(() => 0);
-        }
-        return meta.map((m, i) =>
-            normalizeGain(saved[i], m.minGain, m.maxGain),
-        );
+    /** 外部写了选择键（如备份恢复）：重新读回并同步原生 */
+    #onExternalChange(): void {
+        this.#selection.read();
+        reconcileSelection(id => this.#preset(id), this.#packsKnown);
+        this.#commit();
     }
 
-    #commitGains(gains: number[]): void {
-        atomStore.set(equalizerGainsAtom, gains);
-        this.#config.set('audioEffect.eqGains', gains);
-    }
-
-    /** 手动改动 → 退预设高亮转自定义（幂等） */
-    #dropPreset(): void {
-        if (atomStore.get(equalizerPresetAtom) !== null) {
-            atomStore.set(equalizerPresetAtom, null);
-            this.#config.set('audioEffect.eqPreset', undefined);
-        }
-    }
-
-    /** 关闭态 → 置开启（返回是否翻转，供调用方决定要不要 post 原生）；幂等 */
-    #turnOnIfOff(): boolean {
-        if (atomStore.get(equalizerEnabledAtom)) {
-            return false;
-        }
-        atomStore.set(equalizerEnabledAtom, true);
-        this.#config.set('audioEffect.eqEnabled', true);
-        return true;
-    }
-
-    // —— 原生 query 包裹：桥错误 / 不支持时回空，供上层降级 ——
-
-    async #getBands() {
-        try {
-            return await audioEngine.eqGetBands();
-        } catch {
-            return [];
-        }
-    }
-
-    async #getPresets(): Promise<string[]> {
-        try {
-            return await audioEngine.eqGetPresets();
-        } catch {
-            return [];
-        }
+    #afterPacksChanged(): void {
+        atomStore.set(installedPacksAtom, this.#packs.packs);
+        this.#packsKnown = this.#packs.complete;
+        reconcileSelection(id => this.#preset(id), this.#packsKnown);
+        // 被覆盖的包里预设内容可能变了：整链重算，与原生一致时 push 会跳过
+        this.#commit();
     }
 }
 
 /** 裸对象 live-binding，UX 直接 audioEffect.xxx；由 app/container 装配 */
-export let audioEffect: IAudioEffect;
+let audioEffect: IAudioEffect;
 
 /** 仅 app/container 调：装配 audioEffect 单例 */
-export function provideAudioEffect(instance: IAudioEffect): void {
+function provideAudioEffect(instance: IAudioEffect): void {
     audioEffect = instance;
 }
 
+export { AudioEffect, audioEffect, provideAudioEffect };
 export {
-    useEqualizerAvailable,
-    useEqualizerBands,
-    useEqualizerEnabled,
-    useEqualizerPreset,
-    useEqualizerPresets,
+    useAudioEffectActive,
+    useAudioEffectAvailable,
+    useCurrentEffect,
+    useCurrentEffectId,
+    useCurrentEffectPreset,
+    useEffectPresets,
+    useEqBandGain,
+    useEqCurve,
+    useEqGains,
+    useEqPresetCurve,
+    useEqPresetId,
+    useEngineStatus,
+    useEqPresets,
+    useInstalledPacks,
+    useKnobValue,
+    usePendingImport,
 } from './hooks';
-
-export type { IAudioEffect, EqualizerBand, EqualizerBandMeta } from './types';
+export { FLAT_EQ_PRESET_ID } from './catalog';
+export { GRAPHIC_EQ } from './spec/limits';
+export { frequencyGrid } from './spec/response';
+export type {
+    AudioEffectStats,
+    ConfirmImportResult,
+    CurrentEffect,
+    CurrentEffectPreset,
+    EngineStatus,
+    IAudioEffect,
+    ImportErrorCode,
+    ImportPreview,
+    InstalledPackSummary,
+    KnobView,
+    PackSource,
+    PendingImport,
+    PrepareImportResult,
+    PresetSummary,
+} from './types';
+export type { PresetDropReason } from './spec/types';

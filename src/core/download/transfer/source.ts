@@ -5,6 +5,7 @@
  * 插件是第三方 JS，故本模块只做归一化与逐档回退；**超时由调度方负责**（唯一超时所有者）
  */
 import { cloneJson } from '@/utils/json';
+import { pickLoudness } from '@/utils/loudness';
 import { isQualityKey, QUALITY_KEYS } from '@/utils/media';
 
 import type { DownloadSource } from './types';
@@ -88,7 +89,7 @@ function normalizeSource(
 
     // 采信插件声明的实际命中音质（校验属于 QualityKey），否则回退请求档
     const resolvedQuality = isQualityKey(ms?.quality) ? ms.quality : requested;
-    return { url, headers, resolvedQuality };
+    return { url, headers, resolvedQuality, ...pickLoudness(ms) };
 }
 
 /** 是否可下载的 http(s) progressive 直链：http(s) scheme + 后缀非 HLS/DASH（剥 query/fragment 后判） */

@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
+import { useOpenAudioEffect } from '@/widgets/hooks/useOpenAudioEffect';
 import { showMusicItemOptionsPanel } from '@/widgets/overlays/MusicItemOptionsPanel';
 import {
     formatPlaybackRate,
@@ -34,6 +34,7 @@ export const CoverTools = memo(function CoverToolsBase() {
         requestDownload,
         supportsComment,
     } = useNowPlayingSongTools();
+    const openAudioEffect = useOpenAudioEffect();
 
     const startDownload = useCallback(() => {
         if (currentMusic) {
@@ -115,9 +116,9 @@ export const CoverTools = memo(function CoverToolsBase() {
             {eqAvailable ? (
                 <ToolButton
                     icon="sliders-vertical"
-                    label={t('equalizerPanel.title')}
-                    accessibilityLabel={t('equalizerPanel.title')}
-                    onPress={() => showEqualizerPanel()}
+                    label={t('musicDetail.tools.audioEffect')}
+                    accessibilityLabel={t('media.audioEffect.title')}
+                    onPress={openAudioEffect}
                 />
             ) : (
                 <ToolButton

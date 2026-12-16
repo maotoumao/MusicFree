@@ -8,7 +8,7 @@
 import { useCallback } from 'react';
 
 import { showToast } from '@/components/overlay';
-import { useEqualizerAvailable } from '@/core/audioEffect';
+import { useAudioEffectAvailable } from '@/core/audioEffect';
 import { isDownloadSupported } from '@/core/download';
 import { useHasLocalFile } from '@/core/mediaMeta';
 import {
@@ -34,7 +34,7 @@ export interface NowPlayingSongTools {
     toggleFavorite: () => void;
     quality: QualityKey;
     rate: number;
-    /** 均衡器可用时倍速让位给它（倍速改由「更多」面板给出） */
+    /** 音效可用时倍速让位给它（倍速改由「更多」面板给出） */
     eqAvailable: boolean;
     /** 本地来源：无插件音源，下载与音质都无从谈起 */
     isLocal: boolean;
@@ -51,7 +51,7 @@ export function useNowPlayingSongTools(): NowPlayingSongTools {
     const isFavorited = useIsFavorite(currentMusic ?? NO_REF);
     const quality = usePreferredQuality();
     const rate = usePlaybackRate();
-    const eqAvailable = useEqualizerAvailable();
+    const eqAvailable = useAudioEffectAvailable();
     const plugin = usePlugin(currentMusic?.platform ?? '');
     const supportsComment =
         currentMusic != null &&

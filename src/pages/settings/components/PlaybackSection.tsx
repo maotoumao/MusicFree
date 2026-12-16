@@ -1,7 +1,8 @@
+import { useNavigation } from '@react-navigation/native';
+
 import { Section } from '@/components/ui/Section';
 import { useT } from '@/i18n';
-import { useEqualizerSummary } from '@/widgets/hooks/useEqualizerSummary';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
+import { useAudioEffectSummary } from '@/widgets/hooks/useAudioEffectSummary';
 
 import { ActionRow, ChoiceRow, SwitchRow } from './SettingRows';
 
@@ -21,11 +22,12 @@ const QUALITY_ORDER: readonly QualityKey[] = [
 /**
  * 播放分区：联网与续播行为、失败处置、音质与回退，末尾挂音效入口
  * 音效行恒可点：设备是否支持要等 audioEffect.setup 探测完才知道，
- * 早于探测完成时按不支持渲染会说谎；不支持的解释由面板自己给
+ * 早于探测完成时按不支持渲染会说谎；不支持的解释由音效页自己给
  */
 export function PlaybackSection() {
     const t = useT();
-    const equalizerSummary = useEqualizerSummary();
+    const navigation = useNavigation();
+    const audioEffectSummary = useAudioEffectSummary();
     return (
         <Section title={t('settings.playback.section')}>
             <SwitchRow
@@ -94,9 +96,9 @@ export function PlaybackSection() {
                 ]}
             />
             <ActionRow
-                label={t('equalizerPanel.title')}
-                value={equalizerSummary}
-                onPress={() => showEqualizerPanel()}
+                label={t('media.audioEffect.title')}
+                value={audioEffectSummary}
+                onPress={() => navigation.navigate('AudioEffect')}
             />
         </Section>
     );

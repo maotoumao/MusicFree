@@ -173,6 +173,9 @@ dependencies {
     // 音频 tag 读写引擎（TagLib + JNI + AudioTagStore，RN-free 库模块）
     implementation project(':audiotags')
 
+    // 音效引擎（预编译 libaudiofx.so + Kotlin 绑定，RN-free 库模块）；播放管线接入在 app 的 audio/fx
+    implementation project(':audiofx')
+
     // Media3 (ExoPlayer + MediaSession)。
     def media3Version = "1.10.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")

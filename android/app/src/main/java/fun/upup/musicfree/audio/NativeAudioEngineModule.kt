@@ -6,6 +6,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.annotations.ReactModule
+import `fun`.upup.musicfree.audio.fx.AudioFx
+import `fun`.upup.musicfree.audiofx.FxNative
 import `fun`.upup.musicfree.specs.NativeAudioEngineSpec
 
 /** NativeAudioEngineSpec 由 codegen 生成，首次 build 后才存在。命令委托 AudioEngine，事件转发到 JS。 */
@@ -207,48 +209,50 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         AudioEngine.removeCache(slot.cacheKey) { promise.resolve(null) }
     }
 
-    override fun eqGetBands(promise: Promise) {
-        AudioEngine.eqGetBands { bands ->
-            val arr = Arguments.createArray()
-            bands.forEach { b ->
-                val m = Arguments.createMap()
-                m.putInt("index", b.index)
-                m.putInt("centerFreq", b.centerFreq)
-                m.putInt("gain", b.gain)
-                m.putInt("minGain", b.minGain)
-                m.putInt("maxGain", b.maxGain)
-                arr.pushMap(m)
-            }
-            promise.resolve(arr)
-        }
-    }
-
-    override fun eqSetBandGain(index: Double, millibel: Double, promise: Promise) {
-        // 非法参数截断后可能写错频段却报成功：直接 reject
-        if (!index.isFinite() || index < 0 || index % 1.0 != 0.0 || !millibel.isFinite()) {
-            promise.reject(ERR_EQ_ARG, "invalid equalizer band $index / gain $millibel")
+    override fun fxSetChain(chainJson: String, promise: Promise) {
+        if (!AudioFx.available) {
+            promise.reject(ERR_FX_UNAVAILABLE, "audio effect library unavailable")
             return
         }
-        // 没写成（不支持 / 序号越界 / 设备抛错）就 reject：JS 据此知道原生曲线可能与界面不一致
-        AudioEngine.eqSetBandGain(index.toInt(), millibel.toInt()) { written ->
-            if (written) promise.resolve(null) else promise.reject(ERR_EQ_WRITE, "equalizer band $index not written")
+        AudioFx.setChain(chainJson) { error ->
+            when (error) {
+                null -> promise.resolve(null)
+                FxNative.UNLICENSED -> promise.reject(ERR_FX_UNLICENSED, "unofficial package: audio effects disabled")
+                else -> promise.reject(ERR_FX_CHAIN, error)
+            }
         }
     }
 
-    override fun eqSetEnabled(enabled: Boolean, promise: Promise) {
-        AudioEngine.eqSetEnabled(enabled) { promise.resolve(null) }
+    override fun fxSetParam(nodeId: String, param: String, value: Double) {
+        AudioFx.setParam(nodeId, param, value)
     }
 
-    override fun eqGetPresets(promise: Promise) {
-        AudioEngine.eqGetPresets { presets ->
-            val arr = Arguments.createArray()
-            presets.forEach { arr.pushString(it) }
-            promise.resolve(arr)
+    override fun fxGetBuiltins(promise: Promise) {
+        if (!AudioFx.available) {
+            promise.reject(ERR_FX_UNAVAILABLE, "audio effect library unavailable")
+            return
+        }
+        AudioFx.getBuiltins { json, error ->
+            when {
+                json != null -> promise.resolve(json)
+                error == FxNative.UNLICENSED -> promise.reject(ERR_FX_UNLICENSED, "unofficial package: audio effects disabled")
+                else -> promise.reject(ERR_FX_BUILTINS, error)
+            }
         }
     }
 
-    override fun eqUsePreset(name: String, promise: Promise) {
-        AudioEngine.eqUsePreset(name) { promise.resolve(null) }
+    override fun fxGetStats(promise: Promise) {
+        val s = AudioFx.takeStats()
+        val m = Arguments.createMap()
+        m.putBoolean("active", s.active)
+        m.putInt("sampleRate", s.sampleRate)
+        m.putInt("channels", s.channels)
+        m.putDouble("framesProcessed", s.framesProcessed.toDouble())
+        m.putDouble("inputPeak", s.inputPeak)
+        m.putDouble("outputPeak", s.outputPeak)
+        m.putDouble("inputRms", s.inputRms)
+        m.putDouble("outputRms", s.outputRms)
+        promise.resolve(m)
     }
 
     override fun onStateChanged(state: String) {
@@ -382,8 +386,17 @@ class NativeAudioEngineModule(private val reactContext: ReactApplicationContext)
         private const val ENGINE_NAME = "MusicFreeAudio"
         private const val ENGINE_VERSION = "1.0.0"
         private const val ERR_BAD_ITEM = "E_BAD_ITEM"
-        private const val ERR_EQ_WRITE = "E_EQ_WRITE"
-        private const val ERR_EQ_ARG = "E_EQ_ARG"
+        private const val ERR_FX_CHAIN = "E_FX_CHAIN"
+        private const val ERR_FX_BUILTINS = "E_FX_BUILTINS"
+
+        /** 原生音效库缺失或加载失败：fxSetChain / fxGetBuiltins 以此 reject，fxSetParam 忽略，fxGetStats.active=false */
+        private const val ERR_FX_UNAVAILABLE = "E_FX_UNAVAILABLE"
+
+        /**
+         * 安装包签名不是官方证书时 fxSetChain / fxGetBuiltins 的 reject 码（此时引擎永久直通、fxGetStats.active=false）
+         * 签名校验在预编译引擎的 JNI 层实现（建引擎与换链时校验，结果缓存）；JS 侧据此提示「当前安装包不支持音效」
+         */
+        const val ERR_FX_UNLICENSED = "E_FX_UNLICENSED"
         private const val ERR_STOPPED = "E_STOPPED"
     }
 }

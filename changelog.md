@@ -6,10 +6,19 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 新增音效设置（仅 Android），从播放设置或播放页进入，播放页可快速切换
+- 支持 10 段均衡器（12 种预设）和 11 种可调的内置音效
+- 支持导入、导出和分享音效包，可从文件或链接导入，也支持 APO 参数和 WAV
+
 ### 变更
 
 - 更新说明在条目左侧显示分类标签，条目间距也加大了。
 - 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
+- 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
+- 调整了音译歌词按钮的图标
+- 整体播放音量调低了约 3 dB，开关音效时音量基本不变
 
 ### 修复
 
@@ -27,11 +36,22 @@
 - 补全类型前缀并去重，应用内说明不再带末尾 issue 号。
 - 新增「开发者」小节，仅入更新日志和 Release，不进弹窗；纯开发者版可发版。
 - 发布时对超过中文 40 字或英文 100 字符的条目发出非阻塞警告。
+- 新增自研 DSP 音效引擎，Android 随包提供预编译 `.so`；音效包 `.mfeffect` 为 ZIP，内含 `manifest.json` 和 WAV 文件。
+- 插件协议 `MediaSource` 新增可选字段 `loudness`（积分响度 LUFS，接收 −70～0）和 `peak`（峰值 dBFS，接收 −60～+6），`getMediaSource` 返回值与 `source[quality]` 内嵌均可提供，越界或非有限数按未知处理；目前只校验并随解析结果透传，暂无消费方。
+
+### Added
+
+- Sound effect settings (Android only), from Playback settings or Now Playing, with a quick panel
+- 10-band EQ with 12 presets, plus 11 adjustable built-in effects
+- Import, export, and share effect packs from files or links, including Equalizer APO files and WAVs
 
 ### Changed
 
 - Update notes show category tags on the left and leave more space between entries.
 - The desktop lyrics card now has larger font size options (#750)
+- The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
+- New icon for the romanization lyrics button
+- Playback volume is about 3 dB lower overall and stays about the same with effects on or off
 
 ### Fixed
 
@@ -49,6 +69,8 @@
 - Tag every entry, dedupe type words, and drop trailing issue refs from in-app notes.
 - Add Developers section: changelog and GitHub Release only, not app dialog; dev-only releases work.
 - Warn without blocking release when entries exceed 40 Chinese or 100 English characters.
+- The in-house DSP engine ships as a prebuilt Android `.so`. `.mfeffect` packs are ZIPs with `manifest.json` and WAV files.
+- Plugin protocol: `MediaSource` gains optional `loudness` (integrated LUFS, accepted −70 to 0) and `peak` (dBFS, accepted −60 to +6), from `getMediaSource` or embedded `source[quality]`. Out-of-range or non-finite values count as unknown. For now they are only validated and carried through resolved sources; nothing consumes them yet.
 
 ## [1.0.1] - 2026-12-06
 

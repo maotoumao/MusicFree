@@ -155,7 +155,10 @@ it('译文、音译都有：竖排，音译在上、翻译在下', () => {
     mockLyric.hasRomanization = true;
     const list = toggles(2);
     expect(list.map(toggle => toggle.label)).toEqual([ROMANIZATION, TRANSLATE]);
-    expect(list.map(toggle => toggle.icon)).toEqual(['speech', 'languages']);
+    expect(list.map(toggle => toggle.icon)).toEqual([
+        'romanization',
+        'languages',
+    ]);
     // 竖排 = 不改主轴方向（RN 默认 column）
     expect(group().style.flexDirection ?? 'column').toBe('column');
 });
@@ -171,7 +174,7 @@ it('只有音译：只出现音译这一个', () => {
     mockLyric.hasRomanization = true;
     const list = toggles(1);
     expect(list.map(toggle => toggle.label)).toEqual([ROMANIZATION]);
-    expect(list[0]?.icon).toBe('speech');
+    expect(list[0]?.icon).toBe('romanization');
 });
 
 it('贴右下并按圆底对齐：圆底右缘落在画布右缘、离画布底 space.md，只剩一个时也贴下', () => {
@@ -209,12 +212,12 @@ it('命中壳 44、圆底 36 居中：触控区达标且两个壳紧挨，圆底
     expect(group().style.padding).toBeUndefined();
 });
 
-it('字形与工具行同档，speech 放大一成做光学补偿', () => {
+it('两个字形都与工具行同档（20）', () => {
     mockLyric.hasTranslation = true;
     mockLyric.hasRomanization = true;
     const [romanization, translate] = toggles(2);
     expect(translate?.glyphSize).toBe(20);
-    expect(romanization?.glyphSize).toBe(22);
+    expect(romanization?.glyphSize).toBe(20);
 });
 
 it('关着：空心发丝圈、次级色字形、checked 为 false（读屏仍按开关报「未选中」）', () => {
