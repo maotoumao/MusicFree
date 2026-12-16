@@ -9,6 +9,7 @@
  * - 旧键保留不删（wire 冻结），以后不再读
  * 读写抛错就整体跳过、不写标记、返回 false，下次启动重试；调用方这次启动也不得写 audioEffect.eq
  */
+import { FLAT_EQ_PRESET_ID } from './catalog';
 import { flatGains } from './persisted';
 import { normalizeGraphicGains } from './spec/compose';
 import { GRAPHIC_EQ } from './spec/limits';
@@ -22,8 +23,8 @@ const LEGACY_FREQS = [60, 230, 910, 3600, 14000] as const;
 
 /** AOSP 预设名（小写）→ 内置预设 id */
 const AOSP_PRESETS: Record<string, string> = {
-    normal: 'builtin/flat',
-    flat: 'builtin/flat',
+    normal: FLAT_EQ_PRESET_ID,
+    flat: FLAT_EQ_PRESET_ID,
     classical: 'builtin/classical',
     dance: 'builtin/dance',
     folk: 'builtin/folk',

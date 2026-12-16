@@ -39,6 +39,12 @@ const effectStateAtom = atom<EffectState>({ knobs: {} });
 
 const currentEffectIdAtom = atom(get => get(effectStateAtom).presetId ?? null);
 
+/**
+ * 「按住对比」旁路中：只在运行时把均衡器当平直发链，不落库；任何落库改动或拖动都会结束它
+ * 界面据此显示对比态（别处落库清掉旁路时按钮跟着复原）
+ */
+const eqBypassedAtom = atom(false);
+
 /** 已安装音效包 */
 const installedPacksAtom = atom<readonly InstalledPack[]>([]);
 
@@ -60,6 +66,7 @@ export {
     availableAtom,
     currentEffectIdAtom,
     eqBandGainAtoms,
+    eqBypassedAtom,
     eqPresetIdAtom,
     builtinEffectsAtom,
     engineStatusAtom,

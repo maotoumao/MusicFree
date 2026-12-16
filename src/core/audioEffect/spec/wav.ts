@@ -2,8 +2,8 @@
  * wav 头校验（契约 §5.3）：声道 1 / 2 / 4、采样率 8 kHz..192 kHz、PCM16 / PCM24 / Float32、时长 ≤ 4 s
  * 只看 RIFF 头里的 fmt / data 块，不解码样本；解码时的复核由原生 / Web Audio 负责
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { PACK_LIMITS } from './limits';
 

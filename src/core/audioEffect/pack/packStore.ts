@@ -4,7 +4,7 @@
  * - fx/ir/<sha1>.wav 多包共享：删包 / 覆盖时只删已无人引用的
  * - 所有写操作串行（install / remove 不交错）
  * - 覆盖安装是「先放新、再提交索引、最后清旧」：任何一步失败旧版本都还在
- * - IR 先移到 fx/ir 下的临时名、核对大小后再改名：fx/ir/<sha1>.wav 只要存在就是完整的
+ * - IR 先移到 fx/ir 下的临时名、核对大小后再改名；已存在的 fx/ir/<sha1>.wav 大小不符就重放覆盖
  */
 import {
     exists,
@@ -63,11 +63,12 @@ async function removeQuietly(path: string): Promise<void> {
 
 /**
  * 一个 IR 落到 fx/ir/<sha1>.wav：先移到同目录的临时名（可能跨文件系统，是复制）、核对大小，再同目录改名
- * 目标已存在就不动（内容按 sha1 寻址，存在即完整）
+ * 目标已存在且大小对得上才跳过：moveFile 改名失败会退成复制，进程被杀可能留下截断文件
+ * 大小不符不先删目标（同一 sha1 可能被别的已安装包引用，删了会留空窗），靠最后的改名直接覆盖
  */
 async function placeIr(ir: ExtractedIr, name: string): Promise<void> {
     const dest = irFilePath(name);
-    if (await exists(dest)) {
+    if ((await exists(dest)) && (await stat(dest)).size === ir.size) {
         return;
     }
     const temp = `${dest}.partial`;

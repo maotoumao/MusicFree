@@ -8,15 +8,15 @@
 
 ### 新增
 
-- 新增音效页（仅 Android），带总开关，入口在播放设置和播放页工具菜单
-- 支持 10 段均衡器（12 种预设，可自定义）和 11 种可调的内置音效
-- 支持导入、导出和分享音效包，可从链接导入，也支持 APO 参数和单个 WAV
+- 新增音效设置（仅 Android），从播放设置或播放页进入，播放页可快速切换
+- 支持 10 段均衡器（12 种预设，可撤销、按住对比）和 11 种可调的内置音效
+- 支持导入、导出和分享音效包，可从文件或链接导入，也支持 APO 参数和 WAV
 
 ### 变更
 
 - 更新说明在条目左侧显示分类标签，条目间距也加大了。
 - 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
-- 系统均衡器换成了新的音效页，原来的均衡器设置会自动保留
+- 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
 
 ### 修复
 
@@ -37,15 +37,15 @@
 
 ### Added
 
-- Android-only effects page with a master switch, in Playback settings and the Now Playing tools
-- 10-band EQ with 12 presets and custom curves, plus 11 adjustable built-in effects
-- Import, export, and share effect packs. Import from links, Equalizer APO files, or a single WAV
+- Sound effect settings (Android only), from Playback settings or Now Playing, with a quick panel
+- 10-band EQ with 12 presets, undo, and hold to compare, plus 11 adjustable built-in effects
+- Import, export, and share effect packs from files or links, including Equalizer APO files and WAVs
 
 ### Changed
 
 - Update notes show category tags on the left and leave more space between entries.
 - The desktop lyrics card now has larger font size options (#750)
-- The system equalizer is replaced by the new effects page, and your EQ settings carry over
+- The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
 
 ### Fixed
 

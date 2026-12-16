@@ -3,8 +3,8 @@
  * 规则：越界夹紧；缺失补默认；类型错 / 非有限数 → 该节点无效；未知字段忽略
  * 只读需要的字段、长度先判再遍历，复杂度与输入线性；getter 抛错按无效处理
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import {
     BUILTIN_NODE,

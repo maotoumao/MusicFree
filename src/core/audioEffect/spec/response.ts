@@ -2,8 +2,8 @@
  * 频响计算：RBJ Audio EQ Cookbook 系数（与 C++ 参考实现、Web Audio 规范附录同源）、
  * 单段 / 多段幅频响应、增益余量用的最大正增益（契约 §2、§4）
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { RESPONSE_SAMPLE_RATE } from './limits';
 

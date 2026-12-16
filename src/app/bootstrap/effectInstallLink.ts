@@ -3,7 +3,10 @@
  * deepLinkHandler 只负责收事件；这里取出地址交给 core 下载并解析，导入确认由界面按 pendingImport 弹出
  * 网页能随手拼出这种链接，所以只下载、解析，不会静默装上：落盘必须等用户在确认里点头（confirmImport）
  */
+import { showToast } from '@/components/overlay';
 import { audioEffect } from '@/core/audioEffect';
+import { t } from '@/i18n';
+import { normalizeHttpUrl } from '@/utils/url';
 
 const EFFECT_URL_PREFIX = 'musicfree://effect/';
 
@@ -28,9 +31,15 @@ export function parseEffectInstallLink(url: string): string {
     }
 }
 
-/** 交给 core：下载、解析，结果进 pendingImport；core 内部恒 resolve */
+/**
+ * 交给 core：下载、解析，结果进 pendingImport；core 内部恒 resolve
+ * 参数不是 http(s) 地址时是链接本身坏了：就地提示链接无效，不走 core 那句「不是有效的音效包」
+ */
 export function scheduleEffectInstallLink(url: string): void {
-    audioEffect
-        .importFromLink(parseEffectInstallLink(url))
-        .catch(() => undefined);
+    const target = normalizeHttpUrl(parseEffectInstallLink(url));
+    if (!target) {
+        showToast(t('audioEffect.pack.linkPrompt.invalid'), { type: 'error' });
+        return;
+    }
+    audioEffect.importFromLink(target).catch(() => undefined);
 }

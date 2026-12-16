@@ -1,8 +1,8 @@
 /**
  * 按内容生成的包 id（APO 文本 / 单个 wav / 导出）：同一份内容重复导入会覆盖而不是多出一个
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 
 /**

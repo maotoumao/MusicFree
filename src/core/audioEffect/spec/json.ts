@@ -2,8 +2,8 @@
  * 有界的 JSON 解析：先按 UTF-8 字节数与嵌套深度扫一遍再 JSON.parse，挡住超大文本与病态嵌套
  * 一遍线性扫描；开头的 UTF-8 BOM 去掉（Windows 记事本保存的文件常带它，JSON.parse 不认）
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 type BoundedJsonResult =
     | { ok: true; value: unknown }

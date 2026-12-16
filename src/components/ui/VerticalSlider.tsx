@@ -1,6 +1,6 @@
 /**
  * 通用竖向滑杆：垂直拖动调值（顶 = max、底 = min），支持受控值、step 吸附、双极填充（baseline）、
- * 命中区 ≥44dp 与无障碍调节。纯 UI，颜色默认取自 token
+ * 命中区 ≥44dp、双击回调与无障碍调节；拇指可选圆点或药丸（推子）。纯 UI，颜色默认取自 token
  * 与横向 Slider 并列；因坐标轴与双极填充差异，交互逻辑自持、不复用横向播放条内核 useSlider
  */
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -18,13 +18,27 @@ import {
     useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
+    interpolateColor,
     useAnimatedStyle,
     useSharedValue,
     withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { layout, radius as radiusTokens, useColors } from '@/design';
+import {
+    borderWidth,
+    elevation,
+    layout,
+    radius as radiusTokens,
+    space,
+    useColors,
+} from '@/design';
+
+import {
+    panMinDistance,
+    runSliderA11yAction,
+    sliderA11yActions,
+} from './verticalSliderInput';
 
 /** 视觉常量（无对应 token） */
 const TRACK_THICKNESS = 4;
@@ -32,6 +46,13 @@ const THUMB_SIZE = 18;
 const DEFAULT_HEIGHT = 160;
 /** 基准线比轨道两侧各宽出的量 */
 const BASELINE_OVERHANG = 10;
+/** 药丸拇指（推子）尺寸：横宽竖窄，中间一道短横线 */
+const PILL_WIDTH = space.xl;
+const PILL_HEIGHT = space.lg;
+const PILL_MARK_WIDTH = space.sm;
+const PILL_MARK_HEIGHT = borderWidth.hairline * 2;
+/** 双击判定的两次点按最大间隔（ms）：对齐 Android 系统双击超时；单击要等它过期才生效 */
+const DOUBLE_TAP_DELAY = 300;
 
 /** 命中区 y → 0..1 轨道比例（顶 y=0 → 1=max，底 → 0=min） */
 function fracAtY(y: number, size: number) {
@@ -66,6 +87,8 @@ export interface VerticalSliderProps {
     onChangeEnd?: (value: number) => void;
     /** 拖动被父手势抢占取消：未提交，消费方应清预览态 */
     onChangeCancel?: () => void;
+    /** 双击（如把这一段归零）；给了它单击定位要等双击判定过期才生效 */
+    onDoubleTap?: () => void;
     /** 禁用交互，纯展示 */
     disabled?: boolean;
 
@@ -85,8 +108,13 @@ export interface VerticalSliderProps {
     showBaseline?: boolean;
     /** 拇指显隐：常显 / 仅触摸 / 从不，默认 always */
     thumb?: 'always' | 'active' | 'never';
-    /** 拇指色，默认 fillColor */
+    /** 拇指色，默认 fillColor；只对圆点拇指生效 */
     thumbColor?: string;
+    /**
+     * 拇指形状，默认 dot（圆点，拖动时放大）
+     * pill = 推子：knob 底色带阴影、中间一道短横线，拖动时底色变 fillColor、横线变 onPrimary
+     */
+    thumbShape?: 'dot' | 'pill';
     /** 拇指直径，默认 18 */
     thumbSize?: number;
     /** 拖动时拇指直径，默认 thumbSize + 4 */
@@ -95,6 +123,8 @@ export interface VerticalSliderProps {
     /** 无障碍增减步长，默认 step ?? (max−min)/20 */
     accessibilityStep?: number;
     accessibilityLabel?: string;
+    /** 无障碍操作提示（如「双击归零」） */
+    accessibilityHint?: string;
     /** 无障碍朗读文案（如 "+6 dB"）；不传则朗读百分比 */
     accessibilityValueText?: string;
     style?: StyleProp<ViewStyle>;
@@ -114,6 +144,7 @@ export const VerticalSlider = memo(function VerticalSliderBase({
     onChangeStart,
     onChangeEnd,
     onChangeCancel,
+    onDoubleTap,
     disabled = false,
     height = DEFAULT_HEIGHT,
     trackThickness = TRACK_THICKNESS,
@@ -124,10 +155,12 @@ export const VerticalSlider = memo(function VerticalSliderBase({
     showBaseline = false,
     thumb = 'always',
     thumbColor,
+    thumbShape = 'dot',
     thumbSize = THUMB_SIZE,
     activeThumbSize,
     accessibilityStep,
     accessibilityLabel,
+    accessibilityHint,
     accessibilityValueText,
     style,
 }: VerticalSliderProps) {
@@ -183,13 +216,16 @@ export const VerticalSlider = memo(function VerticalSliderBase({
         onChangeStart,
         onChangeEnd,
         onChangeCancel,
+        onDoubleTap,
     });
     callbacks.current = {
         onChange,
         onChangeStart,
         onChangeEnd,
         onChangeCancel,
+        onDoubleTap,
     };
+    const hasDoubleTap = onDoubleTap != null;
 
     // 外部 value → posFrac（未拖动时跟随）；controlledFrac 始终跟随，供取消回落
     useEffect(() => {
@@ -233,12 +269,16 @@ export const VerticalSlider = memo(function VerticalSliderBase({
         draggingRef.current = false;
         callbacks.current.onChangeCancel?.();
     }, []);
+    const fireDoubleTap = useCallback(() => {
+        callbacks.current.onDoubleTap?.();
+    }, []);
 
     const pan = usePanGesture(
         useMemo<NonNullable<Parameters<typeof usePanGesture>[0]>>(
             () => ({
                 enabled: interactive,
-                minDistance: 0,
+                // 有双击时留一小段激活距离，免得点按抖动被当成拖动（见 verticalSliderInput）
+                minDistance: panMinDistance(hasDoubleTap),
                 onActivate: e => {
                     'worklet';
                     let f = fracAtY(e.y, trackSize.value);
@@ -286,6 +326,7 @@ export const VerticalSlider = memo(function VerticalSliderBase({
             }),
             [
                 interactive,
+                hasDoubleTap,
                 posFrac,
                 controlledFrac,
                 dragProg,
@@ -326,7 +367,24 @@ export const VerticalSlider = memo(function VerticalSliderBase({
             ],
         ),
     );
-    const gesture = useExclusiveGestures(pan, tap);
+    // 没给 onDoubleTap 时禁用：禁用的手势立即失败，单击不必等双击判定
+    const doubleTap = useTapGesture(
+        useMemo<NonNullable<Parameters<typeof useTapGesture>[0]>>(
+            () => ({
+                enabled: interactive && hasDoubleTap,
+                numberOfTaps: 2,
+                maxDelay: DOUBLE_TAP_DELAY,
+                maxDistance: 16,
+                onActivate: () => {
+                    'worklet';
+                    scheduleOnRN(fireDoubleTap);
+                },
+            }),
+            [interactive, hasDoubleTap, fireDoubleTap],
+        ),
+    );
+    // 双击排在单击前：单击等双击失败才生效
+    const gesture = useExclusiveGestures(pan, doubleTap, tap);
 
     const onLayout = useCallback(
         (e: LayoutChangeEvent) => {
@@ -346,17 +404,15 @@ export const VerticalSlider = memo(function VerticalSliderBase({
         if (!interactive) {
             return;
         }
-        const name = e.nativeEvent.actionName;
-        if (name !== 'increment' && name !== 'decrement') {
-            return;
-        }
-        const next = clampValue(
-            name === 'increment' ? safeValue + a11yStep : safeValue - a11yStep,
-        );
-        callbacks.current.onChangeEnd?.(
-            effectiveStep > 0
-                ? snapToStep(next, effectiveStep, min, max)
-                : next,
+        runSliderA11yAction(
+            e.nativeEvent.actionName,
+            direction => {
+                const next = clampValue(safeValue + direction * a11yStep);
+                return effectiveStep > 0
+                    ? snapToStep(next, effectiveStep, min, max)
+                    : next;
+            },
+            callbacks.current,
         );
     };
 
@@ -381,6 +437,20 @@ export const VerticalSlider = memo(function VerticalSliderBase({
             marginBottom: -s / 2,
         };
     });
+    const pillStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(
+            dragProg.value,
+            [0, 1],
+            [colors.knob, fill],
+        ),
+    }));
+    const pillMarkStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(
+            dragProg.value,
+            [0, 1],
+            [colors.textSecondary, colors.onPrimary],
+        ),
+    }));
     // 基准线：随实测高度定位，中心对齐数值坐标（减半个 hairline）
     const baselineStyle = useAnimatedStyle(() => ({
         bottom: baselineFrac * trackSize.value - StyleSheet.hairlineWidth / 2,
@@ -395,6 +465,7 @@ export const VerticalSlider = memo(function VerticalSliderBase({
                 accessible
                 accessibilityRole="adjustable"
                 accessibilityLabel={accessibilityLabel}
+                accessibilityHint={accessibilityHint}
                 accessibilityState={{ disabled: !interactive }}
                 accessibilityValue={
                     hasRange
@@ -408,10 +479,7 @@ export const VerticalSlider = memo(function VerticalSliderBase({
                           }
                         : undefined
                 }
-                accessibilityActions={[
-                    { name: 'increment' },
-                    { name: 'decrement' },
-                ]}
+                accessibilityActions={sliderA11yActions(hasDoubleTap)}
                 onAccessibilityAction={onAccessibilityAction}
             >
                 <View
@@ -451,9 +519,23 @@ export const VerticalSlider = memo(function VerticalSliderBase({
                         pointerEvents="none"
                         style={[styles.thumbWrap, thumbWrapStyle]}
                     >
-                        <Animated.View
-                            style={[dotStyle, { backgroundColor: thumbBg }]}
-                        />
+                        {thumbShape === 'pill' ? (
+                            <Animated.View
+                                style={[
+                                    styles.pill,
+                                    { shadowColor: colors.shadow },
+                                    pillStyle,
+                                ]}
+                            >
+                                <Animated.View
+                                    style={[styles.pillMark, pillMarkStyle]}
+                                />
+                            </Animated.View>
+                        ) : (
+                            <Animated.View
+                                style={[dotStyle, { backgroundColor: thumbBg }]}
+                            />
+                        )}
                     </Animated.View>
                 ) : null}
             </View>
@@ -479,6 +561,20 @@ const styles = StyleSheet.create({
         position: 'absolute',
         left: '50%',
         height: StyleSheet.hairlineWidth,
+    },
+    pill: {
+        width: PILL_WIDTH,
+        height: PILL_HEIGHT,
+        marginBottom: -PILL_HEIGHT / 2,
+        borderRadius: radiusTokens.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...elevation.sm,
+    },
+    pillMark: {
+        width: PILL_MARK_WIDTH,
+        height: PILL_MARK_HEIGHT,
+        borderRadius: radiusTokens.full,
     },
     thumbWrap: {
         position: 'absolute',

@@ -45,6 +45,7 @@ import ImportIcon from '@/assets/icons/import.svg';
 import InboxIcon from '@/assets/icons/inbox.svg';
 import InfoIcon from '@/assets/icons/info.svg';
 import LanguagesIcon from '@/assets/icons/languages.svg';
+import LayoutGridIcon from '@/assets/icons/layout-grid.svg';
 import LinkIcon from '@/assets/icons/link.svg';
 import ListChecksIcon from '@/assets/icons/list-checks.svg';
 import ListEndIcon from '@/assets/icons/list-end.svg';
@@ -52,20 +53,25 @@ import ListMusicIcon from '@/assets/icons/list-music.svg';
 import ListStartIcon from '@/assets/icons/list-start.svg';
 import LoaderCircleIcon from '@/assets/icons/loader-circle.svg';
 import LocateFixedIcon from '@/assets/icons/locate-fixed.svg';
+import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
 import LogOutIcon from '@/assets/icons/log-out.svg';
 import MenuIcon from '@/assets/icons/menu.svg';
 import MessageCircleIcon from '@/assets/icons/message-circle.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
+import PackageIcon from '@/assets/icons/package.svg';
+import PackageOpenIcon from '@/assets/icons/package-open.svg';
 import PaletteIcon from '@/assets/icons/palette.svg';
 import PauseIcon from '@/assets/icons/pause.svg';
 import PencilIcon from '@/assets/icons/pencil.svg';
 import PlayIcon from '@/assets/icons/play.svg';
 import PlusIcon from '@/assets/icons/plus.svg';
+import PowerIcon from '@/assets/icons/power.svg';
 import PuzzleIcon from '@/assets/icons/puzzle.svg';
 import QrCodeIcon from '@/assets/icons/qr-code.svg';
 import RefreshCwIcon from '@/assets/icons/refresh-cw.svg';
 import RepeatIcon from '@/assets/icons/repeat.svg';
 import Repeat1Icon from '@/assets/icons/repeat-1.svg';
+import RotateCcwIcon from '@/assets/icons/rotate-ccw.svg';
 import RouteIcon from '@/assets/icons/route.svg';
 import RssIcon from '@/assets/icons/rss.svg';
 import SearchIcon from '@/assets/icons/search.svg';
@@ -81,6 +87,7 @@ import SunMoonIcon from '@/assets/icons/sun-moon.svg';
 import Trash2Icon from '@/assets/icons/trash-2.svg';
 import TriangleAlertIcon from '@/assets/icons/triangle-alert.svg';
 import TrophyIcon from '@/assets/icons/trophy.svg';
+import Undo2Icon from '@/assets/icons/undo-2.svg';
 import UserRoundIcon from '@/assets/icons/user-round.svg';
 import VariableIcon from '@/assets/icons/variable.svg';
 import XIcon from '@/assets/icons/x.svg';
@@ -129,6 +136,7 @@ export type IconName =
     | 'inbox'
     | 'info'
     | 'languages'
+    | 'layout-grid'
     | 'link'
     | 'list-checks'
     | 'list-end'
@@ -136,20 +144,25 @@ export type IconName =
     | 'list-start'
     | 'loader-circle'
     | 'locate-fixed'
+    | 'lock-keyhole'
     | 'log-out'
     | 'menu'
     | 'message-circle'
     | 'moon'
+    | 'package'
+    | 'package-open'
     | 'palette'
     | 'pause'
     | 'pencil'
     | 'play'
     | 'plus'
+    | 'power'
     | 'puzzle'
     | 'qr-code'
     | 'refresh-cw'
     | 'repeat'
     | 'repeat-1'
+    | 'rotate-ccw'
     | 'route'
     | 'rss'
     | 'search'
@@ -165,6 +178,7 @@ export type IconName =
     | 'trash-2'
     | 'triangle-alert'
     | 'trophy'
+    | 'undo-2'
     | 'user-round'
     | 'variable'
     | 'x';
@@ -213,6 +227,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     inbox: InboxIcon,
     info: InfoIcon,
     languages: LanguagesIcon,
+    'layout-grid': LayoutGridIcon,
     link: LinkIcon,
     'list-checks': ListChecksIcon,
     'list-end': ListEndIcon,
@@ -220,20 +235,25 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'list-start': ListStartIcon,
     'loader-circle': LoaderCircleIcon,
     'locate-fixed': LocateFixedIcon,
+    'lock-keyhole': LockKeyholeIcon,
     'log-out': LogOutIcon,
     menu: MenuIcon,
     'message-circle': MessageCircleIcon,
     moon: MoonIcon,
+    package: PackageIcon,
+    'package-open': PackageOpenIcon,
     palette: PaletteIcon,
     pause: PauseIcon,
     pencil: PencilIcon,
     play: PlayIcon,
     plus: PlusIcon,
+    power: PowerIcon,
     puzzle: PuzzleIcon,
     'qr-code': QrCodeIcon,
     'refresh-cw': RefreshCwIcon,
     repeat: RepeatIcon,
     'repeat-1': Repeat1Icon,
+    'rotate-ccw': RotateCcwIcon,
     route: RouteIcon,
     rss: RssIcon,
     search: SearchIcon,
@@ -249,6 +269,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'trash-2': Trash2Icon,
     'triangle-alert': TriangleAlertIcon,
     trophy: TrophyIcon,
+    'undo-2': Undo2Icon,
     'user-round': UserRoundIcon,
     variable: VariableIcon,
     x: XIcon,

@@ -257,6 +257,18 @@ it('音效包链接：取出地址交给 audioEffect.importFromLink，不碰播�
     expect(player.play).not.toHaveBeenCalled();
 });
 
+it('音效包链接参数不是 http(s) 地址：提示链接无效，不交给 core', async () => {
+    jest.mocked(audioEffect.importFromLink).mockClear();
+    jest.mocked(showToast).mockClear();
+    emitUrl('musicfree://effect/notaurl');
+    await flush();
+    expect(audioEffect.importFromLink).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+        'audioEffect.pack.linkPrompt.invalid',
+        { type: 'error' },
+    );
+});
+
 it('parseEffectInstallLink：编码过的解一层，直接嵌入的原样保留', () => {
     expect(
         parseEffectInstallLink('musicfree://effect/https://a.com/p?s=%26'),

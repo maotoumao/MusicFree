@@ -19,6 +19,7 @@ import { readUtf8File } from '@/infra/fileSystem';
 import { decodeBase64 } from '@/utils/base64';
 import { uriToLocalPath } from '@/utils/media';
 
+import { packSourceOf } from '../catalog';
 import { cacheDir, IMPORT_TEMP_PREFIX, importTempDir } from '../paths';
 import { parseApo } from '../spec/apo';
 import { APO_LIMITS, PACK_LIMITS } from '../spec/limits';
@@ -263,7 +264,7 @@ class PackImporter {
         return zipPath;
     }
 
-    /** 单个 wav → 只含一个卷积预设的包；头不合格按 invalid，超过单个 IR 上限按 tooLarge */
+    /** 单个 wav → 只含一个卷积预设的包 */
     async #wavToZip(
         source: string,
         size: number,
@@ -274,8 +275,11 @@ class PackImporter {
             return { error: 'tooLarge' };
         }
         const header = await read(source, WAV_HEADER_BYTES, 0, 'base64');
-        if (checkWavHeader(decodeBase64(header), size).ok === false) {
-            return { error: 'invalid' };
+        const wav = checkWavHeader(decodeBase64(header), size);
+        if (wav.ok === false) {
+            return {
+                error: wav.reason === 'tooLong' ? 'irTooLong' : 'invalid',
+            };
         }
         // 整个文件的 sha1 作指纹（原生算，不把文件读进 JS）：同一个文件重复导入覆盖，不同文件互不影响
         const id = wavPackId(await hash(source, 'sha1'));
@@ -292,6 +296,7 @@ class PackImporter {
         const { manifest } = analyzed;
         const pack: ImportPreview['pack'] = {
             id: manifest.id,
+            source: packSourceOf(manifest.id),
             name: manifest.name,
         };
         if (manifest.author) pack.author = manifest.author;

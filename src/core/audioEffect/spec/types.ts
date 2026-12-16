@@ -1,8 +1,8 @@
 /**
  * 音效规范类型：音效链（契约 §1）、预设与旋钮（§4）、.mfeffect manifest（§5）
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  *
  * 这里的类型都是**校验之后**的形态：缺省字段已补默认值、数值已夹紧，读到即可直接用
  */
@@ -206,9 +206,18 @@ interface PackManifest {
 }
 
 /** 整包导入失败的原因 */
-type PackErrorCode = 'invalid' | 'maybeNeedsUpdate' | 'tooLarge' | 'missingIr';
+type PackErrorCode =
+    | 'invalid'
+    | 'maybeNeedsUpdate'
+    | 'tooLarge'
+    | 'missingIr'
+    | 'irTooLong';
 /** 单个预设被丢弃的原因 */
-type PresetDropReason = 'invalid' | 'maybeNeedsUpdate' | 'missingIr';
+type PresetDropReason =
+    | 'invalid'
+    | 'maybeNeedsUpdate'
+    | 'missingIr'
+    | 'irTooLong';
 
 /** 被丢弃的预设；id / name 是从原文里尽力取出的，取不到就缺省 */
 interface DroppedPreset {

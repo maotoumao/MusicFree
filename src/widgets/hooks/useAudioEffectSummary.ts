@@ -7,7 +7,8 @@
 import {
     useAudioEffectAvailable,
     useAudioEffectEnabled,
-    useCurrentEffect,
+    useCurrentEffectId,
+    useEffectPresets,
     useEngineStatus,
     useEqPresetId,
     useEqPresets,
@@ -23,7 +24,9 @@ export function useAudioEffectSummary(): string | undefined {
     const enabled = useAudioEffectEnabled();
     const eqPresetId = useEqPresetId();
     const eqPresets = useEqPresets();
-    const effect = useCurrentEffect();
+    // 只订阅选中的 id 与列表：拖旋钮时入口行不重渲染
+    const effectId = useCurrentEffectId();
+    const effectPresets = useEffectPresets();
     if (!available || status !== 'ready') {
         return undefined;
     }
@@ -34,5 +37,6 @@ export function useAudioEffectSummary(): string | undefined {
     const eqLabel = eqPreset
         ? presetLabel(eqPreset)
         : t('media.audioEffect.custom');
-    return effect ? `${eqLabel} · ${presetLabel(effect.preset)}` : eqLabel;
+    const effect = effectPresets.find(p => p.id === effectId);
+    return effect ? `${eqLabel} · ${presetLabel(effect)}` : eqLabel;
 }

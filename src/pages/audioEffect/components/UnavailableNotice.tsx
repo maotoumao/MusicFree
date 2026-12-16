@@ -1,6 +1,6 @@
 /**
  * 音效不可用时整页只放这一条说明：不支持的设备 / 非官方安装包 / 缺音效组件
- * 不给任何控件，导入入口也不出现
+ * 不给任何音效控件，导入入口也不出现；非官方安装包 / 缺组件时补一句「仍以原声播放」，再给一个「返回」
  */
 import { StyleSheet } from 'react-native';
 
@@ -13,19 +13,28 @@ type UnavailableReason =
     | 'unsupported'
     | Exclude<EngineStatus, 'ready' | 'pending'>;
 
-export function UnavailableNotice({ reason }: { reason: UnavailableReason }) {
+interface UnavailableNoticeProps {
+    reason: UnavailableReason;
+    onBack: () => void;
+}
+
+function UnavailableNotice({ reason, onBack }: UnavailableNoticeProps) {
     const t = useT();
-    const description =
+    const hint =
         reason === 'unlicensed'
             ? t('audioEffect.unavailable.unlicensedHint')
             : reason === 'missing'
             ? t('audioEffect.unavailable.missingHint')
             : undefined;
+    const description = hint
+        ? `${hint}\n${t('audioEffect.unavailable.originalPlayback')}`
+        : undefined;
     return (
         <ContentUnavailable
             icon="sliders-vertical"
             title={t(`audioEffect.unavailable.${reason}`)}
             description={description}
+            action={{ label: t('common.back'), onPress: onBack }}
             style={styles.root}
         />
     );
@@ -36,3 +45,6 @@ const styles = StyleSheet.create({
         flex: 1,
     },
 });
+
+export { UnavailableNotice };
+export type { UnavailableReason };

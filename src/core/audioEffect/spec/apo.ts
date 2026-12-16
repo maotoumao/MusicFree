@@ -3,8 +3,8 @@
  * 只认 `Preamp:` 与 `Filter n: ON <类型> Fc .. Gain .. Q ..`；OFF 跳过；其它行一律忽略
  * 不支持 GraphicEQ（127 点）格式：那种文件没有 Filter 行，按无效处理
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { sanitizeNode } from './chain';
 import {

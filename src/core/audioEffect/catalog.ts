@@ -5,7 +5,11 @@
 import { builtinEffectPreset } from './spec/builtins';
 import { knobValueOf } from './spec/compose';
 import { rewriteIrPaths } from './spec/manifest';
-import { BUILTIN_EQ_PRESETS, isBuiltinPresetId } from './spec/presets';
+import {
+    BUILTIN_EQ_PRESETS,
+    BUILTIN_PREFIX,
+    isBuiltinPresetId,
+} from './spec/presets';
 
 import type { BuiltinEffect, EffectPreset, PresetKind } from './spec/types';
 import type {
@@ -14,6 +18,7 @@ import type {
     InstalledPack,
     InstalledPackSummary,
     KnobView,
+    PackSource,
     PresetSummary,
 } from './types';
 
@@ -29,8 +34,25 @@ interface PresetCatalog {
     builtinEffects: ReadonlyMap<string, BuiltinEffect>;
 }
 
+/** 内置「原声」（平直）均衡预设：预设排序与旧版均衡迁移都要认它 */
+const FLAT_EQ_PRESET_ID = `${BUILTIN_PREFIX}flat`;
+
 function packPresetId(packId: string, presetId: string): string {
     return `${packId}/${presetId}`;
+}
+
+/**
+ * 包 id → 来源：APO 文本与单个 wav 导入时的 id 由 spec/packId 按内容生成（`apo-` / `wav-` 前缀），其余都是 .mfeffect
+ * 只看前缀：.mfeffect 作者自己起了同前缀的 id 也按前缀算，只影响图标和副标题
+ */
+function packSourceOf(packId: string): PackSource {
+    if (packId.startsWith('apo-')) {
+        return 'apo';
+    }
+    if (packId.startsWith('wav-')) {
+        return 'impulse';
+    }
+    return 'pack';
 }
 
 function builtinSummary(preset: EffectPreset): PresetSummary {
@@ -93,6 +115,7 @@ function buildCatalog(
         }
         packSummaries.push({
             id: pack.id,
+            source: packSourceOf(pack.id),
             name: pack.name,
             author: pack.author,
             description: pack.description,
@@ -143,5 +166,11 @@ function currentEffectOf(
     };
 }
 
-export { buildCatalog, currentEffectOf, packPresetId };
+export {
+    buildCatalog,
+    currentEffectOf,
+    FLAT_EQ_PRESET_ID,
+    packPresetId,
+    packSourceOf,
+};
 export type { PresetCatalog };

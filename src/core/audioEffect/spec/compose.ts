@@ -6,11 +6,12 @@
  * 两个槽的预设各自起名也不会撞车；拖动时 fxSetParam 按同一规则寻址
  * builtin 节点保留引擎 id；槽位 id 都以保留前缀 `_` 开头，与之永不撞名
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { setNodeParam } from './chain';
 import {
+    CONVOLVER_WET_PEAK_DB,
     GRAPHIC_EQ,
     MAX_CONVOLVERS,
     NODE_PARAMS,
@@ -205,8 +206,20 @@ function capConvolvers(nodes: EffectNode[]): EffectNode[] {
 }
 
 /**
+ * convolver 的峰值增益（dB）：湿声被引擎压到 ≤ CONVOLVER_WET_PEAK_DB，混响尾与原声基本不相关，按功率相加
+ */
+function convolverPeakDb(
+    node: Extract<EffectNode, { type: 'convolver' }>,
+): number {
+    const wetPeak = node.wet * 10 ** (CONVOLVER_WET_PEAK_DB / 20);
+    const power = node.dry * node.dry + wetPeak * wetPeak;
+    return power > 1 ? 10 * Math.log10(power) : 0;
+}
+
+/**
  * 增益余量：两个槽线性部分合成频响的最大正增益（全量），加上各内置音效的峰值增益（满幅输入下，
- * 不用小信号最坏增益，免得开音效后响度掉太多），取负；保留两位小数，夹到 gain 下限
+ * 不用小信号最坏增益，免得开音效后响度掉太多）与各 convolver 的峰值增益，取负；
+ * 保留两位小数，夹到 gain 下限
  */
 function headroomDb(
     nodes: readonly EffectNode[],
@@ -214,9 +227,14 @@ function headroomDb(
 ): number {
     let boost = Math.max(0, maxBoostDb(nodes));
     for (const node of nodes) {
-        if (node.type === 'builtin' && !node.bypass && builtinPeakDb) {
+        if (node.bypass) {
+            continue;
+        }
+        if (node.type === 'builtin' && builtinPeakDb) {
             const gain = builtinPeakDb(node.id);
             boost += Number.isFinite(gain) && gain > 0 ? gain : 0;
+        } else if (node.type === 'convolver') {
+            boost += convolverPeakDb(node);
         }
     }
     if (!(boost > 0)) {

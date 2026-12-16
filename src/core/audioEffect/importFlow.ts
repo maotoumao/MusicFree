@@ -33,6 +33,9 @@ interface ImportFlowDeps {
     onPacksChanged: () => void;
 }
 
+/** 下载进度写进 pendingImport 的最短间隔 */
+const PROGRESS_INTERVAL_MS = 100;
+
 type Gate =
     | { ok: true; support: EngineSupport }
     | { ok: false; error: ImportErrorCode };
@@ -127,9 +130,14 @@ class ImportFlow {
             });
             return;
         }
+        const fileName = fileNameOfUrl(target);
+        // 本次下载的标识就用本代的代次号：每个链接递增、整次下载不变
         atomStore.set(pendingImportAtom, {
             status: 'downloading',
+            id: seq,
             url: target,
+            fileName,
+            received: 0,
         });
         // 前缀与导入临时目录一致：进程中途被杀时由启动清理兜底
         const file = `${cacheDir}/${IMPORT_TEMP_PREFIX}link-${Date.now().toString(
@@ -137,17 +145,48 @@ class ImportFlow {
         )}-${seq}`;
         const download = new AbortController();
         this.#download = download;
-        const outcome = await downloadPack(target, file, download.signal);
+        // 进度节流写入：读循环每块都回调，界面只需约 10 次 / 秒；读满（received = total）那次不节流
+        let lastWrite = 0;
+        const onProgress = (received: number, total: number | undefined) => {
+            // 被顶替 / 取消后还在途的回调不再写：否则会把已清掉的进行态写回来
+            if (this.#download !== download) {
+                return;
+            }
+            const now = Date.now();
+            if (
+                received > 0 &&
+                received !== total &&
+                now - lastWrite < PROGRESS_INTERVAL_MS
+            ) {
+                return;
+            }
+            lastWrite = now;
+            atomStore.set(pendingImportAtom, {
+                status: 'downloading',
+                id: seq,
+                url: target,
+                fileName,
+                received,
+                total,
+            });
+        };
+        const outcome = await downloadPack(
+            target,
+            file,
+            download.signal,
+            onProgress,
+        );
         if (this.#download === download) {
             this.#download = undefined;
         }
+        // 写盘那一步中止信号拦不住：写完时已被取消 / 顶替就不再解析整包，直接清理
         const result: PrepareImportResult | undefined =
-            outcome === 'aborted'
+            outcome === 'aborted' || seq !== this.#linkSeq
                 ? undefined
                 : outcome === 'ok'
                 ? await this.#deps.importer.prepare(
                       file,
-                      fileNameOfUrl(target),
+                      fileName,
                       gate.support,
                   )
                 : { ok: false, error: outcome };
@@ -167,13 +206,23 @@ class ImportFlow {
         );
     }
 
-    async dismissPendingImport(): Promise<void> {
+    async dismissPendingImport(id?: number): Promise<void> {
+        // 指名取消某次下载（进度面板）：它已被新链接顶替 / 已下完就什么都不做，免得迟到的取消作废接手的那次
+        if (id !== undefined) {
+            const pending = atomStore.get(pendingImportAtom);
+            if (pending?.status !== 'downloading' || pending.id !== id) {
+                return;
+            }
+        }
         // 顺带作废并中止还在下载的那次
-        this.#linkSeq += 1;
+        const seq = ++this.#linkSeq;
         this.#download?.abort();
         this.#download = undefined;
         await this.#dropPendingPreview();
-        atomStore.set(pendingImportAtom, null);
+        // 清理期间又来了新链接：它的进行态不能被这里抹掉
+        if (seq === this.#linkSeq) {
+            atomStore.set(pendingImportAtom, null);
+        }
     }
 
     async deletePack(packId: string): Promise<void> {

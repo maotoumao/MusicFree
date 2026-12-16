@@ -74,7 +74,12 @@ async function extractIr(
     zipPath: string,
     entry: string,
     workDir: string,
-): Promise<{ ir?: ExtractedIr; size: number; corrupt?: true }> {
+): Promise<{
+    ir?: ExtractedIr;
+    size: number;
+    corrupt?: true;
+    tooLong?: boolean;
+}> {
     let extracted;
     try {
         extracted = await extractEntry(
@@ -102,17 +107,17 @@ async function extractIr(
         throw e;
     }
     const size = extracted.size;
-    const ok =
-        SHA1.test(extracted.sha1) &&
-        checkWavHeader(
-            decodeBase64(
-                await read(extracted.path, WAV_HEADER_BYTES, 0, 'base64'),
-            ),
-            size,
-        ).ok === true;
-    if (!ok) {
+    const wav = SHA1.test(extracted.sha1)
+        ? checkWavHeader(
+              decodeBase64(
+                  await read(extracted.path, WAV_HEADER_BYTES, 0, 'base64'),
+              ),
+              size,
+          )
+        : undefined;
+    if (!wav || wav.ok === false) {
         await unlink(extracted.path).catch(() => undefined);
-        return { size };
+        return { size, tooLong: wav?.reason === 'tooLong' };
     }
     return {
         ir: { path: extracted.path, sha1: extracted.sha1.toLowerCase(), size },
@@ -159,6 +164,7 @@ async function analyzePack(
         }
         let total = utf8ByteLength(text);
         const irs = new Map<string, ExtractedIr>();
+        const tooLongIrs = new Set<string>();
         for (const ref of parsed.irRefs) {
             if (!files.has(ref)) {
                 continue;
@@ -173,9 +179,15 @@ async function analyzePack(
             }
             if (result.ir) {
                 irs.set(ref, result.ir);
+            } else if (result.tooLong) {
+                tooLongIrs.add(ref);
             }
         }
-        const final = dropPresetsWithBadIr(parsed, ref => irs.has(ref));
+        const final = dropPresetsWithBadIr(
+            parsed,
+            ref => irs.has(ref),
+            tooLongIrs,
+        );
         if (final.ok === false) {
             return { ok: false, error: final.error };
         }

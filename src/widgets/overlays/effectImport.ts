@@ -1,11 +1,13 @@
 /**
  * 音效包导入的命令式编排：解析结果 → 确认面板 → confirmImport / cancelImport → toast 回执
- * 音效页的「导入」与 musicfree://effect 深链共用这一份，两处看到的确认与提示一致
+ * 音效页的「导入」与链接导入（深链 / 页内「从链接导入」）共用这一份，两处看到的确认与提示一致
+ * 页内选文件解析失败时弹「无法导入」面板（可重新选择）；链接导入的失败仍是 toast（可能在任何页面触发）
  * 脱离组件生命周期执行：用户在确认面板开着时离开页面，结果照样有回执
  */
 import { showToast, type OverlayHandle } from '@/components/overlay';
 import { audioEffect } from '@/core/audioEffect';
 import { t } from '@/i18n';
+import { showEffectImportFailedPanel } from '@/widgets/overlays/EffectImportFailedPanel';
 import { showEffectImportPanel } from '@/widgets/overlays/EffectImportPanel';
 
 import type {
@@ -84,21 +86,25 @@ async function settleReview(
 }
 
 /**
- * 接住 prepareImport / pickAndPrepareImport 的结果：失败直接提示，成功进确认；undefined = 用户取消了选文件
+ * 接住 pickAndPrepareImport 的结果：失败弹「无法导入」面板，成功进确认；undefined = 用户取消了选文件
  * status：结果出来那一刻的引擎状态（选 engineUnavailable 的文案用）
+ * 返回 'retry' = 用户在失败面板上点了「重新选择」
  */
 async function handlePreparedImport(
     result: PrepareImportResult | undefined,
     status?: EngineStatus,
-): Promise<void> {
+): Promise<'retry' | undefined> {
     if (!result) {
-        return;
+        return undefined;
     }
     if (!result.ok) {
-        showToast(importErrorMessage(result.error, status), { type: 'error' });
-        return;
+        const retry = await showEffectImportFailedPanel({
+            message: importErrorMessage(result.error, status),
+        });
+        return retry ? 'retry' : undefined;
     }
     await reviewEffectImport(result.preview).done;
+    return undefined;
 }
 
 export { handlePreparedImport, importErrorMessage, reviewEffectImport };

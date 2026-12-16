@@ -1,5 +1,5 @@
 /**
- * 音效页的数值展示：频段增益、中心频率、旋钮位置
+ * 音效页的数值展示：频段增益、中心频率（旋钮位置见 widgets/audioEffect/knobFormat）
  */
 
 /** dB → 紧凑展示（+3.5 / 0 / −2）：频段列只有三十来 dp 宽，单位交给读屏文案 */
@@ -24,9 +24,4 @@ function formatHzWithUnit(hz: number): string {
     return hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`;
 }
 
-/** 旋钮位置 0..1 → 百分比 */
-function formatPercent(value: number): string {
-    return `${Math.round(value * 100)}%`;
-}
-
-export { formatDb, formatHz, formatHzWithUnit, formatPercent };
+export { formatDb, formatHz, formatHzWithUnit };

@@ -18,7 +18,7 @@ import {
 } from './pack/exporter';
 import { PackImporter } from './pack/importer';
 import { PackStore } from './pack/packStore';
-import { flatGains } from './persisted';
+import { flatGains, readEqState } from './persisted';
 import { customEq, reconcileSelection, SelectionStore } from './selection';
 import { builtinPeakGainDb } from './spec/builtins';
 import { composeChain } from './spec/compose';
@@ -31,6 +31,7 @@ import {
     effectStateAtom,
     enabledAtom,
     engineStatusAtom,
+    eqBypassedAtom,
     eqStateAtom,
     installedPacksAtom,
 } from './store';
@@ -161,10 +162,11 @@ class AudioEffect implements IAudioEffect {
         if (!before || !this.#available()) {
             return;
         }
-        // 预览期间没落库：config 里仍是手势前的值，只需恢复 atoms 并整链同步
+        // 恢复手势前的选择并落库：正常路径 config 里本就是手势前的值，SelectionStore 只写变了的键、零写入；
+        // 拖动中若有别的落库（如包变更）把预览值写进了 config，这里一并写回
         atomStore.set(eqStateAtom, before.eq);
         atomStore.set(enabledAtom, before.enabled);
-        this.#push();
+        this.#commit();
     }
 
     selectEqPreset(presetId: string): void {
@@ -210,6 +212,44 @@ class AudioEffect implements IAudioEffect {
         this.#commit(true);
     }
 
+    previewEqBypass(on: boolean): void {
+        // 开只在可用且总开关开着时生效；关总是生效，免得旁路标记卡住
+        const next = on && this.#available() && atomStore.get(enabledAtom);
+        if (next === atomStore.get(eqBypassedAtom)) {
+            return;
+        }
+        atomStore.set(eqBypassedAtom, next);
+        if (this.#available()) {
+            this.#push();
+        }
+    }
+
+    getEqSnapshot(): EqState {
+        const eq = atomStore.get(eqStateAtom);
+        const snapshot: EqState = { gains: [...eq.gains] };
+        if (eq.presetId !== undefined) snapshot.presetId = eq.presetId;
+        if (eq.customGains) snapshot.customGains = [...eq.customGains];
+        return snapshot;
+    }
+
+    restoreEq(snapshot: EqState): void {
+        if (!this.#available()) {
+            return;
+        }
+        // 与读回持久化同一套校验；快照里的预设已被删（包删了）时按它的曲线转自定义
+        // 包索引没读回来时查不到不算删了（同 reconcileSelection），保留预设
+        const eq = readEqState(snapshot);
+        const preset = eq.presetId ? this.#preset(eq.presetId) : undefined;
+        const stale =
+            eq.presetId !== undefined &&
+            (preset ? preset.kind !== 'eq' : this.#packsKnown);
+        atomStore.set(
+            eqStateAtom,
+            stale ? customEq(eq.gains, eq.customGains) : eq,
+        );
+        this.#commit(true);
+    }
+
     #editEqBand(index: number, db: number, commit: boolean): void {
         if (
             !this.#available() ||
@@ -220,6 +260,7 @@ class AudioEffect implements IAudioEffect {
         ) {
             return;
         }
+        atomStore.set(eqBypassedAtom, false);
         const eq = atomStore.get(eqStateAtom);
         const gains = [...eq.gains];
         gains[index] = clamp(db, GRAPHIC_EQ.minGain, GRAPHIC_EQ.maxGain);
@@ -321,8 +362,8 @@ class AudioEffect implements IAudioEffect {
         return this.#imports.importFromLink(url);
     }
 
-    dismissPendingImport(): Promise<void> {
-        return this.#imports.dismissPendingImport();
+    dismissPendingImport(id?: number): Promise<void> {
+        return this.#imports.dismissPendingImport(id);
     }
 
     deletePack(packId: string): Promise<void> {
@@ -393,7 +434,9 @@ class AudioEffect implements IAudioEffect {
         return composeChain(
             {
                 enabled: atomStore.get(enabledAtom),
-                eq: atomStore.get(eqStateAtom),
+                eq: atomStore.get(eqBypassedAtom)
+                    ? { gains: flatGains() }
+                    : atomStore.get(eqStateAtom),
                 effect: atomStore.get(effectStateAtom),
             },
             id => catalog.presets.get(id),
@@ -407,6 +450,7 @@ class AudioEffect implements IAudioEffect {
 
     /** 落库 + 整链同步；eqExplicit = 用户显式提交了均衡器（eq 一定写） */
     #commit(eqExplicit = false): void {
+        atomStore.set(eqBypassedAtom, false);
         this.#selection.persist(eqExplicit);
         this.#push();
     }
@@ -457,10 +501,13 @@ export {
     useAudioEffectEnabled,
     useCurrentEffect,
     useCurrentEffectId,
+    useCurrentEffectPreset,
     useEffectPresets,
     useEqBandGain,
+    useEqBypassed,
     useEqCurve,
     useEqGains,
+    useEqPresetCurve,
     useEqPresetId,
     useEngineStatus,
     useEqPresets,
@@ -468,18 +515,22 @@ export {
     useKnobValue,
     usePendingImport,
 } from './hooks';
+export { FLAT_EQ_PRESET_ID } from './catalog';
 export { GRAPHIC_EQ } from './spec/limits';
 export { frequencyGrid } from './spec/response';
 export type {
     AudioEffectStats,
     ConfirmImportResult,
     CurrentEffect,
+    CurrentEffectPreset,
     EngineStatus,
+    EqState,
     IAudioEffect,
     ImportErrorCode,
     ImportPreview,
     InstalledPackSummary,
     KnobView,
+    PackSource,
     PendingImport,
     PrepareImportResult,
     PresetSummary,

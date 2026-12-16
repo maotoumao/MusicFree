@@ -12,6 +12,9 @@ import { PACK_LIMITS } from '../spec/limits';
 
 type DownloadOutcome = 'ok' | 'tooLarge' | 'network' | 'aborted';
 
+/** 下载进度：received 已收到的字节；total 响应头声明的总大小（没声明为 undefined） */
+type DownloadProgress = (received: number, total: number | undefined) => void;
+
 /** 连接 + 下载的总时长上限 */
 const TOTAL_TIMEOUT_MS = 60_000;
 
@@ -52,11 +55,13 @@ function concat(chunks: readonly Uint8Array[], total: number): Uint8Array {
 
 /**
  * @param signal 调用方中止（返回 aborted）
+ * @param onProgress 拿到响应头时报一次 0，之后每读到一块报一次（received 单调递增）
  */
 async function downloadPack(
     url: string,
     toFile: string,
     signal?: AbortSignal,
+    onProgress?: DownloadProgress,
 ): Promise<DownloadOutcome> {
     const max = PACK_LIMITS.compressedBytes;
     const controller = new AbortController();
@@ -71,14 +76,26 @@ async function downloadPack(
         if (!res.ok) {
             return 'network';
         }
-        const declared = Number(res.headers.get('content-length'));
-        if (Number.isFinite(declared) && declared > max) {
+        // 压缩传输（content-encoding 非 identity）时 content-length 是压缩后的长度，读到的却是解压后的字节：按「总量未知」
+        const encoding = res.headers
+            .get('content-encoding')
+            ?.trim()
+            .toLowerCase();
+        const encoded = !!encoding && encoding !== 'identity';
+        // 没有这个头时 Number(null) 是 0：只认正数，0 / 非法值按「总量未知」
+        const declared = encoded
+            ? NaN
+            : Number(res.headers.get('content-length'));
+        const size =
+            Number.isFinite(declared) && declared > 0 ? declared : undefined;
+        if (size !== undefined && size > max) {
             return 'tooLarge';
         }
         const reader = res.body?.getReader();
         if (!reader) {
             return 'network';
         }
+        onProgress?.(0, size);
         const chunks: Uint8Array[] = [];
         let total = 0;
         for (;;) {
@@ -91,6 +108,7 @@ async function downloadPack(
                 return 'tooLarge';
             }
             chunks.push(value);
+            onProgress?.(total, size);
         }
         await writeFile(toFile, encodeBase64(concat(chunks, total)), 'base64');
         return 'ok';
@@ -115,4 +133,4 @@ function fileNameOfUrl(url: string): string {
 }
 
 export { downloadPack, encodeBase64, fileNameOfUrl };
-export type { DownloadOutcome };
+export type { DownloadOutcome, DownloadProgress };

@@ -260,6 +260,7 @@ describe('单个 wav 的包 id', () => {
         expect(ra.ok && rb.ok).toBe(true);
         if (ra.ok === false || rb.ok === false) return;
         expect(ra.preview.pack.id).toMatch(/^wav-[0-9a-f]{16}$/);
+        expect(ra.preview.pack.source).toBe('impulse');
         expect(ra.preview.pack.id).not.toBe(rb.preview.pack.id);
     });
 });

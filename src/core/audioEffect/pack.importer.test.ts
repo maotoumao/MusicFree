@@ -111,7 +111,7 @@ describe('prepare / confirm', () => {
         expect(r.ok).toBe(true);
         if (r.ok === false) return;
         expect(r.preview).toMatchObject({
-            pack: { id: 'demo', name: 'Demo', author: 'me' },
+            pack: { id: 'demo', source: 'pack', name: 'Demo', author: 'me' },
             presets: [
                 { id: 'soft', kind: 'eq' },
                 { id: 'room', kind: 'effect' },
@@ -332,6 +332,7 @@ describe('APO 文本', () => {
         if (r.ok === false) return;
         expect(r.preview.pack.name).toBe('HD650 ParametricEQ');
         expect(r.preview.pack.id).toMatch(/^apo-[0-9a-f]{8}$/);
+        expect(r.preview.pack.source).toBe('apo');
         expect(r.preview.presets).toEqual([
             { id: 'eq', name: 'HD650 ParametricEQ', kind: 'eq' },
         ]);

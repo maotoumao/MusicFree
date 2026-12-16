@@ -75,9 +75,23 @@ interface CurrentEffect {
     knobs: KnobView[];
 }
 
+/** 当前选中的音效与旋钮定义，不含旋钮当前值（拖旋钮时不变；值用 useKnobValue 逐个订阅） */
+interface CurrentEffectPreset {
+    preset: PresetSummary;
+    knobs: Omit<KnobView, 'value'>[];
+}
+
+/**
+ * 音效包的来源（由包 id 前缀派生，不落库）：导入 APO 参数文本、单个 wav 时 id 分别是 `apo-` / `wav-` 开头
+ * pack = .mfeffect 音效包（含导出的包）
+ */
+type PackSource = 'pack' | 'apo' | 'impulse';
+
 /** 已安装音效包（给界面用） */
 interface InstalledPackSummary {
     id: string;
+    /** 来源：界面据此选图标和副标题 */
+    source: PackSource;
     name: string;
     author?: string;
     description?: string;
@@ -89,7 +103,7 @@ interface InstalledPackSummary {
 
 /**
  * 导入失败的原因
- * - invalid / maybeNeedsUpdate / tooLarge / missingIr：同契约 §5.2（maybeNeedsUpdate 的措辞必须是「可能」需要更新）
+ * - invalid / maybeNeedsUpdate / tooLarge / missingIr / irTooLong：同契约 §5.2（maybeNeedsUpdate 的措辞必须是「可能」需要更新）
  * - network：深链下载失败
  * - failed：读写文件出错等意外
  * - unsupported：当前平台不支持音效（iOS）
@@ -108,6 +122,8 @@ interface ImportPreview {
     token: string;
     pack: {
         id: string;
+        /** 来源：界面据此选图标 */
+        source: PackSource;
         name: string;
         author?: string;
         description?: string;
@@ -136,9 +152,21 @@ type ConfirmImportResult =
     | { ok: true; packId: string }
     | { ok: false; error: 'expired' | 'failed' };
 
-/** 深链导入的进行态：界面据此弹出确认 / 提示失败，处理完调 dismissPendingImport */
+/**
+ * 链接导入的进行态：界面据此显示下载进度、弹出确认 / 提示失败，处理完调 dismissPendingImport
+ * downloading：id 标识这次下载（每个链接不同，整次下载不变，供 dismissPendingImport 指名取消）；
+ * fileName 是链接末段（展示用）；received 已下载字节（单调递增，约 100 ms 更新一次）；
+ * total 是响应头声明的总大小，服务器没给时缺省（界面显示不定进度）
+ */
 type PendingImport =
-    | { status: 'downloading'; url: string }
+    | {
+          status: 'downloading';
+          id: number;
+          url: string;
+          fileName?: string;
+          received: number;
+          total?: number;
+      }
     | { status: 'ready'; preview: ImportPreview }
     | { status: 'failed'; error: ImportErrorCode };
 
@@ -183,7 +211,7 @@ interface IAudioEffect {
     commitEqBand(index: number, db: number): void;
     /** 均衡器拖动手势开始：记下当前的均衡选择与总开关，供 cancelEqGesture 恢复 */
     beginEqGesture(): void;
-    /** 手势被取消（系统打断 / 被父级滚动抢走）：恢复手势开始前的均衡选择与总开关并整链同步，不落库 */
+    /** 手势被取消（系统打断 / 被父级滚动抢走）：恢复手势开始前的均衡选择与总开关并整链同步；拖动中被别的落库写进去的预览值也一并写回 */
     cancelEqGesture(): void;
     /** 选均衡预设（完整 id，kind 必须是 eq）；从自定义切过去时先快照当前曲线 */
     selectEqPreset(presetId: string): void;
@@ -191,6 +219,18 @@ interface IAudioEffect {
     selectEqCustom(): void;
     /** 曲线归零并转自定义；开关状态不变 */
     resetEq(): void;
+    /**
+     * 「按住对比」：on = 运行时把均衡器当平直重新发链（不落库、不改均衡选择），off = 恢复
+     * 总开关关着或不可用时开不了；之后任何落库改动或拖动频段都会自动结束旁路
+     */
+    previewEqBypass(on: boolean): void;
+    /** 当前均衡选择的副本（撤销用） */
+    getEqSnapshot(): EqState;
+    /**
+     * 恢复 getEqSnapshot 取的均衡选择（撤销用）：落库并整链同步，开关状态不变
+     * 快照里的预设已不存在（包被删）时按快照的曲线转自定义
+     */
+    restoreEq(snapshot: EqState): void;
 
     /** 选音效（完整 id，kind 必须是 effect）；null = 无 */
     selectEffect(presetId: string | null): void;
@@ -214,12 +254,15 @@ interface IAudioEffect {
     /** 放弃导入，清理临时文件 */
     cancelImport(token: string): Promise<void>;
     /**
-     * 深链导入（musicfree://effect/<url>）：下载到缓存（≤ 20 MB）后 prepareImport，
-     * 进度与结果写进 pendingImport（usePendingImport），界面据此弹确认
+     * 从链接导入（深链 musicfree://effect/<url>，或音效页「从链接导入」）：下载到缓存（≤ 20 MB）后 prepareImport，
+     * 下载进度与结果写进 pendingImport（usePendingImport），界面据此显示进度、弹确认
      */
     importFromLink(url: string): Promise<void>;
-    /** 关掉深链导入的提示；还在待确认的会顺带 cancelImport */
-    dismissPendingImport(): Promise<void>;
+    /**
+     * 关掉链接导入的进行态：还在下载的中止（取消下载），还在待确认的顺带 cancelImport
+     * @param id 只取消这次下载（downloading 的 id）；进行态已不是它（被新链接顶替 / 已下完）时什么都不做
+     */
+    dismissPendingImport(id?: number): Promise<void>;
     /** 删除已安装的包（连同无人引用的 IR）；正在用的预设回落为「无」/ 自定义 */
     deletePack(packId: string): Promise<void>;
 
@@ -246,6 +289,7 @@ export type {
     AudioEffectStats,
     ConfirmImportResult,
     CurrentEffect,
+    CurrentEffectPreset,
     EffectState,
     EngineStatus,
     EqState,
@@ -255,6 +299,7 @@ export type {
     InstalledPack,
     InstalledPackSummary,
     KnobView,
+    PackSource,
     PendingImport,
     PrepareImportResult,
     PresetSummary,

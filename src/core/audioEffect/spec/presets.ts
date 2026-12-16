@@ -6,8 +6,8 @@
  * 取值原则：曲线参照 AOSP 系统预设的走向（迁移时同名对应），但正增益普遍收在 +6 dB 以内、
  * 并在相对的频段做少量衰减来表达「倾向」，避免增益余量把整体音量压得太低
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { graphicEqNode } from './compose';
 

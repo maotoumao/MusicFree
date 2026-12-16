@@ -1,142 +1,186 @@
 /**
- * 均衡器分区：预设单选（「自定义」常驻首位，内置在前、音效包在后）+ 频响曲线 + 10 段滑块 + 重置 / 导出
- * 音效包里的均衡预设不是 10 段曲线，滑块拿不出它的真实形状：选中时隐藏滑块，只画曲线并提示切回自定义
- * 总开关关着时整块降透明度但仍可操作——拖动 / 选预设会由 core 自动打开总开关
+ * 均衡器 tab 的内容：预设条 → 频响曲线 → 10 段推杆（含低 / 中 / 高标尺）→ 工具行（撤销 / 按住对比 / ⋯）
+ * 导入的均衡预设（音效包里的）不是 10 段曲线，推杆拿不出它的真实形状：选中时推杆换成锁定说明
+ * 撤销历史由页面持有、经 history 传入（本组件在平板旋转时会重挂），只在页面停留期间有效；
+ * 按住对比只旁路预览、不落库也不记撤销
+ * disabled = 总开关关着：整块降透明度、不可点；pointerEvents 挡不住读屏激活（选预设会顺带打开总开关），
+ * 所以整块对读屏隐藏、选择回调也拦下，由页面顶部横幅说明并提供开启
  */
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
-import { Section } from '@/components/ui/Section';
-import { Text } from '@/components/ui/Text';
-import {
-    audioEffect,
-    useAudioEffectEnabled,
-    useEqPresetId,
-    useEqPresets,
-} from '@/core/audioEffect';
+import { audioEffect, useEqPresetId, useEqPresets } from '@/core/audioEffect';
 import { layout, opacity, space } from '@/design';
 import { useT } from '@/i18n';
 import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
+import { useShareExport } from '@/widgets/hooks/useShareExport';
+import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
+import { showEqPresetPanel } from '@/widgets/overlays/EqPresetPanel';
 
-import { useShareExport } from '../hooks/useShareExport';
+import { useEqCompare } from '../hooks/useEqCompare';
 
 import { EqBandSliders } from './EqBandSliders';
 import { EqCurve } from './EqCurve';
+import { EqLockedCard } from './EqLockedCard';
+import { EqPresetStrip } from './EqPresetStrip';
+import { EqToolbar } from './EqToolbar';
 
-export function EqualizerSection() {
+import type { EqHistory } from '../hooks/useEqHistory';
+
+interface EqualizerSectionProps {
+    /** 撤销历史（页面的 useEqHistory） */
+    history: EqHistory;
+    /** 关闭态（总开关关着） */
+    disabled?: boolean;
+}
+
+function selectEq(presetId: string | null): void {
+    if (presetId === null) {
+        audioEffect.selectEqCustom();
+    } else {
+        audioEffect.selectEqPreset(presetId);
+    }
+}
+
+function EqualizerSection({
+    history,
+    disabled = false,
+}: EqualizerSectionProps) {
     const t = useT();
     const presetLabel = usePresetLabel();
-    const enabled = useAudioEffectEnabled();
     const presets = useEqPresets();
     const presetId = useEqPresetId();
     const share = useShareExport();
+    const compare = useEqCompare(!disabled);
+    const [activeBand, setActiveBand] = useState<number | null>(null);
+
     const selected = presets.find(p => p.id === presetId);
-    const exportName = selected
+    const locked = selected !== undefined && !selected.builtin;
+    const presetName = selected
         ? presetLabel(selected)
+        : t('media.audioEffect.custom');
+    const exportName = selected
+        ? presetName
         : t('audioEffect.equalizer.customExportName');
 
+    const { record, beginGesture, endGesture, cancelGesture } = history;
+    const stopCompare = compare.stop;
+    const select = useCallback(
+        (id: string | null) => {
+            if (!disabled) {
+                record(() => selectEq(id));
+            }
+        },
+        [record, disabled],
+    );
+    // 以下回调传给 memo 的推杆列，须稳定引用
+    const onDragStart = useCallback(
+        (index: number) => {
+            stopCompare();
+            beginGesture();
+            setActiveBand(index);
+        },
+        [stopCompare, beginGesture],
+    );
+    const onDragEnd = useCallback(() => {
+        endGesture();
+        setActiveBand(null);
+    }, [endGesture]);
+    const onDragCancel = useCallback(() => {
+        cancelGesture();
+        setActiveBand(null);
+    }, [cancelGesture]);
+    const onDoubleTap = useCallback(
+        (index: number) => {
+            stopCompare();
+            record(() => audioEffect.commitEqBand(index, 0));
+        },
+        [stopCompare, record],
+    );
+
+    const openMenu = () => {
+        showActionSheetPanel({
+            title: presetName,
+            items: [
+                {
+                    icon: 'share-2',
+                    label: t('audioEffect.equalizer.exportCurrent'),
+                    value: '.mfeffect',
+                    onPress: () =>
+                        share(
+                            () => audioEffect.exportEq(exportName),
+                            exportName,
+                        ),
+                },
+                {
+                    icon: 'rotate-ccw',
+                    label: t('audioEffect.equalizer.resetBands'),
+                    separatorBefore: true,
+                    onPress: () => record(() => audioEffect.resetEq()),
+                },
+            ],
+        });
+    };
+
+    const pausedStyle = compare.comparing ? styles.paused : null;
     return (
-        <Section title={t('audioEffect.equalizer.title')}>
-            <View style={!enabled && styles.dimmed}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chips}
-                >
-                    <View
-                        style={styles.chipsRow}
-                        accessibilityRole="radiogroup"
-                        accessibilityLabel={t('audioEffect.a11y.presetGroup')}
-                    >
-                        <Chip
-                            label={t('media.audioEffect.custom')}
-                            selected={presetId === null}
-                            accessibilityRole="radio"
-                            onPress={() => audioEffect.selectEqCustom()}
+        <View
+            style={disabled ? styles.disabled : null}
+            pointerEvents={disabled ? 'none' : 'auto'}
+            importantForAccessibility={
+                disabled ? 'no-hide-descendants' : 'auto'
+            }
+            accessibilityElementsHidden={disabled}
+        >
+            <EqPresetStrip
+                onSelect={select}
+                onOpenAll={() => showEqPresetPanel({ onSelect: select })}
+            />
+            <View style={styles.body}>
+                <EqCurve activeBand={activeBand} paused={compare.comparing} />
+                <View style={pausedStyle}>
+                    {locked ? (
+                        <EqLockedCard
+                            packName={selected.packName ?? ''}
+                            onSwitchToCustom={() => select(null)}
                         />
-                        {presets.map(preset => (
-                            <Chip
-                                key={preset.id}
-                                // 包内预设标出所属包（同音效列表）：两个包里同名的预设才分得出来
-                                label={
-                                    preset.packName
-                                        ? `${presetLabel(preset)} · ${
-                                              preset.packName
-                                          }`
-                                        : presetLabel(preset)
-                                }
-                                selected={preset.id === presetId}
-                                accessibilityRole="radio"
-                                onPress={() =>
-                                    audioEffect.selectEqPreset(preset.id)
-                                }
-                            />
-                        ))}
-                    </View>
-                </ScrollView>
-                <View style={styles.body}>
-                    <EqCurve />
-                    {selected && !selected.builtin ? (
-                        <Text size="sm" color="textSecondary">
-                            {t('audioEffect.equalizer.packPresetHint')}
-                        </Text>
                     ) : (
-                        <EqBandSliders />
+                        <EqBandSliders
+                            disabled={disabled}
+                            onDragStart={onDragStart}
+                            onDragEnd={onDragEnd}
+                            onDragCancel={onDragCancel}
+                            onDoubleTap={onDoubleTap}
+                        />
                     )}
-                    <View style={styles.actions}>
-                        <Button
-                            variant="soft"
-                            size="sm"
-                            style={styles.action}
-                            onPress={() => audioEffect.resetEq()}
-                            accessibilityLabel={t('audioEffect.a11y.resetEq')}
-                        >
-                            {t('common.reset')}
-                        </Button>
-                        <Button
-                            variant="soft"
-                            size="sm"
-                            icon="share-2"
-                            style={styles.action}
-                            onPress={() =>
-                                share(
-                                    () => audioEffect.exportEq(exportName),
-                                    exportName,
-                                )
-                            }
-                            accessibilityLabel={t('audioEffect.a11y.exportEq')}
-                        >
-                            {t('audioEffect.export')}
-                        </Button>
-                    </View>
                 </View>
+                <EqToolbar
+                    canUndo={history.canUndo}
+                    onUndo={history.undo}
+                    comparing={compare.comparing}
+                    onCompareStart={compare.start}
+                    onCompareEnd={compare.stop}
+                    onMore={openMenu}
+                />
             </View>
-        </Section>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
-    dimmed: {
+    disabled: {
         opacity: opacity.disabled,
     },
-    chips: {
-        paddingHorizontal: layout.screenGutter,
-    },
-    chipsRow: {
-        flexDirection: 'row',
-        gap: space.sm,
+    // 按住对比时推杆变淡（视觉稿 0.25，就近用 disabled 档）
+    paused: {
+        opacity: opacity.disabled,
     },
     body: {
         paddingHorizontal: layout.screenGutter,
-        paddingTop: space.md,
+        paddingTop: space.sm,
         gap: space.md,
-    },
-    actions: {
-        flexDirection: 'row',
-        gap: space.md,
-    },
-    action: {
-        flex: 1,
     },
 });
+
+export { EqualizerSection };
+export type { EqualizerSectionProps };

@@ -1,8 +1,8 @@
 /**
  * 组装 manifest（导出 / 单个 wav 转包时用）：format / chainVersion 固定为当前版本
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { SUPPORTED_CHAIN_VERSION, SUPPORTED_PACK_FORMAT } from './limits';
 

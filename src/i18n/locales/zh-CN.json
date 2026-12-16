@@ -127,6 +127,20 @@
                 "width": "宽度",
                 "space": "空间感",
                 "echo": "回声"
+            },
+            "effectFromPack": "来自「{pack}」",
+            "effectDescription": {
+                "bassBoost": "增强底鼓和贝斯的低频。",
+                "vocalBoost": "让主唱更突出，减少低频的浑浊感。",
+                "clarity": "提亮高频，保留乐器的细节。",
+                "wideStereo": "拓宽立体声声场。",
+                "crossfeed": "让左右声道略微混合，减弱分离感。",
+                "nightMode": "缩小音量差，减轻低频冲击。",
+                "concert": "突出现场的包围感与混响。",
+                "studio": "模拟小房间里的反射声。",
+                "ktv": "给人声增加清晰的回声。",
+                "hall": "模拟大厅中绵长的混响。",
+                "surround": "拓宽左右声场，增加声音的纵深。"
             }
         }
     },
@@ -173,7 +187,8 @@
         "tools": {
             "favorite": "收藏",
             "downloaded": "已下载",
-            "comment": "评论"
+            "comment": "评论",
+            "audioEffect": "音效"
         },
         "lyricTools": {
             "offset": "时间偏移",
@@ -347,75 +362,149 @@
             "unlicensed": "当前安装包不支持音效",
             "unlicensedHint": "请安装官方版本后使用",
             "missing": "音效组件缺失，暂时无法使用",
-            "missingHint": "重新安装 App 后再试"
+            "missingHint": "重新安装 App 后再试",
+            "originalPlayback": "歌曲仍会以原声播放"
         },
         "equalizer": {
             "title": "均衡器",
-            "packPresetHint": "这个预设不能逐段调节，选「自定义」后可以手动调",
-            "customExportName": "自定义均衡"
+            "packPresetHint": "此预设无法逐段调整。",
+            "customExportName": "自定义均衡",
+            "undo": "撤销",
+            "compareHold": "按住对比",
+            "compareRelease": "松开恢复",
+            "bypassed": "均衡器已暂停",
+            "scale": {
+                "low": "低频",
+                "mid": "中频",
+                "high": "高频"
+            },
+            "parametricTitle": "导入的均衡预设 · {pack}",
+            "switchToCustom": "切换到自定义均衡",
+            "exportCurrent": "导出当前预设",
+            "resetBands": "所有频段归零"
         },
         "effect": {
-            "title": "音效",
-            "resetKnobs": "恢复默认"
+            "title": "音效"
         },
         "pack": {
             "title": "音效包",
             "import": "导入音效包",
-            "importHint": "支持 .mfeffect 音效包、Equalizer APO 参数文件和 .wav 脉冲响应",
+            "importHint": "MusicFree 音效包（.mfeffect）、Equalizer APO 参数文件（.txt）和脉冲响应（.wav）",
             "presetCount": {
                 "other": "{count} 个预设"
             },
             "exportPreset": "导出「{name}」",
-            "deleteTitle": "删除音效包",
-            "deleteMessage": "删除「{name}」后，正在使用的预设会被停用"
+            "deleteTitle": "删除「{name}」？",
+            "myPacks": "我的音效包",
+            "importAction": "导入",
+            "empty": "还没有音效包",
+            "supportedTitle": "支持的文件",
+            "source": {
+                "apo": "Equalizer APO",
+                "impulse": "脉冲响应"
+            },
+            "deleteAction": "删除音效包",
+            "deleteInUse": "删除后，来自此包的均衡预设会切回自定义，音效会改为无。",
+            "deleteNotInUse": "包内的预设会一起移除。",
+            "importFromFile": "从文件导入",
+            "importFromLink": "从链接导入",
+            "linkPrompt": {
+                "title": "从链接导入",
+                "placeholder": "粘贴音效包链接",
+                "invalid": "请输入有效的网络地址"
+            }
         },
-        "export": "导出",
         "exportFailed": "导出失败",
         "a11y": {
             "band": "{freq} 频段",
             "curve": "均衡器频响曲线",
-            "presetGroup": "均衡预设",
-            "resetEq": "重置所有频段为 0 dB",
-            "exportEq": "导出当前均衡",
-            "exportEffect": "导出当前音效",
-            "packActions": "{name}，更多操作"
-        }
+            "packActions": "{name}，更多操作",
+            "allPresets": "全部均衡预设",
+            "compare": "按住对比，暂时关闭均衡器",
+            "undo": "撤销上一次均衡调整",
+            "bandDoubleTap": "双击归零",
+            "turnOn": "打开音效"
+        },
+        "title": "音效设置",
+        "offBanner": "音效已关闭，当前播放原声"
     },
     "effectImportPanel": {
-        "title": "导入音效包",
-        "author": "作者：{author}",
-        "license": "许可：{license}",
-        "presets": {
-            "other": "包含 {count} 个预设"
-        },
         "kind": {
-            "eq": "均衡",
+            "eq": "均衡器",
             "effect": "音效"
         },
-        "dropped": "以下预设无法导入",
         "droppedIndex": "第 {n} 个预设",
         "droppedUnknown": "未知预设",
         "droppedItem": "{name}：{reason}",
         "dropReason": {
             "invalid": "格式有误",
             "maybeNeedsUpdate": "可能需要更新 App",
-            "missingIr": "缺少音频文件"
+            "missingIr": "缺少音频文件",
+            "irTooLong": "音频时长超过 4 秒"
         },
-        "overwrites": "将覆盖已安装的同名音效包",
+        "overwrites": "已安装此音效包，继续导入会覆盖现有版本。",
         "confirm": "导入",
-        "downloading": "正在下载音效包…",
         "imported": "已导入「{name}」",
         "error": {
             "invalid": "不是有效的音效包",
             "maybeNeedsUpdate": "无法识别这个音效包，可能需要更新 App",
             "tooLarge": "文件太大",
             "missingIr": "音效包里缺少需要的音频文件",
+            "irTooLong": "音频时长超过 4 秒",
             "network": "下载失败，请检查网络",
             "failed": "导入失败",
             "unsupported": "此设备不支持音效",
             "engineUnavailable": "当前安装包不支持音效",
             "expired": "导入已失效，请重新导入"
+        },
+        "confirmTitle": "确认导入",
+        "importable": {
+            "other": "可导入 {count} 个预设"
+        },
+        "skipped": {
+            "other": "将跳过 {count} 个预设"
+        },
+        "confirmOverwrite": "覆盖并导入"
+    },
+    "eqPresetPanel": {
+        "title": "均衡预设",
+        "hint": "拖动任意频段会自动切换为自定义。"
+    },
+    "effectParamsPanel": {
+        "export": "导出预设",
+        "resetKnobs": "恢复默认",
+        "a11y": {
+            "exportEffect": "导出当前音效"
         }
+    },
+    "effectPickerPanel": {
+        "title": "选择音效"
+    },
+    "effectGrid": {
+        "builtinGroup": "内置音效",
+        "importedGroup": "已导入音效",
+        "manage": "管理",
+        "a11y": {
+            "effectFromPack": "{name}，来自{pack}"
+        }
+    },
+    "currentEffectBar": {
+        "noneTitle": "无附加音效",
+        "noneHint": "仅应用均衡器设置。",
+        "adjust": "调节"
+    },
+    "audioEffectQuickPanel": {
+        "equalizer": "均衡器",
+        "effect": "音效",
+        "openPage": "打开调音台"
+    },
+    "effectImportFailedPanel": {
+        "title": "无法导入",
+        "retry": "重新选择"
+    },
+    "effectDownloadPanel": {
+        "title": "正在下载音效包",
+        "cancel": "取消下载"
     },
     "sleepTimerPanel": {
         "title": "定时关闭",

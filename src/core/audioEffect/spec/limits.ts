@@ -1,8 +1,8 @@
 /**
  * 音效规范常量：版本号、各类上限、节点参数范围表（契约 §1、§4、§5.3）
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 
 /**
@@ -24,6 +24,11 @@ const MAX_EQ_BANDS = 20;
 const MAX_PRESET_NODES = 7;
 /** 一条链最多几个 convolver（引擎丢弃多余的；包里超出的预设判 invalid） */
 const MAX_CONVOLVERS = 2;
+/**
+ * 卷积湿声的峰值增益上限（dB，归一化之后、乘 wet 之前）：引擎与桌面载入 IR 后按三分之一倍频程峰值
+ * 把湿声压到不超过它（只压不抬），编排据此把 convolver 计入增益余量（契约 §11）
+ */
+const CONVOLVER_WET_PEAK_DB = 3;
 /** JSON 嵌套深度上限：正常的 manifest / 清单不超过 6 层，挡住病态嵌套 */
 const MAX_JSON_DEPTH = 32;
 
@@ -198,6 +203,7 @@ export {
     APO_LIMITS,
     BUILTIN_LIST_LIMITS,
     BUILTIN_NODE,
+    CONVOLVER_WET_PEAK_DB,
     EQ_BAND_RANGE,
     EQ_FILTERS,
     GRAPHIC_EQ,

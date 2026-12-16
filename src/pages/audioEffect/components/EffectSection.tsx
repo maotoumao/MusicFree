@@ -1,66 +1,53 @@
 /**
- * 音效分区：单选列表 =「无」+ 内置音效（引擎清单）+ 已安装音效包里的音效；选中项下方展开它的旋钮
- * 包里的音效在行尾标出所属音效包，与内置的、或不同包里的同名音效区分开
- * 总开关关着时降透明度但仍可操作——选音效会由 core 自动打开总开关
- * 只订阅选中的 id：拖旋钮时列表不重渲染（旋钮值由 EffectKnobs 各行自己订阅）
+ * 音效 tab：音效宫格（内置 / 已导入两组，可滚动）+ 底部固定的当前音效条
+ * 撑满父级给的高度：宫格行均分剩余空间，放不下时宫格区滚动；平板按阅读列限宽
+ * 关闭态（disabled）：宫格降到 opacity.disabled；格子、「管理」、当前音效条各自带 disabled（触摸与读屏激活都挡住），
+ * 外层不加 pointerEvents，宫格照样能滚；横幅由页面负责
  */
-import { Fragment } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { PanelRadioRow } from '@/components/ui/PanelRadioRow';
-import { Section } from '@/components/ui/Section';
-import {
-    audioEffect,
-    useAudioEffectEnabled,
-    useCurrentEffectId,
-    useEffectPresets,
-} from '@/core/audioEffect';
-import { opacity } from '@/design';
-import { useT } from '@/i18n';
-import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
+import { opacity, space } from '@/design';
+import { useContentColumn } from '@/hooks/useContentColumn';
+import { CurrentEffectBar } from '@/widgets/audioEffect/CurrentEffectBar';
+import { EffectGrid } from '@/widgets/audioEffect/EffectGrid';
 
-import { EffectKnobs } from './EffectKnobs';
+interface EffectSectionProps {
+    /** 总开关关着 */
+    disabled?: boolean;
+    /** 「已导入音效」的「管理 ›」：切到音效包 tab */
+    onManagePacks?: () => void;
+}
 
-export function EffectSection() {
-    const t = useT();
-    const presetLabel = usePresetLabel();
-    const enabled = useAudioEffectEnabled();
-    const presets = useEffectPresets();
-    const currentId = useCurrentEffectId();
-
+export function EffectSection({
+    disabled = false,
+    onManagePacks,
+}: EffectSectionProps) {
+    // 平板：限阅读宽（手机 undefined，样式原样）
+    const column = useContentColumn('reading');
     return (
-        <Section title={t('audioEffect.effect.title')}>
-            <View
-                style={!enabled && styles.dimmed}
-                accessibilityRole="radiogroup"
+        <View style={styles.root}>
+            <ScrollView
+                style={[styles.root, disabled && styles.dimmed]}
+                contentContainerStyle={[styles.content, column]}
             >
-                <PanelRadioRow
-                    label={t('media.audioEffect.none')}
-                    selected={currentId === null}
-                    onPress={() => audioEffect.selectEffect(null)}
-                />
-                {presets.map(preset => {
-                    const selected = preset.id === currentId;
-                    return (
-                        <Fragment key={preset.id}>
-                            <PanelRadioRow
-                                label={presetLabel(preset)}
-                                value={preset.packName}
-                                selected={selected}
-                                onPress={() =>
-                                    audioEffect.selectEffect(preset.id)
-                                }
-                            />
-                            {selected ? <EffectKnobs /> : null}
-                        </Fragment>
-                    );
-                })}
+                <EffectGrid disabled={disabled} onManagePacks={onManagePacks} />
+            </ScrollView>
+            {/* 当前音效条自己按 disabled 变淡：它的按钮自带禁用态，外层再降一次会叠成两倍淡 */}
+            <View style={column}>
+                <CurrentEffectBar disabled={disabled} />
             </View>
-        </Section>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
+    root: {
+        flex: 1,
+    },
+    content: {
+        flexGrow: 1,
+        paddingVertical: space.xs,
+    },
     dimmed: {
         opacity: opacity.disabled,
     },

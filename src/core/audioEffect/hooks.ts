@@ -15,6 +15,7 @@ import {
     enabledAtom,
     engineStatusAtom,
     eqBandGainAtoms,
+    eqBypassedAtom,
     eqPresetIdAtom,
     eqStateAtom,
     pendingImportAtom,
@@ -22,6 +23,7 @@ import {
 
 import type {
     CurrentEffect,
+    CurrentEffectPreset,
     EngineStatus,
     InstalledPackSummary,
     PendingImport,
@@ -67,6 +69,11 @@ function useEqBandGain(index: number): number {
     return useAtomValue(eqBandGainAtoms[index] ?? ZERO_ATOM);
 }
 
+/** 「按住对比」旁路是否生效中（别处落库会清掉它） */
+function useEqBypassed(): boolean {
+    return useAtomValue(eqBypassedAtom);
+}
+
 /** 可选的均衡预设（内置在前，音效包在后） */
 function useEqPresets(): readonly PresetSummary[] {
     return useAtomValue(catalogAtom).eqPresets;
@@ -105,7 +112,35 @@ function useKnobValue(knobId: string): number | null {
     return useAtomValue(valueAtom);
 }
 
-/** 当前音效及旋钮当前值；没选 → null */
+/** 当前音效与旋钮定义：只随选中的音效 / 目录变（拖旋钮不变） */
+const currentEffectPresetAtom = atom(get => {
+    const presetId = get(currentEffectIdAtom);
+    const current = presetId
+        ? currentEffectOf(get(catalogAtom), { presetId, knobs: {} })
+        : null;
+    if (!current) {
+        return null;
+    }
+    const preset: CurrentEffectPreset = {
+        preset: current.preset,
+        knobs: current.knobs.map(({ id, label, builtinLabel, range }) =>
+            range
+                ? { id, label, builtinLabel, range }
+                : { id, label, builtinLabel },
+        ),
+    };
+    return preset;
+});
+
+/**
+ * 当前音效与旋钮定义，不含旋钮当前值；没选 → null
+ * 只要名称 / 小图 / 旋钮列表的地方用它：拖旋钮不重渲染（当前值用 useKnobValue）
+ */
+function useCurrentEffectPreset(): CurrentEffectPreset | null {
+    return useAtomValue(currentEffectPresetAtom);
+}
+
+/** 当前音效及旋钮当前值；没选 → null（拖旋钮时跟着重渲染，只给要显示实时读数的地方用） */
 function useCurrentEffect(): CurrentEffect | null {
     const catalog = useAtomValue(catalogAtom);
     const effect = useAtomValue(effectStateAtom);
@@ -120,6 +155,44 @@ function useInstalledPacks(): readonly InstalledPackSummary[] {
 /** 深链导入的进行态；null = 没有 */
 function usePendingImport(): PendingImport | null {
     return useAtomValue(pendingImportAtom);
+}
+
+/**
+ * 「自定义」的曲线：正在用自定义就是当前曲线，否则是切回自定义时会恢复的快照（没有快照就是当前曲线）
+ * 选着预设拖别的东西时引用不变，迷你曲线不跟着重算
+ */
+const customGainsAtom = atom(get => {
+    const eq = get(eqStateAtom);
+    return eq.presetId === undefined ? eq.gains : eq.customGains ?? eq.gains;
+});
+const NO_GAINS_ATOM = atom<readonly number[] | null>(null);
+
+/**
+ * 任一均衡预设在各频率上的增益（dB），给预设网格 / 菜单摘要的迷你曲线用
+ * presetId = null 表示「自定义」；查不到的预设按平直
+ * freqs 请传稳定引用（模块常量或 useMemo）；选的是具体预设时拖频段不重渲染
+ */
+function useEqPresetCurve(
+    presetId: string | null,
+    freqs: readonly number[],
+): number[] {
+    const catalog = useAtomValue(catalogAtom);
+    const customGains = useAtomValue(
+        presetId === null ? customGainsAtom : NO_GAINS_ATOM,
+    );
+    return useMemo(() => {
+        const nodes = eqSlotNodes(
+            presetId === null
+                ? {
+                      enabled: true,
+                      eq: { gains: customGains ?? [] },
+                      effect: {},
+                  }
+                : { enabled: true, eq: { gains: [], presetId }, effect: {} },
+            id => catalog.presets.get(id),
+        );
+        return curveDb(nodes, freqs);
+    }, [catalog, customGains, presetId, freqs]);
 }
 
 /**
@@ -142,11 +215,14 @@ export {
     useAudioEffectEnabled,
     useCurrentEffect,
     useCurrentEffectId,
+    useCurrentEffectPreset,
     useEffectPresets,
     useEngineStatus,
     useEqBandGain,
+    useEqBypassed,
     useEqCurve,
     useEqGains,
+    useEqPresetCurve,
     useEqPresetId,
     useEqPresets,
     useInstalledPacks,

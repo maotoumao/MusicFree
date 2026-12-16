@@ -6,8 +6,8 @@
  * 包装后的预设只有一个 builtin 节点；旋钮沿用 0..1 → from..to 的线性映射（from / to = 引擎给的 min / max），
  * 所以导出、编排、拖动都与音效包里的预设走同一套逻辑
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import { parseBoundedJson } from './json';
 import {

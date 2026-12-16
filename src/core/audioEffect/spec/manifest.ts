@@ -2,8 +2,8 @@
  * .mfeffect manifest 校验与分类（契约 §5.1、§5.2）
  * 不认识的东西也可能是用户瞎写的：只有 format / chainVersion 明确声称更新的版本时才提示「可能需要更新 App」
  *
- * 与桌面端 src/common/audioEffect 逐字同步：本目录只允许纯 TS、零外部 import（只能 import 目录内文件），
- * 不依赖 RN / Node / DOM。改这里要同步改桌面端的副本
+ * 移动端 src/core/audioEffect/spec 与桌面端 src/common/audioEffect 按桌面端 Prettier 配置格式化后内容一致。
+ * 本目录只允许纯 TS、零外部 import（只能 import 目录内文件），不依赖 RN / Node / DOM。
  */
 import {
     isValidParamPath,
@@ -379,11 +379,16 @@ function readPreset(
 
 /** 全部预设都被丢弃时整包的原因：取占多数的那个，平局按 invalid */
 function majorityReason(dropped: readonly DroppedPreset[]): PackErrorCode {
-    const counts = new Map<PresetDropReason, number>();
-    for (const d of dropped) {
-        counts.set(d.reason, (counts.get(d.reason) ?? 0) + 1);
+    if (dropped.length > 0 && dropped.every(d => d.reason === 'irTooLong')) {
+        return 'irTooLong';
     }
-    let best: PresetDropReason = 'invalid';
+    const counts = new Map<PackErrorCode, number>();
+    for (const d of dropped) {
+        // 混合失败时沿用原先的整包归类
+        const reason = d.reason === 'irTooLong' ? 'missingIr' : d.reason;
+        counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    let best: PackErrorCode = 'invalid';
     let bestCount = -1;
     let tie = false;
     for (const [reason, count] of counts) {
@@ -516,11 +521,12 @@ function parseManifest(
 }
 
 /**
- * ir 校验之后：丢弃引用了坏 ir 的预设（原因 missingIr），重算保留的 ir 列表；全丢了按多数原因整包失败
+ * ir 校验之后：丢弃引用了不合格 ir 的预设，重算保留的 ir 列表
  */
 function dropPresetsWithBadIr(
     result: ParseManifestResult,
     isIrOk: (ir: string) => boolean,
+    tooLongIrs?: ReadonlySet<string>,
 ): ParseManifestResult {
     if (result.ok === false) {
         return result;
@@ -530,7 +536,8 @@ function dropPresetsWithBadIr(
     const irRefs = new Set<string>();
     result.manifest.presets.forEach(preset => {
         const refs = presetIrRefs(preset);
-        if (refs.every(isIrOk)) {
+        const badRefs = refs.filter(ir => !isIrOk(ir));
+        if (badRefs.length === 0) {
             presets.push(preset);
             refs.forEach(ir => irRefs.add(ir));
         } else {
@@ -538,7 +545,9 @@ function dropPresetsWithBadIr(
                 index: -1,
                 id: preset.id,
                 name: preset.name,
-                reason: 'missingIr',
+                reason: badRefs.every(ir => tooLongIrs?.has(ir))
+                    ? 'irTooLong'
+                    : 'missingIr',
             });
         }
     });
