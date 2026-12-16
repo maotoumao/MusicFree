@@ -170,7 +170,11 @@ function makeController(
         onError: jest.fn(),
     };
     const controller = new SlotController({
-        resolver: resolver as SourceResolver,
+        // 默认关「播放失败时尝试更换音源」；用例按需覆盖
+        resolver: {
+            similarFallbackEnabled: () => false,
+            ...resolver,
+        } as SourceResolver,
         cache: {
             getStreamType: () => undefined,
             invalidate: jest.fn(),
