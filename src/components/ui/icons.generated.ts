@@ -63,8 +63,10 @@ import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
 import LogOutIcon from '@/assets/icons/log-out.svg';
 import MenuIcon from '@/assets/icons/menu.svg';
 import MessageCircleIcon from '@/assets/icons/message-circle.svg';
+import MicIcon from '@/assets/icons/mic.svg';
 import MicVocalIcon from '@/assets/icons/mic-vocal.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
+import MoonStarIcon from '@/assets/icons/moon-star.svg';
 import MoveHorizontalIcon from '@/assets/icons/move-horizontal.svg';
 import OrbitIcon from '@/assets/icons/orbit.svg';
 import PackageIcon from '@/assets/icons/package.svg';
@@ -164,8 +166,10 @@ export type IconName =
     | 'log-out'
     | 'menu'
     | 'message-circle'
+    | 'mic'
     | 'mic-vocal'
     | 'moon'
+    | 'moon-star'
     | 'move-horizontal'
     | 'orbit'
     | 'package'
@@ -265,8 +269,10 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'log-out': LogOutIcon,
     menu: MenuIcon,
     'message-circle': MessageCircleIcon,
+    mic: MicIcon,
     'mic-vocal': MicVocalIcon,
     moon: MoonIcon,
+    'moon-star': MoonStarIcon,
     'move-horizontal': MoveHorizontalIcon,
     orbit: OrbitIcon,
     package: PackageIcon,

@@ -9,11 +9,11 @@ import type { PresetSummary } from '@/core/audioEffect';
 /** 引擎内置音效 nameKey → 图标 */
 const BUILTIN_ICONS: Record<string, IconName> = {
     bassBoost: 'speaker',
-    vocalBoost: 'speech',
+    vocalBoost: 'mic',
     clarity: 'sparkles',
     wideStereo: 'move-horizontal',
     crossfeed: 'headphones',
-    nightMode: 'moon',
+    nightMode: 'moon-star',
     concert: 'guitar',
     studio: 'cassette-tape',
     ktv: 'mic-vocal',

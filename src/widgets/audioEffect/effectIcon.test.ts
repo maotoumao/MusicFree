@@ -10,7 +10,9 @@ describe('effectIconOf', () => {
 
     it('认识的内置音效按 nameKey 取图标', () => {
         expect(effectIconOf({ builtin: true, name: 'surround' })).toBe('orbit');
-        expect(effectIconOf({ builtin: true, name: 'nightMode' })).toBe('moon');
+        expect(effectIconOf({ builtin: true, name: 'nightMode' })).toBe(
+            'moon-star',
+        );
     });
 
     it('引擎新增、界面不认识的内置音效用通用图标', () => {

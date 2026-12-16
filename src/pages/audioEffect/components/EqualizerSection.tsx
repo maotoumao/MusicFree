@@ -93,6 +93,10 @@ function EqualizerSection({ disabled = false }: EqualizerSectionProps) {
     return (
         <View
             style={[styles.root, disabled && styles.disabled]}
+            // Android 的父级 opacity 默认逐个子 View 乘 alpha：推杆 knob 跟着半透明，透出底下的 elevation 阴影和填充条。
+            // 关闭态整块先离屏合成再整体变淡；此时内容静止，hardware texture 缓存住、不逐帧重画
+            needsOffscreenAlphaCompositing={disabled}
+            renderToHardwareTextureAndroid={disabled}
             pointerEvents={disabled ? 'none' : 'auto'}
             importantForAccessibility={
                 disabled ? 'no-hide-descendants' : 'auto'
