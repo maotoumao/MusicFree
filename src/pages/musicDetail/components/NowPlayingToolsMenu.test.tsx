@@ -174,7 +174,7 @@ it('译文、音译都有：音译紧跟翻译列出，是可点的开关', () =
     const at = items.findIndex(item => item.label === ROMANIZATION);
     expect(items[at - 1]?.label).toBe(TRANSLATE);
     expect(items[at]).toMatchObject({
-        icon: 'speech',
+        icon: 'romanization',
         toggle: true,
         selected: false,
     });

@@ -91,7 +91,7 @@ it('有译文、有音译也不往工具行里加按钮', () => {
     expect(list.map(props => props.label)).toEqual(ANDROID_ROW);
     const icons = list.map(props => props.icon);
     expect(icons).not.toContain('languages');
-    expect(icons).not.toContain('speech');
+    expect(icons).not.toContain('romanization');
 });
 
 it('iOS 没有桌面歌词：四个', () => {

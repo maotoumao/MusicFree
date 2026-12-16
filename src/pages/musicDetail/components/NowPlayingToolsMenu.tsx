@@ -184,7 +184,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         }
         if (hasRomanization) {
             items.push({
-                icon: 'speech',
+                icon: 'romanization',
                 label: t('musicDetail.lyricTools.romanization'),
                 toggle: true,
                 selected: showRomanization,
