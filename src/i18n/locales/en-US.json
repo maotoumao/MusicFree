@@ -386,10 +386,6 @@
             "title": "Equalizer",
             "packPresetHint": "You can't adjust individual bands in this preset.",
             "customExportName": "Custom EQ",
-            "undo": "Undo",
-            "compareHold": "Hold to compare",
-            "compareRelease": "Release to restore",
-            "bypassed": "EQ paused",
             "scale": {
                 "low": "Low",
                 "mid": "Mid",
@@ -438,8 +434,6 @@
             "curve": "Equalizer frequency response",
             "packActions": "{name}, more actions",
             "allPresets": "All EQ presets",
-            "compare": "Hold to compare with the equalizer off",
-            "undo": "Undo last EQ change",
             "bandDoubleTap": "Double-tap to reset to 0",
             "turnOn": "Turns on sound effects"
         },

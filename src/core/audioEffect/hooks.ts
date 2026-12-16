@@ -15,7 +15,6 @@ import {
     enabledAtom,
     engineStatusAtom,
     eqBandGainAtoms,
-    eqBypassedAtom,
     eqPresetIdAtom,
     eqStateAtom,
     pendingImportAtom,
@@ -67,11 +66,6 @@ const ZERO_ATOM = atom(0);
 /** 第 index 段（0..9）的增益（dB）：只在这一段变了时重渲染；越界按 0 */
 function useEqBandGain(index: number): number {
     return useAtomValue(eqBandGainAtoms[index] ?? ZERO_ATOM);
-}
-
-/** 「按住对比」旁路是否生效中（别处落库会清掉它） */
-function useEqBypassed(): boolean {
-    return useAtomValue(eqBypassedAtom);
 }
 
 /** 可选的均衡预设（内置在前，音效包在后） */
@@ -134,7 +128,7 @@ const currentEffectPresetAtom = atom(get => {
 
 /**
  * 当前音效与旋钮定义，不含旋钮当前值；没选 → null
- * 只要名称 / 小图 / 旋钮列表的地方用它：拖旋钮不重渲染（当前值用 useKnobValue）
+ * 只要名称 / 图标 / 旋钮列表的地方用它：拖旋钮不重渲染（当前值用 useKnobValue）
  */
 function useCurrentEffectPreset(): CurrentEffectPreset | null {
     return useAtomValue(currentEffectPresetAtom);
@@ -219,7 +213,6 @@ export {
     useEffectPresets,
     useEngineStatus,
     useEqBandGain,
-    useEqBypassed,
     useEqCurve,
     useEqGains,
     useEqPresetCurve,

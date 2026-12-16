@@ -12,7 +12,6 @@ import { usePressFade } from '@/components/hooks/usePressFade';
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { SoundMark } from '@/components/ui/SoundMark';
 import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import {
@@ -26,8 +25,8 @@ import {
 import { borderWidth, layout, opacity, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
+import { effectIconOf } from '@/widgets/audioEffect/effectIcon';
 import { EqMiniCurve } from '@/widgets/audioEffect/EqMiniCurve';
-import { soundMarkKindOf } from '@/widgets/audioEffect/soundMarkKind';
 import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
 import { showEffectPickerPanel } from '@/widgets/overlays/EffectPickerPanel';
 import { showEqPresetPanel } from '@/widgets/overlays/EqPresetPanel';
@@ -35,7 +34,7 @@ import { showEqPresetPanel } from '@/widgets/overlays/EqPresetPanel';
 import type { OverlayProps } from '@/components/overlay';
 import type { ReactElement } from 'react';
 
-/** 行首小图的宽：迷你曲线与音效小图同宽，两行标签对齐 */
+/** 行首小图的宽：迷你曲线与音效图标占同宽的一格，两行标签对齐 */
 const MARK_WIDTH = space['3xl'];
 const MARK_HEIGHT = space.xl;
 
@@ -173,10 +172,10 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
             />
             <QuickRow
                 mark={
-                    <SoundMark
-                        kind={soundMarkKindOf(effect ?? null)}
+                    <Icon
+                        name={effectIconOf(effect ?? null)}
+                        size="lg"
                         color="primary"
-                        height={MARK_HEIGHT}
                     />
                 }
                 label={t('audioEffectQuickPanel.effect')}

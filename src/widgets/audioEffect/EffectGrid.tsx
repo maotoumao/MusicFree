@@ -1,8 +1,8 @@
 /**
- * 音效宫格：3 列，两组——「内置音效」（先「无」，再按引擎下发的顺序）与「已导入音效」（只在装了带音效的包时出现，组标题带「管理 ›」）
+ * 音效宫格：常规 3 列、紧凑 4 列，两组——「内置音效」（先「无」，再按引擎下发的顺序）与「已导入音效」（只在装了带音效的包时出现，组标题带「管理 ›」）
  * 点格子选它；再点已选中的格子打开调节面板（「无」没有可调的）
  * 常规密度下各行均分剩余高度（父级给多高就撑多高，没有导入组时格子自然变大）；紧凑密度（播放页选择面板）不撑高，
- * 格子按内容高、组标题行收矮，八成屏高的面板里一屏放得下内置音效和一行导入音效
+ * 格子按内容高、行间与组间留白，组标题用小号灰字；4 列让常见手机一屏放得下内置音效和一行导入音效，放不下由面板滚动
  * 只订阅音效列表与选中的 id：拖旋钮时宫格不重渲染
  */
 import { useCallback } from 'react';
@@ -20,14 +20,14 @@ import { useT } from '@/i18n';
 import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
 import { showEffectParamsPanel } from '@/widgets/overlays/EffectParamsPanel';
 
+import { effectIconOf } from './effectIcon';
 import { EffectTile } from './EffectTile';
-import { soundMarkKindOf } from './soundMarkKind';
 
-import type { SoundMarkKind } from '@/components/ui/SoundMark';
+import type { IconName } from '@/components/ui/icons.generated';
 import type { ReactNode } from 'react';
 
 interface EffectGridProps {
-    /** 紧凑密度：格子不撑高、按内容高，组标题用小号灰字、行收矮 */
+    /** 紧凑密度：4 列，格子不撑高、按内容高，组标题用小号灰字 */
     compact?: boolean;
     /** 关闭态：格子不可点、无障碍标 disabled（变暗由调用方负责） */
     disabled?: boolean;
@@ -39,11 +39,12 @@ interface TileModel {
     id: string | null;
     name: string;
     packName?: string;
-    mark: SoundMarkKind;
+    icon: IconName;
     accessibilityLabel: string;
 }
 
 const COLUMNS = 3;
+const COMPACT_COLUMNS = 4;
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
     const rows: T[][] = [];
@@ -63,6 +64,7 @@ function EffectGrid({
     const presetLabel = usePresetLabel();
     const presets = useEffectPresets();
     const currentId = useCurrentEffectId();
+    const columns = compact ? COMPACT_COLUMNS : COLUMNS;
 
     const onTilePress = useCallback((id: string | null, selected: boolean) => {
         if (!selected) {
@@ -77,7 +79,7 @@ function EffectGrid({
         {
             id: null,
             name: noneName,
-            mark: 'none',
+            icon: effectIconOf(null),
             accessibilityLabel: noneName,
         },
     ];
@@ -88,7 +90,7 @@ function EffectGrid({
             builtin.push({
                 id: preset.id,
                 name,
-                mark: soundMarkKindOf(preset),
+                icon: effectIconOf(preset),
                 accessibilityLabel: name,
             });
         } else {
@@ -101,7 +103,7 @@ function EffectGrid({
                 id: preset.id,
                 name,
                 packName,
-                mark: soundMarkKindOf(preset),
+                icon: effectIconOf(preset),
                 accessibilityLabel: packName
                     ? t('effectGrid.a11y.effectFromPack', {
                           name,
@@ -117,7 +119,7 @@ function EffectGrid({
         tiles: readonly TileModel[],
         trailing?: ReactNode,
     ) => {
-        const rows = chunk(tiles, COLUMNS);
+        const rows = chunk(tiles, columns);
         return (
             <View style={!compact && { flexGrow: rows.length }}>
                 <View
@@ -136,39 +138,41 @@ function EffectGrid({
                     </Text>
                     {trailing}
                 </View>
-                {rows.map((row, index) => (
-                    <View
-                        key={index}
-                        style={[styles.row, !compact && styles.rowGrow]}
-                    >
-                        {row.map(tile => (
-                            <EffectTile
-                                key={tile.id ?? 'none'}
-                                id={tile.id}
-                                name={tile.name}
-                                packName={tile.packName}
-                                mark={tile.mark}
-                                compact={compact}
-                                selected={tile.id === currentId}
-                                disabled={disabled}
-                                accessibilityLabel={tile.accessibilityLabel}
-                                onPress={onTilePress}
-                            />
-                        ))}
-                        {/* 末行补空位，格子宽度保持三分之一 */}
-                        {row.length < COLUMNS
-                            ? Array.from(
-                                  { length: COLUMNS - row.length },
-                                  (_, i) => (
-                                      <View
-                                          key={`pad-${i}`}
-                                          style={styles.pad}
-                                      />
-                                  ),
-                              )
-                            : null}
-                    </View>
-                ))}
+                <View style={compact ? styles.rowsCompact : styles.rows}>
+                    {rows.map((row, index) => (
+                        <View
+                            key={index}
+                            style={[styles.row, !compact && styles.rowGrow]}
+                        >
+                            {row.map(tile => (
+                                <EffectTile
+                                    key={tile.id ?? 'none'}
+                                    id={tile.id}
+                                    name={tile.name}
+                                    packName={tile.packName}
+                                    icon={tile.icon}
+                                    compact={compact}
+                                    selected={tile.id === currentId}
+                                    disabled={disabled}
+                                    accessibilityLabel={tile.accessibilityLabel}
+                                    onPress={onTilePress}
+                                />
+                            ))}
+                            {/* 末行补空位，格子宽度保持等分 */}
+                            {row.length < columns
+                                ? Array.from(
+                                      { length: columns - row.length },
+                                      (_, i) => (
+                                          <View
+                                              key={`pad-${i}`}
+                                              style={styles.pad}
+                                          />
+                                      ),
+                                  )
+                                : null}
+                        </View>
+                    ))}
+                </View>
             </View>
         );
     };
@@ -200,6 +204,7 @@ function EffectGrid({
                     <View
                         style={[
                             styles.divider,
+                            compact && styles.dividerCompact,
                             { backgroundColor: colors.border },
                         ]}
                     />
@@ -225,9 +230,16 @@ const styles = StyleSheet.create({
         minHeight: layout.hitTarget,
         paddingHorizontal: layout.screenGutter,
     },
-    // 小号组标题用不着整行命中高度；「管理 ›」自带 hitSlop，点按区仍够
+    // 小号组标题用不着整行命中高度（「管理 ›」自带 hitSlop，点按区仍够）；与下面的格子留开一档
     groupHeadCompact: {
         minHeight: space['2xl'],
+        marginBottom: space.sm,
+    },
+    rows: {
+        flexGrow: 1,
+    },
+    rowsCompact: {
+        gap: space.md,
     },
     row: {
         flexDirection: 'row',
@@ -237,8 +249,10 @@ const styles = StyleSheet.create({
     rowGrow: {
         flexGrow: 1,
     },
+    // 与格子同样的横向内距：flex 分配宽度时内距计入，缺了它末行不满时格子会偏离上方列中心
     pad: {
         flex: 1,
+        paddingHorizontal: space.xs,
     },
     manage: {
         flexDirection: 'row',
@@ -249,6 +263,9 @@ const styles = StyleSheet.create({
         height: borderWidth.hairline,
         marginHorizontal: layout.screenGutter,
         marginVertical: space.xs,
+    },
+    dividerCompact: {
+        marginVertical: space.lg,
     },
 });
 

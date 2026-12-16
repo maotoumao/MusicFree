@@ -1,5 +1,5 @@
 /**
- * useCurrentEffectPreset：当前音效与旋钮定义（名称 / 小图 / 旋钮列表用）
+ * useCurrentEffectPreset：当前音效与旋钮定义（名称 / 图标 / 旋钮列表用）
  * 拖旋钮（只改旋钮值）不重渲染；换音效时更新；旋钮带引擎给的范围、不带当前值
  */
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';

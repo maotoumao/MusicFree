@@ -1,6 +1,6 @@
 /**
  * ScrollView 只在内容比视口高时才可滚：放得下时不滚，免得和竖推杆抢手势
- * 始终是同一个 ScrollView（不按窗口高度换容器），旋转 / 分屏跨过阈值时内容不重挂，撤销历史不丢
+ * 始终是同一个 ScrollView（不按窗口高度换容器），旋转 / 分屏跨过阈值时内容不重挂
  */
 import { useCallback, useState } from 'react';
 import { StyleSheet, type LayoutChangeEvent } from 'react-native';

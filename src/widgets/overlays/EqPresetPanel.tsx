@@ -26,7 +26,7 @@ import type { OverlayProps } from '@/components/overlay';
 import type { EqPresetOption } from '@/widgets/hooks/useEqPresetOptions';
 
 interface EqPresetPanelOptions {
-    /** 选中某项时调（null = 自定义）；缺省直接切换。音效页传入以便记撤销 */
+    /** 选中某项时调（null = 自定义）；缺省直接切换。音效页传入以便关闭态时拦下 */
     onSelect?: (presetId: string | null) => void;
 }
 

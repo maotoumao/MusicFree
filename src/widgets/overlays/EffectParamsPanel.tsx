@@ -1,5 +1,5 @@
 /**
- * 音效调节面板：当前音效的小图 + 名称、一句描述、0～2 个旋钮滑杆，底栏「恢复默认 / 导出预设」
+ * 音效调节面板：当前音效的图标 + 名称、一句描述、0～2 个旋钮滑杆，底栏「恢复默认 / 导出预设」
  * 拖动走 previewKnob（只发参数、不落库），松手 commitKnob；拖动被父手势抢走时提交回起点
  * 面板只订阅音效与旋钮定义（useCurrentEffectPreset），每个旋钮自己订阅自己的值（useKnobValue）：拖一个旋钮只重渲染这一行
  * 当前音效没了（改选「无」、所在的包被删）就自己关掉
@@ -9,19 +9,19 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
-import { SoundMark } from '@/components/ui/SoundMark';
 import { Text } from '@/components/ui/Text';
 import {
     audioEffect,
     useCurrentEffectPreset,
     useKnobValue,
 } from '@/core/audioEffect';
-import { borderWidth, iconSize, layout, space, useColors } from '@/design';
+import { borderWidth, layout, space, useColors } from '@/design';
 import { useT } from '@/i18n';
+import { effectIconOf } from '@/widgets/audioEffect/effectIcon';
 import { formatKnobPercent, knobStep } from '@/widgets/audioEffect/knobFormat';
-import { soundMarkKindOf } from '@/widgets/audioEffect/soundMarkKind';
 import {
     useKnobLabel,
     usePresetDescription,
@@ -95,11 +95,7 @@ function EffectParamsPanelView({ close }: OverlayProps<void, void>) {
     return (
         <View style={styles.root}>
             <View style={styles.header}>
-                <SoundMark
-                    kind={soundMarkKindOf(preset)}
-                    color="primary"
-                    height={iconSize.lg}
-                />
+                <Icon name={effectIconOf(preset)} size="lg" color="primary" />
                 <Text
                     size="xl"
                     weight="bold"

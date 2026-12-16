@@ -369,10 +369,6 @@
             "title": "等化器",
             "packPresetHint": "此預設無法逐段調整。",
             "customExportName": "自訂等化器",
-            "undo": "復原",
-            "compareHold": "按住比較",
-            "compareRelease": "放開還原",
-            "bypassed": "等化器已暫停",
             "scale": {
                 "low": "低頻",
                 "mid": "中頻",
@@ -420,8 +416,6 @@
             "curve": "等化器頻率響應曲線",
             "packActions": "{name}，更多操作",
             "allPresets": "所有等化器預設",
-            "compare": "按住比較，暫時關閉等化器",
-            "undo": "復原上次的等化器調整",
             "bandDoubleTap": "點兩下歸零",
             "turnOn": "開啟音效"
         },

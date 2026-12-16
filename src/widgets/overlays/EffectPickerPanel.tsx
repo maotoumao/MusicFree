@@ -1,5 +1,5 @@
 /**
- * 选择音效面板（播放页快捷面板里叠开）：标题 +「完成」，紧凑密度的音效宫格，底部当前音效条
+ * 选择音效面板（播放页快捷面板里叠开）：标题 +「完成」，紧凑密度的音效宫格（放不下时滚动），底部当前音效条
  * 点格子即生效，面板不自动收起；「调节」在上面再叠开调节面板
  * 「管理 ›」要跳到音效页的音效包 tab：跳转由调用方给（widgets 不认识页面的 tab 状态），点了先收起本面板
  */
@@ -48,7 +48,10 @@ function EffectPickerPanelView({
                     {t('common.done')}
                 </Button>
             </View>
-            <ScrollView style={styles.body}>
+            <ScrollView
+                style={styles.body}
+                contentContainerStyle={styles.content}
+            >
                 <EffectGrid
                     compact
                     onManagePacks={
@@ -79,7 +82,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingHorizontal: layout.screenGutter,
-        marginBottom: space.xs,
+        marginBottom: space.sm,
     },
     title: {
         flex: 1,
@@ -91,6 +94,10 @@ const styles = StyleSheet.create({
     },
     body: {
         flexShrink: 1,
+    },
+    // 末行格子与底部当前音效条留开一档
+    content: {
+        paddingBottom: space.lg,
     },
 });
 

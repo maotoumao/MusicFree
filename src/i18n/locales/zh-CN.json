@@ -369,10 +369,6 @@
             "title": "均衡器",
             "packPresetHint": "此预设无法逐段调整。",
             "customExportName": "自定义均衡",
-            "undo": "撤销",
-            "compareHold": "按住对比",
-            "compareRelease": "松开恢复",
-            "bypassed": "均衡器已暂停",
             "scale": {
                 "low": "低频",
                 "mid": "中频",
@@ -420,8 +416,6 @@
             "curve": "均衡器频响曲线",
             "packActions": "{name}，更多操作",
             "allPresets": "全部均衡预设",
-            "compare": "按住对比，暂时关闭均衡器",
-            "undo": "撤销上一次均衡调整",
             "bandDoubleTap": "双击归零",
             "turnOn": "打开音效"
         },

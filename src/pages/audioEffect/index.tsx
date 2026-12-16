@@ -27,7 +27,6 @@ import { OffBanner } from './components/OffBanner';
 import { PacksTab } from './components/PacksTab';
 import { UnavailableNotice } from './components/UnavailableNotice';
 import { useAudioEffectTab } from './hooks/useAudioEffectTab';
-import { useEqHistory } from './hooks/useEqHistory';
 import { useScrollWhenOverflow } from './hooks/useScrollWhenOverflow';
 
 import type { AudioEffectTab } from './hooks/useAudioEffectTab';
@@ -38,7 +37,6 @@ type AudioEffectParams = { tab?: AudioEffectTab };
 /**
  * 音效设置页：顶栏总开关 + 三个 tab（均衡器 / 音效 / 音效包）+ 底部 MusicBar，全局即时生效
  * tab 首次切到才挂载、之后常驻、只显示当前那个：切 tab 不丢状态
- * 均衡器的撤销历史挂在本组件上：平板旋转时 PaperPane 多 / 少包一层，tab 内容会重挂，历史不能放在里面
  * 总开关关着时，均衡器 / 音效两个 tab 顶部给横幅，控件变淡不可操作；音效包 tab 不受影响
  * 不可用（不支持的设备 / 非官方安装包 / 缺音效组件）时只给标题和一条说明；引擎还在探测时给加载态
  */
@@ -61,7 +59,6 @@ export default function AudioEffectScreen() {
     const column = useContentColumn('reading');
     const { tab, setTab, mounted } = useAudioEffectTab(route.params);
     const eqScroll = useScrollWhenOverflow();
-    const eqHistory = useEqHistory();
 
     const tabs = useMemo(
         () => [
@@ -130,7 +127,10 @@ export default function AudioEffectScreen() {
                             >
                                 <ScrollView
                                     style={styles.pane}
-                                    contentContainerStyle={column}
+                                    contentContainerStyle={[
+                                        column,
+                                        styles.eqContent,
+                                    ]}
                                     scrollEnabled={eqScroll.scrollEnabled}
                                     onLayout={eqScroll.onLayout}
                                     onContentSizeChange={
@@ -138,10 +138,7 @@ export default function AudioEffectScreen() {
                                     }
                                 >
                                     {disabled ? <OffBanner /> : null}
-                                    <EqualizerSection
-                                        history={eqHistory}
-                                        disabled={disabled}
-                                    />
+                                    <EqualizerSection disabled={disabled} />
                                 </ScrollView>
                             </View>
                         ) : null}
@@ -184,7 +181,11 @@ const styles = StyleSheet.create({
     pane: {
         flex: 1,
     },
-    // 非当前 tab：留挂载、不参与布局（撤销历史、滚动位置都保留）
+    // 放得下时撑满视口，均衡器推杆随之伸展；放不下时按内容高、可滚
+    eqContent: {
+        flexGrow: 1,
+    },
+    // 非当前 tab：留挂载、不参与布局（滚动位置等状态都保留）
     hidden: {
         display: 'none',
     },

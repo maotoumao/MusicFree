@@ -219,18 +219,6 @@ interface IAudioEffect {
     selectEqCustom(): void;
     /** 曲线归零并转自定义；开关状态不变 */
     resetEq(): void;
-    /**
-     * 「按住对比」：on = 运行时把均衡器当平直重新发链（不落库、不改均衡选择），off = 恢复
-     * 总开关关着或不可用时开不了；之后任何落库改动或拖动频段都会自动结束旁路
-     */
-    previewEqBypass(on: boolean): void;
-    /** 当前均衡选择的副本（撤销用） */
-    getEqSnapshot(): EqState;
-    /**
-     * 恢复 getEqSnapshot 取的均衡选择（撤销用）：落库并整链同步，开关状态不变
-     * 快照里的预设已不存在（包被删）时按快照的曲线转自定义
-     */
-    restoreEq(snapshot: EqState): void;
 
     /** 选音效（完整 id，kind 必须是 effect）；null = 无 */
     selectEffect(presetId: string | null): void;
