@@ -7,7 +7,7 @@ run-name: 发布 ${{ inputs.tag }}
 # 触发方式：
 #   - 被 "Release New Version" 调用（日常发版走这条）：发布同一次运行里构建的产物。
 #   - 手动（只能从 master 触发，r2-sync 环境只允许 master）：填一次手动 Build Android 的 run_id 与 tag，
-#     用于把冒烟测试过的包原样发布，或补发。
+#     用于把冒烟测试过的包原样发布，或补发。那次构建的提交必须已在 master 上（其他分支上打的包只用于测试）。
 #   预发布只看版本号：带 "-"（如 1.1.0-beta.1）即预发布，不写 release/version.json。
 #
 # 权限与安全：
@@ -109,6 +109,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ $TAG_PATTERN ]]; then
@@ -160,6 +161,13 @@ jobs:
           done
           if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Could not resolve head_sha for run ${RUN_ID}."
+            exit 1
+          fi
+          # android-release 环境不限分支：在其他分支上打的包只用于测试，构建提交须已在 master 上才能发布
+          # （compare base...head：head 是 master，status 为 ahead / identical 即 master 包含 head_sha）
+          on_default=$(gh api "repos/${REPO}/compare/${head_sha}...${DEFAULT_BRANCH}" --jq '.status')
+          if [ "$on_default" != "ahead" ] && [ "$on_default" != "identical" ]; then
+            echo "::error::Build commit ${head_sha} of run ${RUN_ID} is not on ${DEFAULT_BRANCH} (compare status: ${on_default}). Builds from other branches are for testing only."
             exit 1
           fi
 

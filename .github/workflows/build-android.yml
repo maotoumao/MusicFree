@@ -5,10 +5,13 @@ run-name: 构建 Android（${{ inputs.build_type }} / ${{ inputs.abi }}）· ${{
 #   - 发版：运行 "Release New Version"，它会调用本工作流构建发布用的 release / 全 ABI 包。
 #   - 手动触发：可选 release / debug、全 ABI / 仅 arm64，用于冒烟测试；
 #     测过的包要原样发布时，手动运行 "Publish Release" 并填本次的 run_id。
+#   - 测试其他分支：Use workflow from 选那个分支再运行；构建的提交不在 master 上时只能测试，Publish Release 不收。
 #
 # 权限与安全：
 #   - 只有仓库拥有者（github.repository_owner）能执行：actor 与 triggering_actor（重跑者）都须是拥有者。
-#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人，部署分支只允许 master。
+#   - release 构建绑定 android-release 环境（存放签名密钥）。该环境不设审批人、部署分支不限，
+#     前提是没有其他协作者、有写权限的 App 都可信；选分支打 release 包即信任该分支的全部构建代码
+#     （见 scripts/release/DISTRIBUTION.md「谁能触发」）。
 #   - debug 构建不绑定环境、无需签名密钥。
 #   - 原生编译走 ccache：缓存由 master 上的构建与 "Android Native Cache" 预热写入（见 .github/actions/build-android）。
 on:
