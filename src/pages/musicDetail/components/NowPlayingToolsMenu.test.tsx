@@ -39,9 +39,6 @@ jest.mock('@/infra/stash', () => ({ stash: jest.fn() }));
 jest.mock('@/widgets/overlays/ActionSheetPanel', () => ({
     showActionSheetPanel: (options: unknown) => mockShowActionSheet(options),
 }));
-jest.mock('@/widgets/overlays/EqualizerPanel', () => ({
-    showEqualizerPanel: jest.fn(),
-}));
 jest.mock('@/widgets/overlays/LyricFontSizePanel', () => ({
     showLyricFontSizePanel: jest.fn(),
 }));

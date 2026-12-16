@@ -107,7 +107,7 @@ export function assembleContainer(): void {
     });
     provideLocalMusic(localMusic);
 
-    // —— 音效：仅依赖 config（持久化 EQ 配置）；setup() 由 bootstrap 于 player.setup 后调 ——
+    // —— 音效：仅依赖 config（持久化选择与音效包索引）；setup() 由 bootstrap 于 player.setup 后调 ——
     const audioEffect = new AudioEffect({ config });
     provideAudioEffect(audioEffect);
 

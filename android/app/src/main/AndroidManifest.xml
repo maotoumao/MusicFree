@@ -64,6 +64,7 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="musicfree" android:host="app" />
             <data android:scheme="musicfree" android:host="install" />
+            <data android:scheme="musicfree" android:host="effect" />
         </intent-filter>
         <!-- 处理音频文件
              只按 MIME 匹配：filter 未声明 host 时 Android 会忽略全部 path 属性，

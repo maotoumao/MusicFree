@@ -27,17 +27,17 @@ const MAX_TOASTS = 3;
 
 let seq = 0;
 
-/** 弹一条 toast；同文案同类型正在显示则去重忽略；超上限丢最旧 */
-export function showToast(message: string, opts?: ToastOptions): void {
+/** 弹一条 toast；同文案同类型正在显示则去重忽略；超上限丢最旧；返回 toast id（去重时为正在显示的那条），供提前 dismissToast */
+export function showToast(message: string, opts?: ToastOptions): string {
     const type = opts?.type ?? 'info';
     const duration = opts?.duration ?? DEFAULT_DURATION;
     const current = atomStore.get(toastsAtom);
     // 纯展示 toast 同文案同类型去重；带 action 的不去重（每个 action 是独立操作，不能吞）
-    if (
-        !opts?.action &&
-        current.some(t => t.message === message && t.type === type)
-    ) {
-        return;
+    const duplicate = opts?.action
+        ? undefined
+        : current.find(t => t.message === message && t.type === type);
+    if (duplicate) {
+        return duplicate.id;
     }
     const entry: ToastEntry = {
         id: `toast-${++seq}`,
@@ -47,6 +47,7 @@ export function showToast(message: string, opts?: ToastOptions): void {
         action: opts?.action,
     };
     atomStore.set(toastsAtom, [...current, entry].slice(-MAX_TOASTS));
+    return entry.id;
 }
 
 /** 关一条 toast（到期自动 / 手动点击都走这里） */

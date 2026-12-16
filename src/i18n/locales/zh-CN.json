@@ -89,6 +89,45 @@
         "favoritePlaylist": "我喜欢",
         "songCount": {
             "other": "{count} 首"
+        },
+        "audioEffect": {
+            "title": "音效",
+            "off": "已关闭",
+            "custom": "自定义",
+            "none": "无",
+            "eqPreset": {
+                "flat": "原声",
+                "pop": "流行",
+                "rock": "摇滚",
+                "classical": "古典",
+                "jazz": "爵士",
+                "dance": "舞曲",
+                "folk": "民谣",
+                "heavyMetal": "重金属",
+                "hipHop": "嘻哈",
+                "vocal": "人声",
+                "bass": "低音",
+                "treble": "高音"
+            },
+            "effect": {
+                "bassBoost": "重低音",
+                "vocalBoost": "人声增强",
+                "clarity": "清澈",
+                "wideStereo": "宽广立体声",
+                "crossfeed": "耳机串馈",
+                "nightMode": "夜间模式",
+                "concert": "演唱会",
+                "studio": "录音棚",
+                "ktv": "KTV",
+                "hall": "大厅",
+                "surround": "3D 环绕"
+            },
+            "knob": {
+                "intensity": "强度",
+                "width": "宽度",
+                "space": "空间感",
+                "echo": "回声"
+            }
         }
     },
     "feedback": {
@@ -301,30 +340,81 @@
         "backgroundHint": "需要悬浮窗权限，请打开 MusicFree 后重试",
         "openSettingsFailed": "无法打开系统设置，请手动前往「显示在其他应用上层」授予权限"
     },
-    "equalizerPanel": {
-        "title": "音效",
-        "scope": "全局音效",
-        "presetLabel": "预设",
-        "custom": "自定义",
-        "off": "已关闭",
-        "reset": "重置",
-        "unavailable": "此设备不支持均衡器",
-        "presets": {
-            "normal": "标准",
-            "classical": "古典",
-            "dance": "舞曲",
-            "folk": "民谣",
-            "heavyMetal": "重金属",
-            "hipHop": "嘻哈",
-            "jazz": "爵士",
-            "pop": "流行",
-            "rock": "摇滚"
+    "audioEffect": {
+        "enabled": "启用音效",
+        "unavailable": {
+            "unsupported": "此设备不支持音效",
+            "unlicensed": "当前安装包不支持音效",
+            "unlicensedHint": "请安装官方版本后使用",
+            "missing": "音效组件缺失，暂时无法使用",
+            "missingHint": "重新安装 App 后再试"
         },
+        "equalizer": {
+            "title": "均衡器",
+            "packPresetHint": "这个预设不能逐段调节，选「自定义」后可以手动调",
+            "customExportName": "自定义均衡"
+        },
+        "effect": {
+            "title": "音效",
+            "resetKnobs": "恢复默认"
+        },
+        "pack": {
+            "title": "音效包",
+            "import": "导入音效包",
+            "importHint": "支持 .mfeffect 音效包、Equalizer APO 参数文件和 .wav 脉冲响应",
+            "presetCount": {
+                "other": "{count} 个预设"
+            },
+            "exportPreset": "导出「{name}」",
+            "deleteTitle": "删除音效包",
+            "deleteMessage": "删除「{name}」后，正在使用的预设会被停用"
+        },
+        "export": "导出",
+        "exportFailed": "导出失败",
         "a11y": {
-            "toggle": "均衡器",
-            "curveGroup": "均衡器曲线",
             "band": "{freq} 频段",
-            "reset": "重置所有频段为 0 dB"
+            "curve": "均衡器频响曲线",
+            "presetGroup": "均衡预设",
+            "resetEq": "重置所有频段为 0 dB",
+            "exportEq": "导出当前均衡",
+            "exportEffect": "导出当前音效",
+            "packActions": "{name}，更多操作"
+        }
+    },
+    "effectImportPanel": {
+        "title": "导入音效包",
+        "author": "作者：{author}",
+        "license": "许可：{license}",
+        "presets": {
+            "other": "包含 {count} 个预设"
+        },
+        "kind": {
+            "eq": "均衡",
+            "effect": "音效"
+        },
+        "dropped": "以下预设无法导入",
+        "droppedIndex": "第 {n} 个预设",
+        "droppedUnknown": "未知预设",
+        "droppedItem": "{name}：{reason}",
+        "dropReason": {
+            "invalid": "格式有误",
+            "maybeNeedsUpdate": "可能需要更新 App",
+            "missingIr": "缺少音频文件"
+        },
+        "overwrites": "将覆盖已安装的同名音效包",
+        "confirm": "导入",
+        "downloading": "正在下载音效包…",
+        "imported": "已导入「{name}」",
+        "error": {
+            "invalid": "不是有效的音效包",
+            "maybeNeedsUpdate": "无法识别这个音效包，可能需要更新 App",
+            "tooLarge": "文件太大",
+            "missingIr": "音效包里缺少需要的音频文件",
+            "network": "下载失败，请检查网络",
+            "failed": "导入失败",
+            "unsupported": "此设备不支持音效",
+            "engineUnavailable": "当前安装包不支持音效",
+            "expired": "导入已失效，请重新导入"
         }
     },
     "sleepTimerPanel": {

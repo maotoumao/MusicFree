@@ -1,0 +1,36 @@
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+// RN-free 原生音效模块：预编译的 libaudiofx.so（引擎 + JNI，源码在私有引擎仓库）+ 纯 Kotlin 绑定
+// 不依赖 React Native / Media3；播放管线接入（AudioProcessor）在 app 模块
+// 正式 .so：src/main/jniLibs/<abi>/（提交）。dev 覆盖：本机若有 dev-jniLibs/<abi>/（不校验签名的 dev 构件，
+// 已 gitignore，不提交），debug 变体改用它；release 永远用正式 .so
+android {
+    namespace "fun.upup.musicfree.audiofx"
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+
+        // JNI 绑定的类名 / 方法名不能被 R8 改动，规则随 AAR 传递给接入方
+        consumerProguardFiles "proguard-rules.pro"
+
+        def enabledAbis = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64')
+            .toString()
+            .split(',')
+            .collect { it.trim() }
+            .findAll { !it.isEmpty() }
+        ndk {
+            abiFilters(*enabledAbis)
+        }
+    }
+
+    sourceSets {
+        // 不放进 main：免得 debug 同时合并正式与 dev 两份同名 .so
+        main.jniLibs.srcDirs = []
+        release.jniLibs.srcDirs = ['src/main/jniLibs']
+        debug.jniLibs.srcDirs = [file('dev-jniLibs').isDirectory() ? 'dev-jniLibs' : 'src/main/jniLibs']
+    }
+}

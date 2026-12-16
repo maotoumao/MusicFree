@@ -26,4 +26,5 @@ rootProject.name = 'MusicFree'
 expoAutolinking.useExpoVersionCatalog()
 include ':app'
 include ':audiotags'
+include ':audiofx'
 includeBuild('../node_modules/@react-native/gradle-plugin')

@@ -47,6 +47,7 @@ type RootStackParamList = {
     Appearance: undefined;
     ThemeEditor: ThemeEditorParams;
     Settings: SettingsParams | undefined;
+    AudioEffect: undefined;
     About: undefined;
     ErrorLog: undefined;
 };

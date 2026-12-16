@@ -5,7 +5,6 @@ import { StyleSheet, View } from 'react-native';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { stash } from '@/infra/stash';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
 import { showMusicItemOptionsPanel } from '@/widgets/overlays/MusicItemOptionsPanel';
 import {
     formatPlaybackRate,
@@ -115,9 +114,9 @@ export const CoverTools = memo(function CoverToolsBase() {
             {eqAvailable ? (
                 <ToolButton
                     icon="sliders-vertical"
-                    label={t('equalizerPanel.title')}
-                    accessibilityLabel={t('equalizerPanel.title')}
-                    onPress={() => showEqualizerPanel()}
+                    label={t('media.audioEffect.title')}
+                    accessibilityLabel={t('media.audioEffect.title')}
+                    onPress={() => navigation.navigate('AudioEffect')}
                 />
             ) : (
                 <ToolButton

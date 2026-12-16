@@ -30,6 +30,9 @@ jest.mock('@/core/localMusic', () => ({
 jest.mock('@/core/player', () => ({
     player: { play: jest.fn(), getCurrentMusic: jest.fn() },
 }));
+jest.mock('@/core/audioEffect', () => ({
+    audioEffect: { importFromLink: jest.fn(async () => undefined) },
+}));
 jest.mock('@/core/plugin', () => ({
     pluginManager: {
         installFromUrl: jest.fn(async (url: string) => [

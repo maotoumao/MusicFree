@@ -53,7 +53,6 @@ import { showAlertDialog } from '@/widgets/overlays/AlertDialog';
 import { showAppUpdateDialog } from '@/widgets/overlays/AppUpdateDialog';
 import { showColorPickerPanel } from '@/widgets/overlays/ColorPickerPanel';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
 import {
     showPluginAlternativePanel,
     type PluginAlternativeOptions,
@@ -1864,9 +1863,6 @@ export default function ComponentGalleryScreen() {
                         }}
                     >
                         输入面板
-                    </Button>
-                    <Button size="sm" onPress={() => showEqualizerPanel()}>
-                        音效面板
                     </Button>
                 </Section>
             </ScrollView>

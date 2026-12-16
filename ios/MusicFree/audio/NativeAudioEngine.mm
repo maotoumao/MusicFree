@@ -198,13 +198,23 @@ RCT_EXPORT_MODULE()
     [[self engine] removeCacheKey:slot.cacheKey completion:^{ resolve(nil); }];
 }
 
-#pragma mark - EQ（未实现：返空 / no-op，JS 侧按无频段处理）
+#pragma mark - 音效（iOS 不提供：建链恒成功、调参 no-op、统计全 0，仅为与 codegen 协议一致）
 
-- (void)eqGetBands:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(@[]); }
-- (void)eqSetBandGain:(double)index millibel:(double)millibel resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
-- (void)eqSetEnabled:(BOOL)enabled resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
-- (void)eqGetPresets:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(@[]); }
-- (void)eqUsePreset:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
+- (void)fxSetChain:(NSString *)chainJson resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { resolve(nil); }
+- (void)fxSetParam:(NSString *)nodeId param:(NSString *)param value:(double)value {}
+- (void)fxGetBuiltins:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { reject(@"E_FX_UNSUPPORTED", @"audio effects are not supported on iOS", nil); }
+- (void)fxGetStats:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
+    resolve(@{
+        @"active": @NO,
+        @"sampleRate": @0,
+        @"channels": @0,
+        @"framesProcessed": @0,
+        @"inputPeak": @0,
+        @"outputPeak": @0,
+        @"inputRms": @0,
+        @"outputRms": @0,
+    });
+}
 
 #pragma mark - MFAudioEngineListener → emit JS 事件
 

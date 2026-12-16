@@ -110,41 +110,6 @@ export default function AudioProbeScreen() {
         })
             .then(async () => {
                 l('setup ok (cache ON), version=' + Audio.getVersion());
-                // M6 EQ 能力探测（mumu 很可能不支持 → 降级返空，不崩）
-                try {
-                    const eb = await Audio.eqGetBands();
-                    const ep = await Audio.eqGetPresets();
-                    l(
-                        `EQ bands=${eb.length} presets=${ep.length}` +
-                            (eb.length
-                                ? ` b0=${eb[0]!.centerFreq}Hz g=${
-                                      eb[0]!.gain
-                                  }[${eb[0]!.minGain},${eb[0]!.maxGain}]`
-                                : ' (本机不支持/降级)'),
-                    );
-                    if (eb.length) {
-                        // 写入生效验证：设 band0 增益 → 读回核对
-                        await Audio.eqSetEnabled(true);
-                        await Audio.eqSetBandGain(0, -1200);
-                        const after = await Audio.eqGetBands();
-                        l(
-                            `EQ set b0=-1200 → readback g=${
-                                after[0]?.gain ?? 'no-bands'
-                            } (应=-1200)`,
-                        );
-                        if (ep.length > 1) {
-                            await Audio.eqUsePreset(ep[1]!);
-                            const afterP = await Audio.eqGetBands();
-                            l(
-                                `EQ usePreset '${ep[1]!}' → b0 g=${
-                                    afterP[0]?.gain ?? 'no-bands'
-                                } (随预设变)`,
-                            );
-                        }
-                    }
-                } catch (e) {
-                    l('EQ probe FAIL ' + e);
-                }
                 // M8：播 song1(带封面)(+next song2) 保持播放，测远程 onRemote + 通知封面
                 l('play song1 (+cover, +next song2) and stay');
                 await Audio.setAudio(
@@ -271,32 +236,10 @@ export default function AudioProbeScreen() {
                     )}
                 />
                 <Btn
-                    t="eqBands"
-                    on={call('eqBands', async () => {
-                        const b = await Audio.eqGetBands();
-                        return b.length
-                            ? b.map(x => `${x.centerFreq}:${x.gain}`).join(' ')
-                            : 'none';
-                    })}
-                />
-                <Btn
-                    t="eqPresets"
-                    on={call('eqPresets', async () => {
-                        const p = await Audio.eqGetPresets();
-                        return p.join(',') || 'none';
-                    })}
-                />
-                <Btn
-                    t="eqOn"
-                    on={call('eqOn', () => Audio.eqSetEnabled(true))}
-                />
-                <Btn
-                    t="eqOff"
-                    on={call('eqOff', () => Audio.eqSetEnabled(false))}
-                />
-                <Btn
-                    t="eqB0+1500"
-                    on={call('eqBand0', () => Audio.eqSetBandGain(0, 1500))}
+                    t="fxStats"
+                    on={call('fxStats', async () =>
+                        JSON.stringify(await Audio.fxGetStats()),
+                    )}
                 />
                 <Btn
                     t="playHLS"

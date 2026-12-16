@@ -100,18 +100,24 @@ export interface ProgressEvent {
     slotId: number;
 }
 
-/** 均衡器单个频段。 */
-export interface EqBand {
-    /** 频段序号 */
-    index: number;
-    /** 中心频率（Hz） */
-    centerFreq: number;
-    /** 当前增益（millibel） */
-    gain: number;
-    /** 增益下限 */
-    minGain: number;
-    /** 增益上限 */
-    maxGain: number;
+/** 音效处理器诊断统计：自上次读取以来的累计值（读后清零）。 */
+export interface FxStats {
+    /** 处理器已接入播放管线且当前链非空 */
+    active: boolean;
+    /** 处理采样率（Hz）；0 = 尚未 configure */
+    sampleRate: number;
+    /** 声道数 */
+    channels: number;
+    /** 自上次读取以来处理的帧数 */
+    framesProcessed: number;
+    /** 输入峰值（线性，0..1，削波时可大于 1） */
+    inputPeak: number;
+    /** 输出峰值（线性） */
+    outputPeak: number;
+    /** 输入均方根（线性） */
+    inputRms: number;
+    /** 输出均方根（线性） */
+    outputRms: number;
 }
 
 /** 前台通知外观选项。 */
@@ -288,16 +294,23 @@ export interface Spec extends TurboModule {
     clearCache(): Promise<void>;
     removeCache(item: AudioItem): Promise<void>;
 
-    eqGetBands(): Promise<EqBand[]>;
     /**
-     * 设某频段增益（millibel）
-     * Android：没写成（设备不支持 / 序号越界 / 设备抛错）reject `E_EQ_WRITE`；参数非法（非有限增益、非整数或负数序号）reject `E_EQ_ARG`
-     * iOS：目前恒 resolve
+     * 整链替换音效链（JSON 结构见音效链规范）；在原生后台线程解析、建链，建好后 resolve
+     * 解析或校验失败 reject `E_FX_CHAIN`，当前链保持不变。iOS 不提供音效：恒 resolve
+     * 安装包不是官方签名时 reject `E_FX_UNLICENSED`（引擎永久直通，fxGetStats.active 恒 false；fxGetBuiltins 同样 reject）
+     * Android 原生音效库缺失或加载失败时 reject `E_FX_UNAVAILABLE`（不挂处理器，播放照常；fxSetParam 忽略、fxGetStats.active 恒 false）
      */
-    eqSetBandGain(index: number, millibel: number): Promise<void>;
-    eqSetEnabled(enabled: boolean): Promise<void>;
-    eqGetPresets(): Promise<string[]>;
-    eqUsePreset(name: string): Promise<void>;
+    fxSetChain(chainJson: string): Promise<void>;
+    /** 拖动时调单个参数，不重建链；未知节点 / 参数、非有限数、原生库不可用时静默忽略。iOS no-op */
+    fxSetParam(nodeId: string, param: string, value: number): void;
+    /** 诊断：自上次读取以来的统计（读后清零）。iOS 恒返回全 0 */
+    fxGetStats(): Promise<FxStats>;
+    /**
+     * 引擎内置音效清单：JSON 对象文本 `{"chainVersion":N,"builtins":[...]}`（条目结构由引擎定义，静态内容可缓存）
+     * 引擎出错时 reject `E_FX_BUILTINS`；Android 原生库不可用时 reject `E_FX_UNAVAILABLE`；安装包不是官方签名时 reject `E_FX_UNLICENSED`
+     * （JS 把它当启动探测）；iOS 恒 reject `E_FX_UNSUPPORTED`
+     */
+    fxGetBuiltins(): Promise<string>;
 
     readonly onStateChange: CodegenTypes.EventEmitter<StateChangeEvent>;
     readonly onProgress: CodegenTypes.EventEmitter<ProgressEvent>;

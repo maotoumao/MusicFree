@@ -9,6 +9,10 @@ import { navigationRef } from '@/infra/navigation';
 import { isSameMediaRef } from '@/utils/media';
 
 import {
+    isEffectInstallLink,
+    scheduleEffectInstallLink,
+} from './effectInstallLink';
+import {
     isPluginInstallLink,
     pluginFileNameOf,
     scheduleInstallLink,
@@ -70,7 +74,8 @@ function enqueue(url: string): void {
     if (
         !FILE_URL.test(url) &&
         url !== NOW_PLAYING_URL &&
-        !isPluginInstallLink(url)
+        !isPluginInstallLink(url) &&
+        !isEffectInstallLink(url)
     ) {
         return;
     }
@@ -91,6 +96,11 @@ function schedule(url: string): void {
     }
     if (isPluginInstallLink(url)) {
         scheduleInstallLink(url, handling);
+        return;
+    }
+    if (isEffectInstallLink(url)) {
+        // 不进打开音频的串行链：只下载解析，确认由界面按 pendingImport 弹出
+        scheduleEffectInstallLink(url);
         return;
     }
     // 是不是插件文件可能要问 provider（异步）：音频链与安装链都在事件到达时就占好位置，

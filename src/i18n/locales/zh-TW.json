@@ -89,6 +89,45 @@
         "favoritePlaylist": "我喜歡",
         "songCount": {
             "other": "{count} 首"
+        },
+        "audioEffect": {
+            "title": "音效",
+            "off": "已關閉",
+            "custom": "自訂",
+            "none": "無",
+            "eqPreset": {
+                "flat": "原聲",
+                "pop": "流行",
+                "rock": "搖滾",
+                "classical": "古典",
+                "jazz": "爵士",
+                "dance": "舞曲",
+                "folk": "民謠",
+                "heavyMetal": "重金屬",
+                "hipHop": "嘻哈",
+                "vocal": "人聲",
+                "bass": "低音",
+                "treble": "高音"
+            },
+            "effect": {
+                "bassBoost": "重低音",
+                "vocalBoost": "人聲增強",
+                "clarity": "清澈",
+                "wideStereo": "寬廣立體聲",
+                "crossfeed": "耳機串饋",
+                "nightMode": "夜間模式",
+                "concert": "演唱會",
+                "studio": "錄音室",
+                "ktv": "KTV",
+                "hall": "大廳",
+                "surround": "3D 環繞"
+            },
+            "knob": {
+                "intensity": "強度",
+                "width": "寬度",
+                "space": "空間感",
+                "echo": "回聲"
+            }
         }
     },
     "feedback": {
@@ -301,30 +340,81 @@
         "backgroundHint": "需要懸浮視窗權限，請開啟 MusicFree 後重試",
         "openSettingsFailed": "無法開啟系統設定，請手動前往「顯示在其他應用程式上層」授予權限"
     },
-    "equalizerPanel": {
-        "title": "音效",
-        "scope": "全域音效",
-        "presetLabel": "預設",
-        "custom": "自訂",
-        "off": "已關閉",
-        "reset": "重設",
-        "unavailable": "此裝置不支援等化器",
-        "presets": {
-            "normal": "標準",
-            "classical": "古典",
-            "dance": "舞曲",
-            "folk": "民謠",
-            "heavyMetal": "重金屬",
-            "hipHop": "嘻哈",
-            "jazz": "爵士",
-            "pop": "流行",
-            "rock": "搖滾"
+    "audioEffect": {
+        "enabled": "啟用音效",
+        "unavailable": {
+            "unsupported": "此裝置不支援音效",
+            "unlicensed": "目前安裝包不支援音效",
+            "unlicensedHint": "請安裝官方版本後使用",
+            "missing": "音效元件缺失，暫時無法使用",
+            "missingHint": "重新安裝 App 後再試"
         },
+        "equalizer": {
+            "title": "等化器",
+            "packPresetHint": "這個預設不能逐段調整，選「自訂」後可以手動調",
+            "customExportName": "自訂等化"
+        },
+        "effect": {
+            "title": "音效",
+            "resetKnobs": "恢復預設"
+        },
+        "pack": {
+            "title": "音效包",
+            "import": "匯入音效包",
+            "importHint": "支援 .mfeffect 音效包、Equalizer APO 參數檔和 .wav 脈衝響應",
+            "presetCount": {
+                "other": "{count} 個預設"
+            },
+            "exportPreset": "匯出「{name}」",
+            "deleteTitle": "刪除音效包",
+            "deleteMessage": "刪除「{name}」後，正在使用的預設會被停用"
+        },
+        "export": "匯出",
+        "exportFailed": "匯出失敗",
         "a11y": {
-            "toggle": "等化器",
-            "curveGroup": "等化器曲線",
             "band": "{freq} 頻段",
-            "reset": "重設所有頻段為 0 dB"
+            "curve": "等化器頻率響應曲線",
+            "presetGroup": "等化預設",
+            "resetEq": "重設所有頻段為 0 dB",
+            "exportEq": "匯出目前等化",
+            "exportEffect": "匯出目前音效",
+            "packActions": "{name}，更多操作"
+        }
+    },
+    "effectImportPanel": {
+        "title": "匯入音效包",
+        "author": "作者：{author}",
+        "license": "授權：{license}",
+        "presets": {
+            "other": "包含 {count} 個預設"
+        },
+        "kind": {
+            "eq": "等化",
+            "effect": "音效"
+        },
+        "dropped": "以下預設無法匯入",
+        "droppedIndex": "第 {n} 個預設",
+        "droppedUnknown": "未知預設",
+        "droppedItem": "{name}：{reason}",
+        "dropReason": {
+            "invalid": "格式有誤",
+            "maybeNeedsUpdate": "可能需要更新 App",
+            "missingIr": "缺少音訊檔案"
+        },
+        "overwrites": "將覆蓋已安裝的同名音效包",
+        "confirm": "匯入",
+        "downloading": "正在下載音效包…",
+        "imported": "已匯入「{name}」",
+        "error": {
+            "invalid": "不是有效的音效包",
+            "maybeNeedsUpdate": "無法識別這個音效包，可能需要更新 App",
+            "tooLarge": "檔案太大",
+            "missingIr": "音效包裡缺少需要的音訊檔案",
+            "network": "下載失敗，請檢查網路",
+            "failed": "匯入失敗",
+            "unsupported": "此裝置不支援音效",
+            "engineUnavailable": "目前安裝包不支援音效",
+            "expired": "匯入已失效，請重新匯入"
         }
     },
     "sleepTimerPanel": {

@@ -20,7 +20,6 @@ import { useT } from '@/i18n';
 import { os } from '@/infra/device';
 import { stash } from '@/infra/stash';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
-import { showEqualizerPanel } from '@/widgets/overlays/EqualizerPanel';
 import { showLyricFontSizePanel } from '@/widgets/overlays/LyricFontSizePanel';
 import { showLyricOffsetPanel } from '@/widgets/overlays/LyricOffsetPanel';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
@@ -92,8 +91,8 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
             eqAvailable
                 ? {
                       icon: 'sliders-vertical',
-                      label: t('equalizerPanel.title'),
-                      onPress: () => showEqualizerPanel(),
+                      label: t('media.audioEffect.title'),
+                      onPress: () => navigation.navigate('AudioEffect'),
                   }
                 : {
                       icon: 'gauge',

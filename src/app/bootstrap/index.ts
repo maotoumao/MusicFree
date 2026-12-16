@@ -91,12 +91,11 @@ export async function bootstrap(): Promise<void> {
         // player setup 失败不阻塞启动；会话恢复失败时保持空播放态
     }
     activateDeepLinkHandling();
-    try {
-        // 音效：EQ 需引擎 audioSessionId 就绪（player.setup 内建），故放其后；探测可用性 + 重放持久 EQ 配置
-        await audioEffect.setup();
-    } catch {
-        // 无 EQ / 原生缺失：可用性保持 false，入口自动隐藏
-    }
+    // 音效：原生音效链挂在播放引擎上（player.setup 内建），故放其后；迁移旧均衡器配置 + 把持久选择同步给原生
+    // 不 await：读回选择是同步的，包索引与引擎探测在后台完成，不拖后面的歌词等模块
+    audioEffect.setup().catch(() => {
+        // 原生缺失等意外：可用性置 false，入口自动隐藏
+    });
     // 歌词管理器：订阅切歌 / 进度；放 player.setup 后，好让 subscribeCurrentMusic 回放到已恢复的当前歌
     lyric.setup();
     try {

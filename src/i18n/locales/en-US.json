@@ -90,6 +90,45 @@
         "songCount": {
             "one": "{count} song",
             "other": "{count} songs"
+        },
+        "audioEffect": {
+            "title": "Sound Effects",
+            "off": "Off",
+            "custom": "Custom",
+            "none": "None",
+            "eqPreset": {
+                "flat": "Flat",
+                "pop": "Pop",
+                "rock": "Rock",
+                "classical": "Classical",
+                "jazz": "Jazz",
+                "dance": "Dance",
+                "folk": "Folk",
+                "heavyMetal": "Heavy Metal",
+                "hipHop": "Hip Hop",
+                "vocal": "Vocal",
+                "bass": "Bass",
+                "treble": "Treble"
+            },
+            "effect": {
+                "bassBoost": "Bass Boost",
+                "vocalBoost": "Vocal Boost",
+                "clarity": "Clarity",
+                "wideStereo": "Wide Stereo",
+                "crossfeed": "Headphone Crossfeed",
+                "nightMode": "Night Mode",
+                "concert": "Concert",
+                "studio": "Studio",
+                "ktv": "Karaoke",
+                "hall": "Hall",
+                "surround": "3D Surround"
+            },
+            "knob": {
+                "intensity": "Intensity",
+                "width": "Width",
+                "space": "Space",
+                "echo": "Echo"
+            }
         }
     },
     "feedback": {
@@ -318,30 +357,83 @@
         "backgroundHint": "Overlay permission required. Open MusicFree and try again.",
         "openSettingsFailed": "Couldn't open system settings. Please grant \"Display over other apps\" manually."
     },
-    "equalizerPanel": {
-        "title": "Sound Effects",
-        "scope": "Global audio effect",
-        "presetLabel": "Presets",
-        "custom": "Custom",
-        "off": "Off",
-        "reset": "Reset",
-        "unavailable": "Equalizer isn't available on this device",
-        "presets": {
-            "normal": "Normal",
-            "classical": "Classical",
-            "dance": "Dance",
-            "folk": "Folk",
-            "heavyMetal": "Heavy Metal",
-            "hipHop": "Hip Hop",
-            "jazz": "Jazz",
-            "pop": "Pop",
-            "rock": "Rock"
+    "audioEffect": {
+        "enabled": "Enable sound effects",
+        "unavailable": {
+            "unsupported": "Sound effects aren't supported on this device",
+            "unlicensed": "This build doesn't support sound effects",
+            "unlicensedHint": "Install the official version to use them",
+            "missing": "Sound effect component is missing",
+            "missingHint": "Reinstall the app and try again"
         },
+        "equalizer": {
+            "title": "Equalizer",
+            "packPresetHint": "This preset can't be adjusted band by band. Choose Custom to adjust manually.",
+            "customExportName": "Custom EQ"
+        },
+        "effect": {
+            "title": "Effects",
+            "resetKnobs": "Restore defaults"
+        },
+        "pack": {
+            "title": "Effect packs",
+            "import": "Import effect pack",
+            "importHint": "Supports .mfeffect packs, Equalizer APO parameter files and .wav impulse responses",
+            "presetCount": {
+                "one": "{count} preset",
+                "other": "{count} presets"
+            },
+            "exportPreset": "Export \"{name}\"",
+            "deleteTitle": "Delete effect pack",
+            "deleteMessage": "Presets from \"{name}\" in use will be turned off"
+        },
+        "export": "Export",
+        "exportFailed": "Couldn't export",
         "a11y": {
-            "toggle": "Equalizer",
-            "curveGroup": "Equalizer curves",
             "band": "{freq} band",
-            "reset": "Reset all bands to 0 dB"
+            "curve": "Equalizer frequency response",
+            "presetGroup": "Equalizer presets",
+            "resetEq": "Reset all bands to 0 dB",
+            "exportEq": "Export current equalizer",
+            "exportEffect": "Export current effect",
+            "packActions": "{name}, more actions"
+        }
+    },
+    "effectImportPanel": {
+        "title": "Import effect pack",
+        "author": "By {author}",
+        "license": "License: {license}",
+        "presets": {
+            "one": "{count} preset",
+            "other": "{count} presets"
+        },
+        "kind": {
+            "eq": "EQ",
+            "effect": "Effect"
+        },
+        "dropped": "These presets can't be imported",
+        "droppedIndex": "Preset {n}",
+        "droppedUnknown": "Unknown preset",
+        "droppedItem": "{name}: {reason}",
+        "dropReason": {
+            "invalid": "Invalid format",
+            "maybeNeedsUpdate": "May need a newer app version",
+            "missingIr": "Missing audio file"
+        },
+        "overwrites": "Replaces the installed pack with the same ID",
+        "confirm": "Import",
+        "downloading": "Downloading effect pack…",
+        "imported": "Imported \"{name}\"",
+        "error": {
+            "invalid": "Not a valid effect pack",
+            "maybeNeedsUpdate": "Can't read this effect pack. You may need a newer app version.",
+            "tooLarge": "File is too large",
+            "missingIr": "The pack is missing a required audio file",
+            "network": "Download failed. Check your network.",
+            "failed": "Couldn't import",
+            "unsupported": "Sound effects aren't supported on this device",
+            "engineUnavailable": "This build doesn't support sound effects",
+            "expired": "This import has expired. Please import again."
         }
     },
     "sleepTimerPanel": {

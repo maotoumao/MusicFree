@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
-import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -53,6 +52,7 @@ import `fun`.upup.musicfree.R
 import `fun`.upup.musicfree.appWidget.PlaybackWidgets
 import `fun`.upup.musicfree.appWidget.TrackKey
 import `fun`.upup.musicfree.appWidget.WidgetCommand
+import `fun`.upup.musicfree.audio.fx.FxRenderersFactory
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -218,15 +218,6 @@ object AudioEngine {
     private var legacyCachePurgeScheduled = false
 
     /**
-     * 均衡器：绑到 init 时定死的 audioSessionId，单实例；建失败则 sticky 降级(eqUnavailable)。
-     * band 配置的真相源 = 活着的 Equalizer 本体(固定 session 不重建不丢)，故无需影子配置。
-     */
-    private var audioSessionId = C.AUDIO_SESSION_ID_UNSET
-    private var equalizer: Equalizer? = null
-    private var eqEnabled = false
-    private var eqUnavailable = false
-
-    /**
      * 远程上/下一首的往返保活：暂停态 ExoPlayer 已放掉自己的唤醒锁，蓝牙按键分发也不持锁，
      * 「主线程 → JS → setAudio」途中 CPU 可能休眠。到达时持锁，靠超时自然释放（连按时后一次续期，
      * 不在 setAudio 出口手动放，免得放掉后一次往返仍需要的锁）；停止 / 清空 / 释放时提前放掉
@@ -330,7 +321,8 @@ object AudioEngine {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val p = ExoPlayer.Builder(appCtx)
+        // 音效处理器插在默认 AudioSink 的处理链首位（见 audio/fx）
+        val p = ExoPlayer.Builder(appCtx, FxRenderersFactory(appCtx))
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -371,13 +363,10 @@ object AudioEngine {
         forwarding.remotePlaybackGate = { callback.allowsRemotePlayback(session?.controllerForCurrentRequest) }
         SessionLyric.attach(p, forwarding, ::sessionLyricState)
         PlaybackWidgets.attachPlayer(appCtx, p)
-        // 定死 audioSessionId：均衡器绑一次(固定 session)全程有效，无需随播放重挂
+        // 定死 audioSessionId：播放全程保持同一个 session
         val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val sid = am?.generateAudioSessionId() ?: AudioManager.ERROR
-        if (sid != AudioManager.ERROR) {
-            audioSessionId = sid
-            p.setAudioSessionId(sid)
-        }
+        if (sid != AudioManager.ERROR) p.setAudioSessionId(sid)
         appContext = appCtx
         httpFactory = OkHttpDataSource.Factory(
             OkHttpClient.Builder()
@@ -756,8 +745,6 @@ object AudioEngine {
         session = null
         player?.release()
         player = null
-        equalizer?.release()
-        equalizer = null
         simpleCache?.release()
         simpleCache = null
         releaseRemoteSkipWakeLock()
@@ -843,126 +830,6 @@ object AudioEngine {
                 cb()
             }
         }
-    }
-
-    /** 均衡器频段快照(对应 JS EqBand)：centerFreq 已转 Hz，增益单位 millibel。 */
-    data class EqBand(
-        val index: Int,
-        val centerFreq: Int,
-        val gain: Int,
-        val minGain: Int,
-        val maxGain: Int,
-    )
-
-    /** 惰性建均衡器(绑固定 session)；构造真失败才 sticky 记 eqUnavailable降级。 */
-    private fun ensureEqualizer(): Equalizer? {
-        equalizer?.let { return it }
-        if (eqUnavailable) return null
-        // UNSET = 尚未 init 或 generateAudioSessionId 失败(无 session)：暂不可用但不 sticky，
-        // 免得「init 前误调一次 eq」把之后 init 成功也永久降级掉
-        if (audioSessionId == AudioManager.ERROR || audioSessionId == C.AUDIO_SESSION_ID_UNSET) {
-            return null
-        }
-        var eq: Equalizer? = null
-        return try {
-            eq = Equalizer(0, audioSessionId)
-            eq.enabled = eqEnabled
-            equalizer = eq
-            eq
-        } catch (e: Exception) {
-            try {
-                eq?.release() // 构造成功但后续设置抛异常：释放已建 effect 免泄漏
-            } catch (_: Exception) {
-            }
-            eqUnavailable = true // 本机无均衡器(UnsupportedOperationException 等) → sticky 降级
-            null
-        }
-    }
-
-    /** 读所有频段；不支持返空(JS 据此隐藏 EQ 入口)。 */
-    fun eqGetBands(cb: (List<EqBand>) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb(emptyList())
-            return@runOnMain
-        }
-        val bands = try {
-            val range = eq.bandLevelRange // short[2] {min,max} mB
-            val min = range[0].toInt()
-            val max = range[1].toInt()
-            (0 until eq.numberOfBands.toInt()).map { i ->
-                val b = i.toShort()
-                EqBand(
-                    index = i,
-                    centerFreq = eq.getCenterFreq(b) / 1000, // milliHz → Hz
-                    gain = eq.getBandLevel(b).toInt(),
-                    minGain = min,
-                    maxGain = max,
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        cb(bands)
-    }
-
-    /** 设某频段增益(millibel)；校验 index 合法、按设备范围 clamp 增益(免 toShort 回绕)；回调是否真的写入（不支持 / 越界 / 设备抛错为 false）。 */
-    fun eqSetBandGain(index: Int, millibel: Int, cb: (Boolean) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        var written = false
-        if (eq != null) {
-            try {
-                if (index in 0 until eq.numberOfBands.toInt()) {
-                    val range = eq.bandLevelRange // short[2] {min,max} mB
-                    val clamped = millibel.coerceIn(range[0].toInt(), range[1].toInt())
-                    eq.setBandLevel(index.toShort(), clamped.toShort())
-                    written = true
-                }
-            } catch (_: Exception) {
-            }
-        }
-        cb(written)
-    }
-
-    /** 开关均衡器；记 eqEnabled 供(重)建时套用；不支持静默 no-op。 */
-    fun eqSetEnabled(enabled: Boolean, cb: () -> Unit) = runOnMain {
-        eqEnabled = enabled
-        try {
-            ensureEqualizer()?.enabled = enabled
-        } catch (_: Exception) {
-        }
-        cb()
-    }
-
-    /** 内置预设名列表；不支持返空。 */
-    fun eqGetPresets(cb: (List<String>) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb(emptyList())
-            return@runOnMain
-        }
-        val presets = try {
-            (0 until eq.numberOfPresets.toInt()).map { eq.getPresetName(it.toShort()) }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        cb(presets)
-    }
-
-    /** 套用预设(按名字找序号)；名字不存在或不支持静默 no-op。 */
-    fun eqUsePreset(name: String, cb: () -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb()
-            return@runOnMain
-        }
-        try {
-            val idx = (0 until eq.numberOfPresets.toInt())
-                .firstOrNull { eq.getPresetName(it.toShort()) == name }
-            if (idx != null) eq.usePreset(idx.toShort())
-        } catch (_: Exception) {
-        }
-        cb()
     }
 
     private val playerListener = object : Player.Listener {
