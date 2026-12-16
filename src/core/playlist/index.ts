@@ -21,6 +21,7 @@ import {
 import { idsContaining } from './membership';
 import { playlistMigrations, runMigrations } from './migrations';
 import { MusicCollection } from './musicCollection';
+import { planRestoreTargets, writeRestoreTargets } from './restoreTargets';
 import {
     PLAYLIST_DATA_KEY,
     PLAYLIST_INDEX_STORE_ID,
@@ -30,6 +31,7 @@ import {
     readMusic,
     readSortMode,
     readStarred,
+    restoreRawValue,
     STARRED_STORE_ID,
     writeIndex,
     writeMusic,
@@ -748,7 +750,7 @@ export class Playlist
 
     /**
      * 恢复普通歌单（含 favorite）到本机
-     * append：向现有增量合并（favorite 合曲、其余各建新歌单），degraded 拒绝
+     * append：向现有增量合并（favorite 合曲，其余按 id / 唯一同名合入已有、对不上的新建），degraded 拒绝
      * overwrite：整体替换本机全部普通歌单，degraded 也放行（作为恢复写）
      */
     restoreLocalPlaylists(
@@ -911,8 +913,8 @@ export class Playlist
 
     /**
      * 原子恢复普通歌单：先纯计算目标态（校验/去重/计数都在 collection.add 内完成），
-     * 再按「新用户 store → favorite store → index（提交点）」顺序写盘；任一步抛错则
-     * best-effort 还原 favorite/index 原字节、清掉刚写的孤儿 store，整体 reject，不半提交
+     * 再按「普通歌单 store → favorite store → index（提交点）」顺序写盘；任一步抛错则
+     * best-effort 把写过的 store 与 index 还原成写前原字节，整体 reject，不半提交
      */
     #restoreLocal(
         inputs: readonly DeepReadonly<LocalPlaylistTransferItem>[],
@@ -929,6 +931,7 @@ export class Playlist
         const now = Date.now();
         const result: LocalPlaylistRestoreResult = {
             localPlaylistsCreated: 0,
+            localPlaylistsMerged: 0,
             musicAdded: 0,
             musicDuplicatesSkipped: 0,
             invalidMusicSkipped: 0,
@@ -957,34 +960,22 @@ export class Playlist
         tally(favAdd.result);
         const favCollection = favAdd.collection;
 
-        // 2. 新建普通歌单：备份数组序，各分新 id，曲目按输入序落库；展示 sortMode 沿用输入、缺省 manual（确定性，不随目标设备默认漂移）
-        const created: {
-            summary: StoredUserSummary;
-            collection: MusicCollection;
-        }[] = [];
-        for (const input of inputs) {
-            if (input.id === FAVORITE_PLAYLIST_ID) {
-                continue;
-            }
-            const add = MusicCollection.empty(
-                input.sortMode ?? PlaylistMusicSortMode.Manual,
-            ).add(musicOf(input), now);
-            tally(add.result);
-            created.push({
-                summary: {
-                    id: this.#freshId(),
-                    kind: 'user',
-                    title: input.title,
-                    description: input.description,
-                    artwork: add.collection.latestArtwork,
-                    hasCustomArtwork: false,
-                    musicCount: add.collection.count,
-                    createdAt: input.createdAt ?? now,
-                },
-                collection: add.collection,
-            });
-        }
+        // 2. 普通歌单落点：append 先按 id、再按唯一同名合入已有，其余新建（尽量沿用原 id）；overwrite 全部新建
+        const users = this.#summaries.filter(
+            (summary): summary is StoredUserSummary => summary.kind === 'user',
+        );
+        const plan = planRestoreTargets({
+            inputs,
+            mergeable: mode === 'append' ? users : [],
+            takenIds: new Set(this.#summaries.map(summary => summary.id)),
+            load: id => this.#snapshotCollection(id),
+            freshId: () => this.#freshId(),
+            now,
+            tally,
+        });
+        const created = plan.created;
         result.localPlaylistsCreated = created.length;
+        result.localPlaylistsMerged = plan.merged.length;
 
         // 3. 新 index：favorite 居首、新建块前插、现有普通歌单在后（overwrite 丢弃现有）
         const existingFav = this.#summaries.find(
@@ -1012,10 +1003,9 @@ export class Playlist
                       createdAt:
                           favInput?.createdAt ?? existingFav?.createdAt ?? now,
                   };
+        const merged = new Map(plan.merged.map(t => [t.summary.id, t.summary]));
         const existingUsers =
-            mode === 'append'
-                ? this.#summaries.filter(summary => summary.kind === 'user')
-                : [];
+            mode === 'append' ? users.map(s => merged.get(s.id) ?? s) : [];
         const nextSummaries: StoredPlaylistSummary[] = [
             favSummary,
             ...created.map(entry => entry.summary),
@@ -1028,15 +1018,10 @@ export class Playlist
         const rollbackFavSort = favStore.getString(PLAYLIST_SORT_KEY);
         const rollbackIndex = this.#index.getString(PLAYLIST_DATA_KEY);
 
-        // 5. 写盘：新用户 store（孤儿、失败可弃）→ favorite store → index（提交点）；不碰 $version（迁移进度归迁移系统，restore 只摆歌单）
+        // 5. 写盘：普通歌单 store（新建与合入都可还原原字节）→ favorite store → index（提交点）；不碰 $version（迁移进度归迁移系统，restore 只摆歌单）
+        let rollbackTargets: (() => void) | undefined;
         try {
-            for (const entry of created) {
-                const store = getOrCreateMMKV(
-                    playlistStoreId(entry.summary.id),
-                );
-                writeMusic(store, entry.collection.entries);
-                writeSortMode(store, entry.collection.sortMode);
-            }
+            rollbackTargets = writeRestoreTargets(plan);
             writeMusic(favStore, favCollection.entries);
             writeSortMode(favStore, favCollection.sortMode);
             writeIndex(this.#index, nextSummaries);
@@ -1044,15 +1029,7 @@ export class Playlist
             restoreRawValue(favStore, PLAYLIST_DATA_KEY, rollbackFavData);
             restoreRawValue(favStore, PLAYLIST_SORT_KEY, rollbackFavSort);
             restoreRawValue(this.#index, PLAYLIST_DATA_KEY, rollbackIndex);
-            for (const entry of created) {
-                try {
-                    getOrCreateMMKV(
-                        playlistStoreId(entry.summary.id),
-                    ).clearAll();
-                } catch {
-                    // best-effort：孤儿 store 清理失败无碍，index 未提交故不可达
-                }
-            }
+            rollbackTargets?.();
             throw operationError(PlaylistErrorCode.PersistenceFailed);
         }
 
@@ -1076,12 +1053,16 @@ export class Playlist
         this.#favoriteCorrupt = false;
         this.#favorite = favCollection;
         this.#summaries = nextSummaries;
-        // overwrite 换掉全部普通歌单：清懒缓存；append 保留现有歌单缓存、只补新建（免详情读模型陈旧）
+        // overwrite 换掉全部普通歌单：清懒缓存；append 保留现有歌单缓存、只补新建与合入（免详情读模型陈旧）
         if (mode === 'overwrite') {
             this.#loaded.clear();
         }
         for (const entry of created) {
             this.#loaded.set(entry.summary.id, entry.collection);
+        }
+        for (const { summary, collection } of plan.merged) {
+            this.#loaded.set(summary.id, collection);
+            setLoadedDetail(summary.id, this.#detailOf(summary.id, collection));
         }
         removeLoadedDetails(removedIds);
         this.#publishFavorite(favCollection);
@@ -1501,23 +1482,6 @@ function cleanupRemoved(summary: StoredPlaylistSummary): void {
     }
     if (summary.hasCustomArtwork && summary.artwork) {
         detach(removeArtwork(summary.artwork));
-    }
-}
-
-/** 回滚辅助：把 MMKV key 还原为捕获的原字节；原本不存在则删除 */
-function restoreRawValue(
-    store: MMKV,
-    key: string,
-    raw: string | undefined,
-): void {
-    try {
-        if (raw === undefined) {
-            store.remove(key);
-        } else {
-            store.set(key, raw);
-        }
-    } catch {
-        // best-effort：回滚本身失败已无从补救
     }
 }
 

@@ -143,10 +143,11 @@ export interface LocalPlaylistTransferItem {
 }
 
 /**
- * append：保留全部现有数据，将输入 favorite 合入当前 favorite，并为其他输入歌单分配新 ID
+ * append：保留全部现有数据，将输入 favorite 合入当前 favorite；其他输入歌单先按 ID、再按唯一同名合入已有普通歌单，
+ * 对不上的新建，新建时沿用输入 ID（格式安全且未被占用时），否则分配新 ID
  * overwrite：原子替换全部 Local playlists，保留 favorite 身份并清空后导入；不得修改 Starred playlists
  * 输入须为 core/backup 校验过的 canonical 形状（恰一个 favorite、歌单 id 无重复、字段合法）
- * 本端口不重复形状校验，只在写入时按 (platform,id) 去重并计数无效曲；普通歌单不得沿用输入 ID
+ * 本端口不重复形状校验，只在写入时按 (platform,id) 去重并计数无效曲；overwrite 同样尽量沿用输入 ID
  * 恢复后曲目按输入数组序落库（manual 持久化顺序）；歌单展示 sortMode 沿用输入、缺省回落 manual
  * 任一持久化步骤失败时，必须回滚或通过恢复日志还原旧快照，以 PersistenceFailed reject，且不得发布部分结果
  */
@@ -155,6 +156,8 @@ export type LocalPlaylistRestoreMode = 'append' | 'overwrite';
 export interface LocalPlaylistRestoreResult {
     /** 创建的普通 Local playlists 数量（不含固定 favorite） */
     localPlaylistsCreated: number;
+    /** 合入的已有普通 Local playlists 数量（仅 append） */
+    localPlaylistsMerged: number;
     musicAdded: number;
     musicDuplicatesSkipped: number;
     invalidMusicSkipped: number;

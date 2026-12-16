@@ -1631,6 +1631,10 @@
                 "one": "{count} playlist created",
                 "other": "{count} playlists created"
             },
+            "playlistsMerged": {
+                "one": "{count} playlist merged",
+                "other": "{count} playlists merged"
+            },
             "musicAdded": {
                 "one": "{count} song added",
                 "other": "{count} songs added"
@@ -1797,7 +1801,7 @@
         "mode": {
             "title": "How to handle playlists",
             "append": "Append to existing playlists",
-            "appendHint": "Playlists from the backup come in as new playlists; the default playlist is merged",
+            "appendHint": "A playlist is merged if it already exists or exactly one local playlist has the same name, and created otherwise",
             "overwrite": "Replace existing playlists",
             "overwriteHint": "Playlists from the backup completely replace the existing ones"
         },

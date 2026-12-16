@@ -1570,6 +1570,7 @@
             "sep": "，",
             "nothing": "沒有可還原的內容",
             "playlistsCreated": { "other": "新建 {count} 個歌單" },
+            "playlistsMerged": { "other": "合併到 {count} 個現有歌單" },
             "musicAdded": { "other": "加入 {count} 首歌曲" },
             "musicDuplicates": { "other": "{count} 首已存在" },
             "musicInvalid": { "other": "{count} 首無效" },
@@ -1660,7 +1661,7 @@
         "mode": {
             "title": "歌單處理方式",
             "append": "追加到現有歌單",
-            "appendHint": "備份中的歌單會以新歌單的形式追加，預設歌單會合併",
+            "appendHint": "本機已有該歌單或只有一個同名歌單時會合併，否則新建",
             "overwrite": "替換現有歌單",
             "overwriteHint": "備份中的歌單會完全替換現有歌單"
         },
