@@ -12,7 +12,8 @@ import java.nio.ByteOrder
 
 /**
  * 把 PCM 交给 C++ 音效引擎的 Media3 处理器，位于自定义处理链首位（之后才是跳过静音与倍速）
- * - 16 位 PCM 单 / 双声道：始终 active，空链由引擎内部直通，开关音效不依赖管线重新 configure
+ * - 16 位 PCM 单 / 双声道：始终 active，开关音效只是整链替换（关态链是单个 −3 dB 增益，空链由引擎内部直通），
+ *   不依赖管线重新 configure
  * - 其他格式（多声道等）：返回 NOT_SET，管线跳过本处理器即直通
  * int16 ↔ float 与 TPDF 抖动在 C++ 里做，这里只搬 direct ByteBuffer
  * 所有回调都在 Media3 播放线程上

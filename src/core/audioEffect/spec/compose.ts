@@ -1,7 +1,8 @@
 /**
  * 槽位编排：用户选择 → 扁平音效链（契约 §4、设计 §4.1）
  * 槽位顺序：增益余量（自动） → 均衡器 → 音效 → 限幅器（-1 dBFS）
- * 均衡与音效都不做实际处理（如「原声」+「无」）→ 空链，引擎直通：这就是「关闭音效」，不另设总开关
+ * 均衡与音效都不做实际处理（如「原声」+「无」）= 关闭音效，不另设总开关：关态链只剩共用余量 −A
+ * （单个 _sharedHeadroom 增益；宿主已在链前施加 −A 时为空链、直通）。「音效是否生效」看 isEffectActive
  *
  * 节点 id 由编排统一改写成按位置的稳定 id（_headroom / _eq0.. / _fx0.. / _limiter），
  * 两个槽的预设各自起名也不会撞车；拖动时 fxSetParam 按同一规则寻址
@@ -20,6 +21,11 @@ import {
     SUPPORTED_CHAIN_VERSION,
     TAIL_LIMITER,
 } from './limits';
+import {
+    estimateLoudnessDeltaDb,
+    PEAK_RELAX_DB,
+    SHARED_HEADROOM_DB,
+} from './loudness';
 import { maxBoostDb } from './response';
 
 import type { EffectChain, EffectNode, EffectPreset, EqFx } from './types';
@@ -55,6 +61,35 @@ interface ParamUpdate {
 }
 
 const HEADROOM_NODE_ID = `${SLOT_ID_PREFIX}headroom`;
+
+/**
+ * 开态链增益余量节点的 id：_headroom.<中间节点结构的哈希>
+ * 拖动（结构不变）时 id 不变，照常走 fxSetParam；换成结构不同的链时 id 跟着变，
+ * 暂停时积压在引擎队列里的旧 _headroom 参数恢复后落不到新链上（引擎按 id 施加参数，找不到就丢掉）
+ */
+function headroomNodeId(middle: readonly EffectNode[]): string {
+    const text = chainStructure({
+        version: SUPPORTED_CHAIN_VERSION,
+        nodes: [...middle],
+    });
+    // FNV-1a 32 位
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return `${HEADROOM_NODE_ID}.${hash.toString(36)}`;
+}
+
+/** 是不是开态链的增益余量节点 */
+function isHeadroomNodeId(id: string): boolean {
+    return id.startsWith(`${HEADROOM_NODE_ID}.`);
+}
+/**
+ * 关态链的共用余量节点：与开态的 _headroom 用不同 id，暂停时积压在引擎队列里的 _headroom 参数
+ * 恢复后落不到关态链上（否则会把关态增益改掉并一直卡住）
+ */
+const SHARED_HEADROOM_NODE_ID = `${SLOT_ID_PREFIX}sharedHeadroom`;
 const LIMITER_NODE_ID = `${SLOT_ID_PREFIX}limiter`;
 /** 图形均衡器节点就是均衡器槽的第一个节点 */
 const GRAPHIC_EQ_NODE_ID = `${SLOT_ID_PREFIX}eq0`;
@@ -237,11 +272,10 @@ function convolverPeakDb(
 }
 
 /**
- * 增益余量：两个槽线性部分合成频响的最大正增益（全量），加上各内置音效的峰值增益（满幅输入下，
- * 不用小信号最坏增益，免得开音效后响度掉太多）与各 convolver 的峰值增益，取负；
- * 保留两位小数，夹到 gain 下限
+ * 最坏情况峰值增益 B（dB，≥ 0，不夹值）：两个槽线性部分合成频响的最大正增益（全量），加上各内置音效的
+ * 峰值增益（满幅输入下，不用小信号最坏增益）、各 convolver 的峰值增益、各 compressor 的正 makeup
  */
-function headroomDb(
+function peakBoostDb(
     nodes: readonly EffectNode[],
     builtinPeakDb?: BuiltinPeakLookup,
 ): number {
@@ -255,22 +289,60 @@ function headroomDb(
             boost += Number.isFinite(gain) && gain > 0 ? gain : 0;
         } else if (node.type === 'convolver') {
             boost += convolverPeakDb(node);
+        } else if (node.type === 'compressor') {
+            // ratio 1 + makeup 时压缩器就是纯增益，不计入会让开音效突然变响
+            boost += node.makeup > 0 ? node.makeup : 0;
         }
     }
-    if (!(boost > 0)) {
-        return 0;
-    }
-    return Math.max(NODE_PARAMS.gain.db.min, -Math.ceil(boost * 100) / 100);
+    return boost;
 }
 
 /**
- * 用户选择 → 扁平链；均衡与音效都不做实际处理 → 空链（直通）
- * @param builtinPeakDb 内置音效的峰值增益（计入增益余量）；省略 = 都按 0
+ * 增益值落到 0.01 dB：向下取（多压不多放，方向安全）；加一点容差免得 −4.03 这类值被浮点尾差压成 −4.04；
+ * 再夹到 gain 参数范围
+ */
+function roundGainDb(db: number): number {
+    const rounded = Math.floor(db * 100 + 1e-6) / 100;
+    // + 0 把 −0 归成 0
+    return clamp(rounded, NODE_PARAMS.gain.db.min, NODE_PARAMS.gain.db.max) + 0;
+}
+
+/**
+ * 关音效时的链：共用余量 O = −A 里宿主没施加的部分由单个 _sharedHeadroom 补上（没有限幅器，负增益不会过载）；
+ * 正好抵消（桌面在 <audio>.volume 上施加了 −A）时为空链、直通
+ * @param hostPreGainDb 宿主在链之前已经施加的增益（dB）：Android 0，桌面 −A
+ */
+function effectOffChain(hostPreGainDb = 0): EffectChain {
+    const db = -SHARED_HEADROOM_DB - hostPreGainDb;
+    return {
+        version: SUPPORTED_CHAIN_VERSION,
+        nodes:
+            db === 0
+                ? []
+                : [
+                      {
+                          id: SHARED_HEADROOM_NODE_ID,
+                          type: 'gain',
+                          bypass: false,
+                          db: roundGainDb(db),
+                      },
+                  ],
+    };
+}
+
+/**
+ * 用户选择 → 扁平链
+ * - 关（均衡与音效都不做实际处理）：effectOffChain
+ * - 开：_headroom 相对原声的增益 G = clamp(min(O − ΔL̂, −B + X), −24, 0)，O = −A：
+ *   让开音效后的响度 ≈ 关音效时，同时不比最坏峰值估计放宽超过 X；节点值 = G − hostPreGainDb
+ * @param builtinPeakDb 内置音效的峰值增益（计入 B）；省略 = 都按 0
+ * @param hostPreGainDb 宿主在链之前已经施加的增益（dB）：Android 0，桌面 −A
  */
 function composeChain(
     state: ComposeState,
     lookup: PresetLookup,
     builtinPeakDb?: BuiltinPeakLookup,
+    hostPreGainDb = 0,
 ): EffectChain {
     const middle = capConvolvers(
         uniqueIds([
@@ -279,16 +351,25 @@ function composeChain(
         ]),
     );
     if (middle.every(isIdentityNode)) {
-        return { version: SUPPORTED_CHAIN_VERSION, nodes: [] };
+        return effectOffChain(hostPreGainDb);
     }
+    const offGain = -SHARED_HEADROOM_DB;
+    const gain = clamp(
+        Math.min(
+            offGain - estimateLoudnessDeltaDb(middle),
+            -peakBoostDb(middle, builtinPeakDb) + PEAK_RELAX_DB,
+        ),
+        NODE_PARAMS.gain.db.min,
+        0,
+    );
     return {
         version: SUPPORTED_CHAIN_VERSION,
         nodes: [
             {
-                id: HEADROOM_NODE_ID,
+                id: headroomNodeId(middle),
                 type: 'gain',
                 bypass: false,
-                db: headroomDb(middle, builtinPeakDb),
+                db: roundGainDb(gain - hostPreGainDb),
             },
             ...middle,
             {
@@ -299,6 +380,11 @@ function composeChain(
             },
         ],
     };
+}
+
+/** 音效是否生效：链里有编排生成的尾部限幅器（关态链只有共用余量或为空） */
+function isEffectActive(chain: EffectChain): boolean {
+    return chain.nodes.some(node => node.id === LIMITER_NODE_ID);
 }
 
 /** 节点上可经 fxSetParam 调的数值参数（eq 展开成 bands.<i>.<field>） */
@@ -370,6 +456,7 @@ function diffChainParams(
 export {
     applyKnobs,
     composeChain,
+    effectOffChain,
     effectSlotNodeId,
     effectSlotNodes,
     eqSlotNodeId,
@@ -377,11 +464,14 @@ export {
     GRAPHIC_EQ_NODE_ID,
     graphicEqNode,
     HEADROOM_NODE_ID,
+    isHeadroomNodeId,
     chainStructure,
     diffChainParams,
+    isEffectActive,
     knobValueOf,
     LIMITER_NODE_ID,
     normalizeGraphicGains,
+    peakBoostDb,
 };
 export type {
     BuiltinPeakLookup,

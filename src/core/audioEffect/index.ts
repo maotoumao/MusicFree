@@ -1,8 +1,9 @@
 /**
  * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 已安装包）的业务属主
- * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」组出空链即关闭；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
+ * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」组出关态链（只有共用余量 −3 dB）即关闭；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
  * config 是持久化真相源，atoms 是反应式镜像（读写见 SelectionStore）；外部改了这些键（备份恢复）时重新读回
  * 只在 Android 提供（iOS 无原生实现，available 为 false）；引擎不可用（未授权 / 缺库）时选择照常落库，只是不发链
+ *（冷启动先推的那一条关态链会被原生拒绝，等同一次探测）
  * 导入 / 删包见 ImportFlow
  */
 import { os } from '@/infra/device';
@@ -19,6 +20,7 @@ import {
 import { PackImporter } from './pack/importer';
 import { PackStore } from './pack/packStore';
 import { customEq, reconcileSelection, SelectionStore } from './selection';
+import { effectOffChain } from './spec/compose';
 import { GRAPHIC_EQ } from './spec/limits';
 import { builtinEqCurve } from './spec/presets';
 import {
@@ -103,6 +105,8 @@ class AudioEffect implements IAudioEffect {
         }
         atomStore.set(availableAtom, true);
         this.#selection.subscribe(() => this.#onExternalChange());
+        // 先推关态链（共用余量 −3 dB），免得自动续播开头一段按原音量出声；开着音效的随后由完整链接替
+        this.#engine.push(effectOffChain());
         // 异步部分：包索引与引擎探测并行；重建索引（少见）时才等引擎能力
         const builtins = this.#loadBuiltins();
         const packs = this.#packs

@@ -6,7 +6,7 @@ import { readEffectState, readInstalledPacks } from './persisted';
 import { parseApo } from './spec/apo';
 import { builtinPeakGainDb, parseBuiltinList } from './spec/builtins';
 import { sanitizeChain } from './spec/chain';
-import { composeChain } from './spec/compose';
+import { composeChain, peakBoostDb } from './spec/compose';
 import { parseBoundedJson } from './spec/json';
 import { MAX_CHAIN_NODES, MAX_PRESET_NODES } from './spec/limits';
 import { parseManifest, parseManifestObject } from './spec/manifest';
@@ -251,8 +251,8 @@ describe('peakGainDb（满幅输入下的峰值增益）', () => {
     });
 });
 
-describe('增益余量计入内置音效', () => {
-    it('非旁路的 builtin 节点按峰值增益加进余量；查不到按 0', () => {
+describe('最坏峰值增益 B 计入内置音效', () => {
+    it('非旁路的 builtin 节点按峰值增益加进 B；查不到按 0', () => {
         const fx: EffectPreset = {
             id: 'f',
             name: 'f',
@@ -265,19 +265,18 @@ describe('增益余量计入内置音效', () => {
         };
         const gains = Array(10).fill(0);
         gains[5] = 3;
-        const headroom = (lookup?: (id: string) => number) =>
-            composeChain(
-                {
-                    eq: { gains },
-                    effect: { presetId: 'f', knobs: {} },
-                },
-                id => (id === 'f' ? fx : undefined),
-                lookup,
-            ).nodes[0];
-        expect(headroom()).toMatchObject({ id: '_headroom', db: -3 });
+        // 编排后的 middle（去掉 _headroom 与 _limiter）
+        const middle = composeChain(
+            {
+                eq: { gains },
+                effect: { presetId: 'f', knobs: {} },
+            },
+            id => (id === 'f' ? fx : undefined),
+        ).nodes.slice(1, -1);
+        expect(peakBoostDb(middle)).toBeCloseTo(3, 1);
         const lookup = (id: string) =>
             (({ bassBoost: 6, other: 9 } as Record<string, number>)[id] ?? 0);
-        expect(headroom(lookup)).toMatchObject({ id: '_headroom', db: -9 });
+        expect(peakBoostDb(middle, lookup)).toBeCloseTo(9, 1);
     });
 });
 

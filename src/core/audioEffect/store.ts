@@ -50,8 +50,8 @@ const catalogAtom = atom(get =>
 );
 
 /**
- * 当前选择组出来的整链（派生）：均衡与音效都不做实际处理（如「原声」+「无」）时是空链 = 音效关闭
- * 拖动中跟着 atom 变；原生同步与界面的「是否生效」共用这一份
+ * 当前选择组出来的整链（派生）：均衡与音效都不做实际处理（如「原声」+「无」）时是关态链
+ * （只有共用余量 _sharedHeadroom）= 音效关闭；拖动中跟着 atom 变；原生同步与界面的「是否生效」（isEffectActive）共用这一份
  */
 const chainAtom = atom(get => {
     const catalog = get(catalogAtom);

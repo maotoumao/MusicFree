@@ -1,7 +1,7 @@
 /**
- * spec/compose：convolver 计入增益余量（湿声上限 CONVOLVER_WET_PEAK_DB，与原声按功率相加）
+ * spec/compose：convolver 计入最坏峰值增益 B（湿声上限 CONVOLVER_WET_PEAK_DB，与原声按功率相加）
  */
-import { composeChain } from './spec/compose';
+import { composeChain, peakBoostDb } from './spec/compose';
 import { CONVOLVER_WET_PEAK_DB } from './spec/limits';
 
 import type { ComposeState } from './spec/compose';
@@ -34,7 +34,8 @@ function convPreset(
     };
 }
 
-function headroomOf(preset: EffectPreset): number {
+/** 编排后 middle（去掉 _headroom 与 _limiter）的最坏峰值增益 B */
+function peakOf(preset: EffectPreset): number {
     const state: ComposeState = {
         eq: { gains: FLAT },
         effect: { presetId: preset.id },
@@ -42,29 +43,28 @@ function headroomOf(preset: EffectPreset): number {
     const chain = composeChain(state, id =>
         id === preset.id ? preset : undefined,
     );
-    const node = chain.nodes.find(n => n.id === '_headroom');
-    return node && node.type === 'gain' ? node.db : 0;
+    return peakBoostDb(chain.nodes.slice(1, -1));
 }
 
 function expected(wet: number, dry: number): number {
     const w = wet * 10 ** (CONVOLVER_WET_PEAK_DB / 20);
-    return -Math.ceil(10 * Math.log10(dry * dry + w * w) * 100) / 100;
+    return 10 * Math.log10(dry * dry + w * w);
 }
 
-describe('convolver 增益余量', () => {
+describe('convolver 峰值增益', () => {
     it.each([
         [0.3, 1],
         [0.6, 0.8],
         [1, 1],
     ])('wet %p / dry %p 按功率相加计入', (wet, dry) => {
-        expect(headroomOf(convPreset('p', wet, dry))).toBeCloseTo(
+        expect(peakOf(convPreset('p', wet, dry))).toBeCloseTo(
             expected(wet, dry),
-            2,
+            6,
         );
     });
 
-    it('固定值：wet 1 / dry 1 → −4.77 dB（湿声峰值 +3 dB，与原声功率相加约 3 倍）', () => {
-        expect(headroomOf(convPreset('p', 1, 1))).toBe(-4.77);
+    it('固定值：wet 1 / dry 1 → +4.76 dB（湿声峰值 +3 dB，与原声功率相加约 3 倍）', () => {
+        expect(peakOf(convPreset('p', 1, 1))).toBeCloseTo(4.764, 3);
     });
 
     it('两个卷积叠加：各自的峰值增益相加', () => {
@@ -79,15 +79,15 @@ describe('convolver 增益余量', () => {
                 } as EffectPreset['nodes'][number],
             ],
         };
-        // 2 × 4.764 dB = 9.53 dB（向上取到 0.01）
-        expect(headroomOf(double)).toBe(-9.53);
+        // 2 × 4.764 dB = 9.53 dB
+        expect(peakOf(double)).toBeCloseTo(9.529, 3);
     });
 
-    it('总功率不超过 1 时不留余量', () => {
-        expect(headroomOf(convPreset('p', 0.1, 0.5))).toBe(0);
+    it('总功率不超过 1 时不计', () => {
+        expect(peakOf(convPreset('p', 0.1, 0.5))).toBe(0);
     });
 
     it('bypass 的 convolver 不计入', () => {
-        expect(headroomOf(convPreset('p', 0.6, 0.8, true))).toBe(0);
+        expect(peakOf(convPreset('p', 0.6, 0.8, true))).toBe(0);
     });
 });

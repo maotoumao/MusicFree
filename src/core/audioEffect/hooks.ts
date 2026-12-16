@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 
 import { currentEffectOf } from './catalog';
 import { curveDb } from './curve';
-import { eqSlotNodes, knobValueOf } from './spec/compose';
+import { eqSlotNodes, isEffectActive, knobValueOf } from './spec/compose';
 import {
     availableAtom,
     catalogAtom,
@@ -46,8 +46,8 @@ function useEngineStatus(): EngineStatus {
     return useAtomValue(engineStatusAtom);
 }
 
-/** 组出来的链非空（拖动中只在翻转时通知） */
-const activeAtom = atom(get => get(chainAtom).nodes.length > 0);
+/** 组出来的链是开态链（有尾部限幅器；拖动中只在翻转时通知） */
+const activeAtom = atom(get => isEffectActive(get(chainAtom)));
 
 /**
  * 当前音效是否生效：均衡与音效都不做实际处理（如「原声」+「无」）时为 false，即「已关闭」

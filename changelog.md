@@ -18,6 +18,7 @@
 - 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
 - 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
 - 调整了音译歌词按钮的图标
+- 整体播放音量调低了约 3 dB，开关音效时音量基本不变
 
 ### 修复
 
@@ -49,6 +50,7 @@
 - The desktop lyrics card now has larger font size options (#750)
 - The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
 - New icon for the romanization lyrics button
+- Playback volume is about 3 dB lower overall and stays about the same with effects on or off
 
 ### Fixed
 

@@ -1,5 +1,6 @@
 /**
- * spec/compose：均衡与音效都不做实际处理时出空链（引擎直通）= 关闭音效；任一槽有处理就出完整链
+ * spec/compose：均衡与音效都不做实际处理时出关态链（只有共用余量 _sharedHeadroom −3 dB；宿主已施加 −3 dB 时为空链）
+ * = 关闭音效；任一槽有处理就出完整链
  */
 import { FLAT_EQ_PRESET_ID } from './catalog';
 import { builtinEffectPreset, parseBuiltinList } from './spec/builtins';
@@ -17,29 +18,43 @@ const PRESETS = new Map<string, EffectPreset>(
     [...BUILTIN_EQ_PRESETS, ...BUILTINS, PACK_EFFECT].map(p => [p.id, p]),
 );
 const lookup = (id: string) => PRESETS.get(id);
-const EMPTY = { version: 1, nodes: [] };
+const OFF = {
+    version: 1,
+    nodes: [{ id: '_sharedHeadroom', type: 'gain', bypass: false, db: -3 }],
+};
 
 function compose(state: ComposeState) {
     return composeChain(state, lookup);
 }
 
-describe('composeChain：不做处理 → 空链', () => {
-    it('原声 + 无 → 空链', () => {
+describe('composeChain：不做处理 → 关态链', () => {
+    it('原声 + 无 → 只有共用余量 −3 dB', () => {
         expect(
             compose({
                 eq: { gains: FLAT, presetId: FLAT_EQ_PRESET_ID },
                 effect: {},
             }),
-        ).toEqual(EMPTY);
+        ).toEqual(OFF);
     });
 
-    it('自定义全 0 dB + 无 → 空链（有旋钮记录也一样）', () => {
+    it('自定义全 0 dB + 无 → 关态链（有旋钮记录也一样）', () => {
         expect(
             compose({
                 eq: { gains: FLAT },
                 effect: { knobs: { [PACK_EFFECT.id]: { intensity: 1 } } },
             }),
-        ).toEqual(EMPTY);
+        ).toEqual(OFF);
+    });
+
+    it('宿主已在链前施加 −3 dB（桌面）→ 空链、直通', () => {
+        expect(
+            composeChain(
+                { eq: { gains: FLAT }, effect: {} },
+                lookup,
+                undefined,
+                -3,
+            ),
+        ).toEqual({ version: 1, nodes: [] });
     });
 
     it('原声 + 某音效 → 完整链（音效包的音效 / 内置音效）', () => {
@@ -48,7 +63,7 @@ describe('composeChain：不做处理 → 空链', () => {
             effect: { presetId: PACK_EFFECT.id },
         });
         expect(pack.nodes.map(n => n.id)).toEqual([
-            '_headroom',
+            expect.stringMatching(/^_headroom\./),
             '_eq0',
             '_fx0',
             '_fx1',

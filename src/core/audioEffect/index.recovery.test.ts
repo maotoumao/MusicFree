@@ -186,8 +186,10 @@ describe('均衡手势取消', () => {
         await fx.whenSynced();
         expect(atomStore.get(atoms.eqStateAtom)).toEqual(before);
         expect(JSON.stringify(config.store.get('audioEffect.eq'))).toBe(stored);
-        // 原声 + 无：回到空链
-        expect(lastChain().nodes).toEqual([]);
+        // 原声 + 无：回到关态链（只有共用余量 −3 dB）
+        expect(lastChain().nodes).toEqual([
+            { id: '_sharedHeadroom', type: 'gain', bypass: false, db: -3 },
+        ]);
     });
 
     it('正常结束（commit）照常落库；之后的 cancel 不再生效', async () => {

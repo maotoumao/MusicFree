@@ -86,6 +86,11 @@ function lastChain(): { nodes: { id: string; type: string; db?: number }[] } {
 
 const downCode = (code: string) => Object.assign(new Error(code), { code });
 
+/** 关态链的节点：只有共用余量 −3 dB */
+const OFF_NODES = [
+    { id: '_sharedHeadroom', type: 'gain', bypass: false, db: -3 },
+];
+
 beforeEach(() => {
     jest.clearAllMocks();
     mockEngine.fxSetChain.mockImplementation(async () => undefined);
@@ -105,16 +110,38 @@ describe('启动', () => {
             'builtin/fx.concert',
         );
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('pending');
-        await done;
-        expect(atomStore.get(atoms.engineStatusAtom)).toBe('ready');
+        // 冷启动：读回选择后、清单与包索引到位前，先推一次关态链
         expect(mockEngine.fxSetChain).toHaveBeenCalledTimes(1);
+        expect(
+            JSON.parse(mockEngine.fxSetChain.mock.calls[0]![0]).nodes,
+        ).toEqual(OFF_NODES);
+        await done;
+        await fx.whenSynced();
+        expect(atomStore.get(atoms.engineStatusAtom)).toBe('ready');
+        // 开着音效：随后由完整链接替
+        expect(mockEngine.fxSetChain).toHaveBeenCalledTimes(2);
+        expect(lastChain().nodes.map(n => n.id)).toEqual([
+            expect.stringMatching(/^_headroom\./),
+            '_eq0',
+            'concert',
+            '_limiter',
+        ]);
     });
 
-    it('探测返回不可用码 → unlicensed，不发链', async () => {
-        mockEngine.fxGetBuiltins.mockRejectedValue(downCode('E_FX_UNLICENSED'));
+    it('冷启动时原声 + 无：先推的关态链就是最终的链，不重发', async () => {
         await start();
+        expect(mockEngine.fxSetChain).toHaveBeenCalledTimes(1);
+        expect(lastChain().nodes).toEqual(OFF_NODES);
+    });
+
+    it('探测返回不可用码 → unlicensed，之后不再发链（只有探测前冷启动推的关态链）', async () => {
+        mockEngine.fxGetBuiltins.mockRejectedValue(downCode('E_FX_UNLICENSED'));
+        await start({
+            'audioEffect.eq': { gains: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+        });
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('unlicensed');
-        expect(mockEngine.fxSetChain).not.toHaveBeenCalled();
+        expect(mockEngine.fxSetChain).toHaveBeenCalledTimes(1);
+        expect(lastChain().nodes).toEqual(OFF_NODES);
     });
 
     it('探测偶发失败 → ready（不当成不支持）；内置音效的选择保留', async () => {
@@ -160,14 +187,25 @@ describe('启动', () => {
         });
     });
 
-    it('增益余量计入内置音效的 peakGainDb（不是 maxGainDb）', async () => {
+    it('增益余量按响度标定：bassBoost 默认 ΔL +1.03 → −3 − 1.03（峰值上限 −2.5 + 4.5 不起作用）', async () => {
         await start();
         fx.selectEffect('builtin/fx.bassBoost');
         await fx.whenSynced();
         expect(lastChain().nodes[0]).toMatchObject({
-            id: '_headroom',
-            db: -2.5,
+            id: expect.stringMatching(/^_headroom\./),
+            db: -4.03,
         });
+    });
+
+    it('峰值上限接线：31 Hz +12 + bassBoost 用清单的 peakGainDb 2.5（漏传 −7.5、误用 maxGainDb −13.5）', async () => {
+        await start();
+        fx.selectEffect('builtin/fx.bassBoost');
+        fx.commitEqBand(0, 12);
+        await fx.whenSynced();
+        expect(lastChain().nodes[0]).toMatchObject({
+            id: expect.stringMatching(/^_headroom\./),
+        });
+        expect(lastChain().nodes[0]!.db).toBeCloseTo(-10, 1);
     });
 });
 

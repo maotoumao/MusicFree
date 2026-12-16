@@ -70,7 +70,10 @@ describe('EngineSync', () => {
         await settle();
         sync.preview(chainWith(g(4, 6)));
         expect(setChain).toHaveBeenCalledTimes(1);
-        const sent = setParam.mock.calls.map(c => `${c[0]}.${c[1]}`);
+        // 增益余量节点 id 带结构哈希，归一后再比
+        const sent = setParam.mock.calls.map(c =>
+            `${c[0]}.${c[1]}`.replace(/^_headroom\.[0-9a-z]+/, '_headroom'),
+        );
         expect(sent).toContain('_eq0.bands.4.gain');
         expect(sent).toContain('_headroom.db');
         // 松手整链：与拖动后的原生状态一致 → 跳过

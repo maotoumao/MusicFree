@@ -2,6 +2,8 @@
  * AudioEffect 编排：持久化选择 → 整链；拖动走参数差；内置音效；引擎不可用；外部改键；深链导入
  * 原生引擎、文件系统、归档都是替身；每个用例重新加载模块，atom 状态互不影响
  */
+import { isEffectActive } from './spec/compose';
+
 import type { AudioEffect as AudioEffectClass } from '.';
 import type { ConfigKey, ConfigSchema, IConfig } from '@/core/config';
 
@@ -116,7 +118,7 @@ describe('setup', () => {
             presetId: 'builtin/rock',
         });
         expect(lastChain().nodes.map(n => n.id)).toEqual([
-            '_headroom',
+            expect.stringMatching(/^_headroom\./),
             '_eq0',
             '_limiter',
         ]);
@@ -129,9 +131,12 @@ describe('setup', () => {
         expect(effects[1]).toMatchObject({ builtin: true, name: 'concert' });
     });
 
-    it('平直 + 无：发空链（直通）', async () => {
+    it('平直 + 无：发关态链（只有共用余量 −3 dB），不算生效', async () => {
         await start();
-        expect(lastChain().nodes).toEqual([]);
+        expect(lastChain().nodes).toEqual([
+            { id: '_sharedHeadroom', type: 'gain', bypass: false, db: -3 },
+        ]);
+        expect(isEffectActive(atomStore.get(atoms.chainAtom))).toBe(false);
     });
 
     it('非 Android：不可用、不碰原生', async () => {
@@ -213,14 +218,17 @@ describe('选择与拖动', () => {
     });
 
     it('拖均衡段：发段增益与增益余量；越界夹到 ±12', async () => {
-        // 起点不能是平直：平直 + 无是空链，第一下拖动结构会变、走整链
+        // 起点不能是平直：平直 + 无是关态链，第一下拖动结构会变、走整链
         await start({
             'audioEffect.eq': { gains: [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
         });
         fx.previewEqBand(2, 30);
         const sent = mockEngine.fxSetParam.mock.calls.map(c => [c[0], c[1]]);
         expect(sent).toContainEqual(['_eq0', 'bands.2.gain']);
-        expect(sent).toContainEqual(['_headroom', 'db']);
+        expect(sent).toContainEqual([
+            expect.stringMatching(/^_headroom\./),
+            'db',
+        ]);
         expect(atomStore.get(atoms.eqStateAtom).gains[2]).toBe(12);
         fx.commitEqBand(2, 30);
         expect(
@@ -381,7 +389,7 @@ describe('深链导入', () => {
         fx.selectEffect('demo/p');
         await fx.whenSynced();
         expect(lastChain().nodes.map(n => n.id)).toEqual([
-            '_headroom',
+            expect.stringMatching(/^_headroom\./),
             '_eq0',
             '_fx0',
             'concert',

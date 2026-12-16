@@ -1,6 +1,6 @@
 /**
  * spec/compose + spec/presets：槽位顺序、增益余量、旋钮映射、参数差、builtin 节点；内置均衡预设自身合法
- * 「原声」+「无」等不做处理时出空链见 spec.composeIdentity.test.ts
+ * 「原声」+「无」等不做处理时出关态链见 spec.composeIdentity.test.ts；响度补偿的公式见 spec.loudness*.test.ts
  */
 import { builtinEffectPreset, parseBuiltinList } from './spec/builtins';
 import { sanitizeChain, sanitizeNode } from './spec/chain';
@@ -10,8 +10,10 @@ import {
     diffChainParams,
     graphicEqNode,
     knobValueOf,
+    peakBoostDb,
 } from './spec/compose';
 import { MAX_CHAIN_NODES } from './spec/limits';
+import { estimateLoudnessDeltaDb } from './spec/loudness';
 import { parseManifestObject } from './spec/manifest';
 import {
     BUILTIN_EQ_PRESETS,
@@ -40,6 +42,9 @@ const PRESETS = new Map<string, EffectPreset>(
 );
 const lookup = (id: string) => PRESETS.get(id);
 
+/** 增益余量节点 id 带结构哈希（_headroom.<hash>），归一成 _headroom 再比 */
+const norm = (id: string) => id.replace(/^_headroom\.[0-9a-z]+/, '_headroom');
+
 function state(overrides: Partial<ComposeState> = {}): ComposeState {
     return { eq: { gains: FLAT }, effect: {}, ...overrides };
 }
@@ -50,7 +55,7 @@ describe('composeChain', () => {
             state({ effect: { presetId: PACK_EFFECT.id } }),
             lookup,
         );
-        expect(chain.nodes.map(n => `${n.id}:${n.type}`)).toEqual([
+        expect(chain.nodes.map(n => norm(`${n.id}:${n.type}`))).toEqual([
             '_headroom:gain',
             '_eq0:eq',
             '_fx0:eq',
@@ -62,30 +67,36 @@ describe('composeChain', () => {
         });
     });
 
-    it('只有衰减的曲线、无音效：余量 0；结果通过整链校验', () => {
+    it('只有衰减的曲线、无音效：余量 = −3 − ΔL̂（衰减让余量略小于 3 dB）；结果通过整链校验', () => {
         const chain = composeChain(state({ eq: { gains: CUT } }), lookup);
-        expect(chain.nodes[0]).toMatchObject({ type: 'gain', db: 0 });
+        const delta = estimateLoudnessDeltaDb(chain.nodes.slice(1, -1));
+        expect(delta).toBeLessThan(0);
+        expect(chain.nodes[0]).toMatchObject({
+            type: 'gain',
+            db: Math.floor((-3 - delta) * 100) / 100,
+        });
         expect(
             sanitizeChain(JSON.parse(JSON.stringify(chain))).dropped,
         ).toEqual([]);
     });
 
-    it('增益余量 = −(槽 2 + 槽 3 线性部分的最大正增益)，向上取整到 0.01 dB', () => {
+    it('增益余量 = min(−3 − ΔL̂, −B + 4.5)，向下取到 0.01 dB', () => {
         const gains = [0, 0, 0, 0, 0, 6, 0, 0, 0, 0];
         const chain = composeChain(
             state({ eq: { gains }, effect: { presetId: PACK_EFFECT.id } }),
             lookup,
         );
         const middle = chain.nodes.slice(1, -1);
-        const boost = maxBoostDb(middle);
-        // 1 kHz 不正好落在 1/24 倍频程网格上，略低于 6
-        expect(boost).toBeGreaterThan(5.9);
+        const g = Math.min(
+            -3 - estimateLoudnessDeltaDb(middle),
+            -peakBoostDb(middle) + 4.5,
+        );
         expect(chain.nodes[0]).toMatchObject({
-            db: -Math.ceil(boost * 100) / 100,
+            db: Math.floor(g * 100) / 100,
         });
     });
 
-    it('只有衰减时余量为 0（不额外放大）', () => {
+    it('只有衰减时余量为 0（G 上限 0，不额外放大）', () => {
         const chain = composeChain(
             state({ eq: { gains: Array(10).fill(-6) } }),
             lookup,
@@ -186,7 +197,7 @@ describe('builtin 节点', () => {
             }),
             lookup,
         );
-        expect(chain.nodes.map(n => `${n.id}:${n.type}`)).toEqual([
+        expect(chain.nodes.map(n => norm(`${n.id}:${n.type}`))).toEqual([
             '_headroom:gain',
             '_eq0:eq',
             'surround:builtin',
@@ -198,8 +209,8 @@ describe('builtin 节点', () => {
             bypass: false,
             knobs: { width: 0.9, space: 0.4 },
         });
-        // 引擎不在 JS 侧画曲线：builtin 不计入增益余量
-        expect(chain.nodes[0]).toMatchObject({ db: 0 });
+        // 峰值查不到按 0；响度按标定表：surround width 0.9 / space 0.4 ≈ +0.87 → −3.87
+        expect(chain.nodes[0]).toMatchObject({ db: -3.87 });
         expect(
             sanitizeChain(JSON.parse(JSON.stringify(chain))).dropped,
         ).toEqual([]);
@@ -235,16 +246,19 @@ describe('builtin 节点', () => {
         expect(new Set(ids).size).toBe(ids.length);
     });
 
-    it('旋钮拖动只发 builtin 的旋钮名（与引擎 fxSetParam 寻址一致）', () => {
+    it('旋钮拖动只发 builtin 的旋钮名（与引擎 fxSetParam 寻址一致），增益余量随响度标定一起变', () => {
         const id = 'builtin/fx.surround';
         const a = composeChain(state({ effect: { presetId: id } }), lookup);
         const b = composeChain(
             state({ effect: { presetId: id, knobs: { [id]: { width: 1 } } } }),
             lookup,
         );
-        expect(diffChainParams(a, b)).toEqual([
-            { node: 'surround', param: 'width', value: 1 },
+        const updates = diffChainParams(a, b)!;
+        expect(updates.map(u => norm(`${u.node}.${u.param}`))).toEqual([
+            '_headroom.db',
+            'surround.width',
         ]);
+        expect(updates[1]!.value).toBe(1);
     });
 
     it('builtin 节点的旋钮集合变了 → 结构变化（整链）', () => {
@@ -278,9 +292,13 @@ describe('diffChainParams', () => {
             param: 'bands.3.gain',
             value: 4,
         });
-        expect(updates.find(u => u.node === '_headroom')?.param).toBe('db');
+        expect(updates.find(u => norm(u.node) === '_headroom')?.param).toBe(
+            'db',
+        );
         expect(
-            updates.every(u => u.node === '_eq0' || u.node === '_headroom'),
+            updates.every(
+                u => u.node === '_eq0' || norm(u.node) === '_headroom',
+            ),
         ).toBe(true);
     });
 
@@ -312,7 +330,7 @@ describe('diffChainParams', () => {
             lookup,
         );
         const updates = diffChainParams(a, b)!;
-        expect(updates.map(u => `${u.node}.${u.param}`).sort()).toEqual([
+        expect(updates.map(u => norm(`${u.node}.${u.param}`)).sort()).toEqual([
             '_fx0.bands.1.gain',
             '_fx1.width',
             '_headroom.db',
