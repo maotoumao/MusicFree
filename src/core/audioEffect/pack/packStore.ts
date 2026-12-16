@@ -20,7 +20,9 @@ import {
     irDir,
     irFilePath,
     packFilePath,
+    packKey,
     packsDir,
+    samePackId,
 } from '../paths';
 import { installedPackOf, readInstalledPacks } from '../persisted';
 import { presetIrRefs, rewriteIrPaths } from '../spec/manifest';
@@ -137,7 +139,7 @@ class PackStore {
     }
 
     has(packId: string): boolean {
-        return this.#packs.some(p => p.id === packId);
+        return this.#packs.some(p => samePackId(p.id, packId));
     }
 
     /**
@@ -264,7 +266,7 @@ class PackStore {
                 await moveFile(zipPath, staged);
                 // 2. 提交索引
                 const next = [
-                    ...this.#packs.filter(p => p.id !== pack.id),
+                    ...this.#packs.filter(p => !samePackId(p.id, pack.id)),
                     pack,
                 ];
                 this.#save(next);
@@ -274,8 +276,11 @@ class PackStore {
                 await this.#removeUnreferencedIrs(analyzed, this.#packs);
                 throw e;
             }
-            const previous = this.#packs.find(p => p.id === pack.id);
-            this.#packs = [...this.#packs.filter(p => p.id !== pack.id), pack];
+            const previous = this.#packs.find(p => samePackId(p.id, pack.id));
+            this.#packs = [
+                ...this.#packs.filter(p => !samePackId(p.id, pack.id)),
+                pack,
+            ];
             // 3. 换上新原文件、清掉旧版本独占的 IR（失败只影响「索引丢了时的重建」，不影响使用）
             await removeQuietly(packFile);
             try {
@@ -295,11 +300,11 @@ class PackStore {
     remove(packId: string): Promise<void> {
         return this.#serial(async () => {
             await this.#ensureBaseline();
-            const target = this.#packs.find(p => p.id === packId);
+            const target = this.#packs.find(p => samePackId(p.id, packId));
             if (!target) {
                 return;
             }
-            const next = this.#packs.filter(p => p.id !== packId);
+            const next = this.#packs.filter(p => !samePackId(p.id, packId));
             this.#save(next);
             this.#packs = next;
             await removeQuietly(packFilePath(packId));
@@ -401,8 +406,8 @@ class PackStore {
                     continue;
                 }
                 const pack = await placePack(result.pack);
-                if (!seen.has(pack.id)) {
-                    seen.add(pack.id);
+                if (!seen.has(packKey(pack.id))) {
+                    seen.add(packKey(pack.id));
                     packs.push(pack);
                 }
             } catch {

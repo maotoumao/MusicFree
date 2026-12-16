@@ -1,5 +1,5 @@
 /**
- * 音效文件布局（契约 §5.4）：App 私有根下 fx/packs/<pack.id>.mfeffect 存原文件、fx/ir/<sha1>.wav 存 IR（多包共享）
+ * 音效文件布局（契约 §5.4）：App 私有根下 fx/packs/<小写 pack.id>.mfeffect 存原文件、fx/ir/<sha1>.wav 存 IR（多包共享）
  * 导入 / 导出的临时文件放缓存目录，按前缀认领、启动时清理残留
  */
 import { CachesDirectoryPath } from '@dr.pogodin/react-native-fs';
@@ -14,9 +14,19 @@ const irDir = `${fxDir}/ir`;
 const IMPORT_TEMP_PREFIX = 'fx-import-';
 const exportDir = `${CachesDirectoryPath}/fx-export`;
 
+/** 包 id 不分大小写（与桌面端一致）：MyPack 与 mypack 是同一个包，落盘文件名用小写 */
+function packKey(packId: string): string {
+    return packId.toLowerCase();
+}
+
+/** 两个包 id 是否指同一个包 */
+function samePackId(a: string, b: string): boolean {
+    return packKey(a) === packKey(b);
+}
+
 /** 已安装包的原文件 */
 function packFilePath(packId: string): string {
-    return `${packsDir}/${packId}.mfeffect`;
+    return `${packsDir}/${packKey(packId)}.mfeffect`;
 }
 
 /** IR 文件（name 形如 `<sha1>.wav`） */
@@ -44,5 +54,7 @@ export {
     irFilePath,
     irUri,
     packFilePath,
+    packKey,
     packsDir,
+    samePackId,
 };

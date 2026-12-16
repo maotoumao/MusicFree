@@ -175,10 +175,13 @@ function readInstalledPacks(raw: unknown): InstalledPack[] | undefined {
             if (!pack) {
                 return undefined;
             }
-            if (!seen.has(pack.id)) {
-                seen.add(pack.id);
-                packs.push(pack);
+            // 包 id 不分大小写（同 paths.packKey）：出现大小写不同的重复项说明索引不可信，交给原文件重建（与桌面一致）
+            const key = pack.id.toLowerCase();
+            if (seen.has(key)) {
+                return undefined;
             }
+            seen.add(key);
+            packs.push(pack);
         }
         return packs;
     } catch {

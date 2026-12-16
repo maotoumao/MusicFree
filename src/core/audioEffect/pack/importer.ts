@@ -241,7 +241,8 @@ class PackImporter {
             return this.#wavToZip(source, size, dir, fileName);
         }
         if (size > APO_LIMITS.bytes) {
-            return { error: 'invalid' };
+            // .txt 多半就是 APO 参数文本，提示太大（与桌面一致）；其他格式说不认识
+            return { error: /\.txt$/i.test(fileName) ? 'tooLarge' : 'invalid' };
         }
         let text: string;
         try {
