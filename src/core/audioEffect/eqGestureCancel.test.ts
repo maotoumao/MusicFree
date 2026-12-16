@@ -120,7 +120,7 @@ beforeEach(() => {
 
 describe('cancelEqGesture', () => {
     it('拖动中发生包变更（落库了预览值）再取消：config 回到手势前', async () => {
-        await start({ 'audioEffect.enabled': true });
+        await start();
         fx.commitEqBand(2, 1);
         const before = store.get('audioEffect.eq');
         fx.beginEqGesture();

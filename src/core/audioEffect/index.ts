@@ -1,6 +1,6 @@
 /**
- * 音效模块：用户选择（总开关 / 均衡器 / 音效 + 旋钮 / 已安装包）的业务属主
- * 选择 → composeChain → 原生 fxSetChain；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
+ * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 已安装包）的业务属主
+ * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」组出空链即关闭；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
  * config 是持久化真相源，atoms 是反应式镜像（读写见 SelectionStore）；外部改了这些键（备份恢复）时重新读回
  * 只在 Android 提供（iOS 无原生实现，available 为 false）；引擎不可用（未授权 / 缺库）时选择照常落库，只是不发链
  * 导入 / 删包见 ImportFlow
@@ -18,18 +18,15 @@ import {
 } from './pack/exporter';
 import { PackImporter } from './pack/importer';
 import { PackStore } from './pack/packStore';
-import { flatGains } from './persisted';
 import { customEq, reconcileSelection, SelectionStore } from './selection';
-import { builtinPeakGainDb } from './spec/builtins';
-import { composeChain } from './spec/compose';
 import { GRAPHIC_EQ } from './spec/limits';
 import { builtinEqCurve } from './spec/presets';
 import {
     availableAtom,
     builtinEffectsAtom,
     catalogAtom,
+    chainAtom,
     effectStateAtom,
-    enabledAtom,
     engineStatusAtom,
     eqStateAtom,
     installedPacksAtom,
@@ -65,7 +62,7 @@ class AudioEffect implements IAudioEffect {
     /** setup 的异步部分做完了（之后清单补取成功要自己复核目录、重发链） */
     #settled = false;
     /** 均衡器手势开始前的选择（beginEqGesture 记下，cancel 时恢复） */
-    #eqGesture: { eq: EqState; enabled: boolean } | undefined;
+    #eqGesture: EqState | undefined;
 
     constructor(deps: AudioEffectDeps) {
         this.#config = deps.config;
@@ -127,16 +124,6 @@ class AudioEffect implements IAudioEffect {
         this.#importer.cleanupStale().catch(() => undefined);
     }
 
-    // —— 总开关 ——
-
-    setEnabled(enabled: boolean): void {
-        if (!this.#available()) {
-            return;
-        }
-        atomStore.set(enabledAtom, enabled);
-        this.#commit();
-    }
-
     // —— 均衡器 ——
 
     previewEqBand(index: number, db: number): void {
@@ -149,10 +136,7 @@ class AudioEffect implements IAudioEffect {
     }
 
     beginEqGesture(): void {
-        this.#eqGesture = {
-            eq: atomStore.get(eqStateAtom),
-            enabled: atomStore.get(enabledAtom),
-        };
+        this.#eqGesture = atomStore.get(eqStateAtom);
     }
 
     cancelEqGesture(): void {
@@ -163,8 +147,7 @@ class AudioEffect implements IAudioEffect {
         }
         // 恢复手势前的选择并落库：正常路径 config 里本就是手势前的值，SelectionStore 只写变了的键、零写入；
         // 拖动中若有别的落库（如包变更）把预览值写进了 config，这里一并写回
-        atomStore.set(eqStateAtom, before.eq);
-        atomStore.set(enabledAtom, before.enabled);
+        atomStore.set(eqStateAtom, before);
         this.#commit();
     }
 
@@ -183,7 +166,6 @@ class AudioEffect implements IAudioEffect {
         const snapshot = eq.presetId === undefined ? eq.gains : eq.customGains;
         if (snapshot) next.customGains = [...snapshot];
         atomStore.set(eqStateAtom, next);
-        this.#turnOn();
         this.#commit(true);
     }
 
@@ -195,18 +177,6 @@ class AudioEffect implements IAudioEffect {
         atomStore.set(
             eqStateAtom,
             customEq(eq.customGains ?? eq.gains, eq.customGains),
-        );
-        this.#turnOn();
-        this.#commit(true);
-    }
-
-    resetEq(): void {
-        if (!this.#available()) {
-            return;
-        }
-        atomStore.set(
-            eqStateAtom,
-            customEq(flatGains(), atomStore.get(eqStateAtom).customGains),
         );
         this.#commit(true);
     }
@@ -226,7 +196,6 @@ class AudioEffect implements IAudioEffect {
         gains[index] = clamp(db, GRAPHIC_EQ.minGain, GRAPHIC_EQ.maxGain);
         // 在预设上拖动 = 以眼前的曲线为起点转成自定义（快照槽不动）
         atomStore.set(eqStateAtom, customEq(gains, eq.customGains));
-        this.#turnOn();
         this.#afterEdit(commit, true);
     }
 
@@ -247,7 +216,6 @@ class AudioEffect implements IAudioEffect {
             return;
         }
         atomStore.set(effectStateAtom, { presetId, knobs });
-        this.#turnOn();
         this.#commit();
     }
 
@@ -385,21 +353,7 @@ class AudioEffect implements IAudioEffect {
     }
 
     #chain(): EffectChain {
-        const catalog = atomStore.get(catalogAtom);
-        const gains = new Map(
-            atomStore
-                .get(builtinEffectsAtom)
-                .map(e => [e.id, builtinPeakGainDb(e)]),
-        );
-        return composeChain(
-            {
-                enabled: atomStore.get(enabledAtom),
-                eq: atomStore.get(eqStateAtom),
-                effect: atomStore.get(effectStateAtom),
-            },
-            id => catalog.presets.get(id),
-            builtinId => gains.get(builtinId) ?? 0,
-        );
+        return atomStore.get(chainAtom);
     }
 
     #push(): void {
@@ -418,13 +372,6 @@ class AudioEffect implements IAudioEffect {
             this.#commit(eqExplicit);
         } else {
             this.#engine.preview(this.#chain());
-        }
-    }
-
-    /** 改动曲线 / 选预设时，关着的总开关自动打开（沿用旧均衡器的交互） */
-    #turnOn(): void {
-        if (!atomStore.get(enabledAtom)) {
-            atomStore.set(enabledAtom, true);
         }
     }
 
@@ -454,8 +401,8 @@ function provideAudioEffect(instance: IAudioEffect): void {
 
 export { AudioEffect, audioEffect, provideAudioEffect };
 export {
+    useAudioEffectActive,
     useAudioEffectAvailable,
-    useAudioEffectEnabled,
     useCurrentEffect,
     useCurrentEffectId,
     useCurrentEffectPreset,

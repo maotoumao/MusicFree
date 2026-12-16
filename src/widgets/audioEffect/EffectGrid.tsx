@@ -29,8 +29,6 @@ import type { ReactNode } from 'react';
 interface EffectGridProps {
     /** 紧凑密度：4 列，格子不撑高、按内容高，组标题用小号灰字 */
     compact?: boolean;
-    /** 关闭态：格子不可点、无障碍标 disabled（变暗由调用方负责） */
-    disabled?: boolean;
     /** 「已导入音效」组标题右侧的「管理 ›」；不给就不显示 */
     onManagePacks?: () => void;
 }
@@ -54,11 +52,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
     return rows;
 }
 
-function EffectGrid({
-    compact = false,
-    disabled = false,
-    onManagePacks,
-}: EffectGridProps) {
+function EffectGrid({ compact = false, onManagePacks }: EffectGridProps) {
     const t = useT();
     const colors = useColors();
     const presetLabel = usePresetLabel();
@@ -153,7 +147,6 @@ function EffectGrid({
                                     icon={tile.icon}
                                     compact={compact}
                                     selected={tile.id === currentId}
-                                    disabled={disabled}
                                     accessibilityLabel={tile.accessibilityLabel}
                                     onPress={onTilePress}
                                 />
@@ -180,10 +173,8 @@ function EffectGrid({
     const manage = onManagePacks ? (
         <Pressable
             onPress={onManagePacks}
-            disabled={disabled}
             hitSlop={space.sm}
             accessibilityRole="button"
-            accessibilityState={{ disabled }}
             style={({ pressed }) => [
                 styles.manage,
                 pressed && { opacity: opacity.pressed },

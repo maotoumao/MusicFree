@@ -19,12 +19,7 @@ import { showEffectParamsPanel } from '@/widgets/overlays/EffectParamsPanel';
 
 import { formatKnobPercent } from './knobFormat';
 
-interface CurrentEffectBarProps {
-    /** 关闭态：自己降到 opacity.disabled，且不可点 */
-    disabled?: boolean;
-}
-
-function CurrentEffectBar({ disabled = false }: CurrentEffectBarProps) {
+function CurrentEffectBar() {
     const t = useT();
     const colors = useColors();
     const presetLabel = usePresetLabel();
@@ -37,7 +32,7 @@ function CurrentEffectBar({ disabled = false }: CurrentEffectBarProps) {
 
     if (!effect) {
         return (
-            <View style={[barStyle, disabled && styles.dimmed]}>
+            <View style={barStyle}>
                 <View style={styles.copy}>
                     <Text size="lg" weight="bold" numberOfLines={1}>
                         {t('currentEffectBar.noneTitle')}
@@ -64,12 +59,9 @@ function CurrentEffectBar({ disabled = false }: CurrentEffectBarProps) {
         <View style={barStyle}>
             <Pressable
                 onPress={open}
-                disabled={disabled}
                 accessibilityRole="button"
-                accessibilityState={{ disabled }}
                 style={({ pressed }) => [
                     styles.copy,
-                    disabled && styles.dimmed,
                     pressed && { opacity: opacity.pressed },
                 ]}
             >
@@ -87,7 +79,6 @@ function CurrentEffectBar({ disabled = false }: CurrentEffectBarProps) {
                 tone="primary"
                 size="sm"
                 icon="sliders-vertical"
-                disabled={disabled}
                 onPress={open}
             >
                 {t('currentEffectBar.adjust')}
@@ -109,9 +100,6 @@ const styles = StyleSheet.create({
     copy: {
         flex: 1,
         gap: space.xs,
-    },
-    dimmed: {
-        opacity: opacity.disabled,
     },
 });
 

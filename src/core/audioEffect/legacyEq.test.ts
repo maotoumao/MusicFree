@@ -104,14 +104,13 @@ describe('migrateLegacyEq', () => {
         expect(eq.gains[0]).toBe(6);
     });
 
-    it('开关原样迁；自定义槽一并迁；非 5 段 → 平直', () => {
+    it('自定义槽一并迁；非 5 段 → 平直', () => {
         const config = makeConfig({
             'audioEffect.eqEnabled': true,
             'audioEffect.eqGains': [0, 0, 0, 0, 0, 0, 0],
             'audioEffect.eqCustomGains': [0, 0, 0, 0, 1200],
         });
         migrateLegacyEq(config);
-        expect(config.store.get('audioEffect.enabled')).toBe(true);
         const eq = config.store.get('audioEffect.eq') as {
             gains: number[];
             customGains: number[];
@@ -120,13 +119,12 @@ describe('migrateLegacyEq', () => {
         expect(eq.customGains[9]).toBe(12);
     });
 
-    it('没有旧数据：写平直曲线作完成标记，不碰开关', () => {
+    it('没有旧数据：写平直曲线作完成标记', () => {
         const config = makeConfig();
         migrateLegacyEq(config);
         expect(config.store.get('audioEffect.eq')).toEqual({
             gains: Array(10).fill(0),
         });
-        expect(config.store.has('audioEffect.enabled')).toBe(false);
     });
 
     it('完成标记在：不再迁移；旧键保留不删', () => {
@@ -139,23 +137,13 @@ describe('migrateLegacyEq', () => {
         expect(config.store.get('audioEffect.eq')).toEqual({
             gains: Array(10).fill(1),
         });
-        expect(config.store.has('audioEffect.enabled')).toBe(false);
         const fresh = makeConfig({
             'audioEffect.eqEnabled': false,
             'audioEffect.eqPreset': 'Rock',
         });
         migrateLegacyEq(fresh);
         expect(fresh.store.get('audioEffect.eqPreset')).toBe('Rock');
-        expect(fresh.store.get('audioEffect.enabled')).toBe(false);
-    });
-
-    it('新开关已有值时不覆盖', () => {
-        const config = makeConfig({
-            'audioEffect.eqEnabled': true,
-            'audioEffect.enabled': false,
-        });
-        migrateLegacyEq(config);
-        expect(config.store.get('audioEffect.enabled')).toBe(false);
+        expect(fresh.store.get('audioEffect.eqEnabled')).toBe(false);
     });
 
     it('读写抛错：整体跳过、不留标记（下次启动重试）', () => {

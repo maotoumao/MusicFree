@@ -356,7 +356,6 @@
         "openSettingsFailed": "無法開啟系統設定，請手動前往「顯示在其他應用程式上層」授予權限"
     },
     "audioEffect": {
-        "enabled": "啟用音效",
         "unavailable": {
             "unsupported": "此裝置不支援音效",
             "unlicensed": "目前安裝包不支援音效",
@@ -375,9 +374,7 @@
                 "high": "高頻"
             },
             "parametricTitle": "匯入的等化器預設 · {pack}",
-            "switchToCustom": "切換至自訂",
-            "exportCurrent": "匯出目前的預設",
-            "resetBands": "所有頻段歸零"
+            "switchToCustom": "切換至自訂"
         },
         "effect": {
             "title": "音效"
@@ -412,15 +409,15 @@
         },
         "exportFailed": "匯出失敗",
         "a11y": {
+            "exportCurrentEq": "匯出目前的預設",
+            "exportCurrentEffect": "匯出目前音效",
             "band": "{freq} 頻段",
             "curve": "等化器頻率響應曲線",
             "packActions": "{name}，更多操作",
             "allPresets": "所有等化器預設",
-            "bandDoubleTap": "點兩下歸零",
-            "turnOn": "開啟音效"
+            "bandDoubleTap": "點兩下歸零"
         },
-        "title": "音效設定",
-        "offBanner": "音效已關閉，目前播放原聲"
+        "title": "音效設定"
     },
     "effectImportPanel": {
         "kind": {
@@ -462,7 +459,8 @@
     },
     "eqPresetPanel": {
         "title": "等化器預設",
-        "hint": "拖曳任一頻段就會切換至自訂。"
+        "hint": "拖曳任一頻段就會切換至自訂。",
+        "openMixer": "開啟調音台"
     },
     "effectParamsPanel": {
         "export": "匯出預設",

@@ -1,7 +1,7 @@
 /**
  * 10 段图形均衡的竖推杆（31 Hz–16 kHz，±12 dB，双极），下面一行「低频 / 中频 / 高频」标尺
  * 手势：开始 beginEqGesture → 拖动 previewEqBand（只发参数、不落库）→ 松手 commitEqBand；
- * 被父手势抢走时 cancelEqGesture，恢复手势开始前的均衡选择与总开关；双击某段把这一段归零
+ * 被父手势抢走时 cancelEqGesture，恢复手势开始前的均衡选择；双击某段把这一段归零
  * 拖动中这一列的数值、频率标签和拇指变主色；拖动的开始 / 结束 / 取消 / 双击交给上层（弹气泡、双击归零）
  * 每列只订阅自己那一段（useEqBandGain）：拖一段只重渲染这一列（和曲线）；上层回调须稳定引用
  * 各列等分整行宽度、不横向滚动；命中区取列宽（封顶 hitTarget），相邻列贴齐不重叠
@@ -23,8 +23,6 @@ import { useT } from '@/i18n';
 import { formatDb, formatHz, formatHzWithUnit } from '../lib/format';
 
 interface EqBandSlidersProps {
-    /** 不可操作（关闭态）；读屏报 disabled */
-    disabled: boolean;
     /** 开始拖动第 index 段 */
     onDragStart: (index: number) => void;
     /** 松手（已落库） */
@@ -54,7 +52,6 @@ type BandColumnProps = EqBandSlidersProps & {
 const BandColumn = memo(function BandColumnBase({
     index,
     freq,
-    disabled,
     onDragStart,
     onDragEnd,
     onDragCancel,
@@ -106,7 +103,6 @@ const BandColumn = memo(function BandColumnBase({
                         baseline={0}
                         thumbShape="pill"
                         height={height}
-                        disabled={disabled}
                         onChangeStart={() => {
                             onDragStart(index);
                             audioEffect.beginEqGesture();

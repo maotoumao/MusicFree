@@ -36,7 +36,6 @@ function convPreset(
 
 function headroomOf(preset: EffectPreset): number {
     const state: ComposeState = {
-        enabled: true,
         eq: { gains: FLAT },
         effect: { presetId: preset.id },
     };

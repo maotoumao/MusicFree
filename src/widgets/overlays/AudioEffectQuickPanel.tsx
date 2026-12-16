@@ -1,7 +1,7 @@
 /**
- * 音效快捷面板（播放页入口）：标题 + 总开关；「均衡器」「音效」两行显示当前选择，点了在上面叠开选择面板；
+ * 音效快捷面板（播放页入口）：标题；「均衡器」「音效」两行显示当前选择，点了在上面叠开选择面板；
  * 最后是「打开调音台」进音效设置页
- * 总开关关着时两行变淡、不可点（开关本身照常可拨）
+ * 没有总开关：均衡选「原声」、音效选「无」即关闭
  * 引擎不是 ready（未授权 / 缺组件 / 探测中）时入口不弹这个面板、直接进页面，由页面解释（见 useOpenAudioEffect）
  * 面板渲染在 OverlayHost 里（导航树之外），跳页走 navigationRef
  */
@@ -12,17 +12,14 @@ import { usePressFade } from '@/components/hooks/usePressFade';
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import {
-    audioEffect,
-    useAudioEffectEnabled,
     useCurrentEffectId,
     useEffectPresets,
     useEqPresetId,
     useEqPresets,
 } from '@/core/audioEffect';
-import { borderWidth, layout, opacity, space, useColors } from '@/design';
+import { borderWidth, layout, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
 import { effectIconOf } from '@/widgets/audioEffect/effectIcon';
@@ -42,7 +39,6 @@ interface QuickRowProps {
     mark: ReactElement;
     label: string;
     value: string;
-    disabled: boolean;
     separatorBefore?: boolean;
     onPress: () => void;
 }
@@ -52,7 +48,6 @@ function QuickRow({
     mark,
     label,
     value,
-    disabled,
     separatorBefore = false,
     onPress,
 }: QuickRowProps) {
@@ -60,14 +55,12 @@ function QuickRow({
     const { overlayStyle, onPressIn, onPressOut } = usePressFade();
     return (
         <Pressable
-            onPress={disabled ? undefined : onPress}
-            onPressIn={disabled ? undefined : onPressIn}
-            onPressOut={disabled ? undefined : onPressOut}
-            disabled={disabled}
+            onPress={onPress}
+            onPressIn={onPressIn}
+            onPressOut={onPressOut}
             accessibilityRole="button"
             accessibilityLabel={label}
             accessibilityValue={{ text: value }}
-            accessibilityState={{ disabled }}
             style={[
                 styles.row,
                 separatorBefore
@@ -76,7 +69,6 @@ function QuickRow({
                           borderTopColor: colors.border,
                       }
                     : null,
-                disabled ? styles.disabled : null,
             ]}
         >
             <Animated.View
@@ -112,7 +104,6 @@ function QuickRow({
 function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
     const t = useT();
     const presetLabel = usePresetLabel();
-    const enabled = useAudioEffectEnabled();
     const eqPresetId = useEqPresetId();
     const eqPresets = useEqPresets();
     // 只订阅选中的 id 与列表：拖旋钮时面板不重渲染
@@ -127,7 +118,6 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
     const effectName = effect
         ? presetLabel(effect)
         : t('media.audioEffect.none');
-    const disabled = !enabled;
     const label = t('media.audioEffect.title');
 
     const openPage = () => {
@@ -151,11 +141,6 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
                 >
                     {label}
                 </Text>
-                <Switch
-                    checked={enabled}
-                    onChange={next => audioEffect.setEnabled(next)}
-                    accessibilityLabel={t('audioEffect.enabled')}
-                />
             </View>
             <QuickRow
                 mark={
@@ -167,7 +152,6 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
                 }
                 label={t('audioEffectQuickPanel.equalizer')}
                 value={eqName}
-                disabled={disabled}
                 onPress={() => showEqPresetPanel()}
             />
             <QuickRow
@@ -180,7 +164,6 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
                 }
                 label={t('audioEffectQuickPanel.effect')}
                 value={effectName}
-                disabled={disabled}
                 separatorBefore
                 onPress={() =>
                     showEffectPickerPanel({ onManagePacks: managePacks })
@@ -225,9 +208,6 @@ const styles = StyleSheet.create({
         gap: space.md,
         paddingHorizontal: layout.screenGutter,
         paddingVertical: space.md,
-    },
-    disabled: {
-        opacity: opacity.disabled,
     },
     mark: {
         width: MARK_WIDTH,

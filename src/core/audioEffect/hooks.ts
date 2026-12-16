@@ -10,9 +10,9 @@ import { eqSlotNodes, knobValueOf } from './spec/compose';
 import {
     availableAtom,
     catalogAtom,
+    chainAtom,
     currentEffectIdAtom,
     effectStateAtom,
-    enabledAtom,
     engineStatusAtom,
     eqBandGainAtoms,
     eqPresetIdAtom,
@@ -46,9 +46,15 @@ function useEngineStatus(): EngineStatus {
     return useAtomValue(engineStatusAtom);
 }
 
-/** 总开关 */
-function useAudioEffectEnabled(): boolean {
-    return useAtomValue(enabledAtom);
+/** 组出来的链非空（拖动中只在翻转时通知） */
+const activeAtom = atom(get => get(chainAtom).nodes.length > 0);
+
+/**
+ * 当前音效是否生效：均衡与音效都不做实际处理（如「原声」+「无」）时为 false，即「已关闭」
+ * 只看用户的选择，与引擎能不能出声无关（那个看 useEngineStatus）
+ */
+function useAudioEffectActive(): boolean {
+    return useAtomValue(activeAtom);
 }
 
 /** 10 段图形均衡增益（dB）；选中音效包里的均衡预设时它是切过去之前的曲线，画曲线请用 useEqCurve */
@@ -177,12 +183,8 @@ function useEqPresetCurve(
     return useMemo(() => {
         const nodes = eqSlotNodes(
             presetId === null
-                ? {
-                      enabled: true,
-                      eq: { gains: customGains ?? [] },
-                      effect: {},
-                  }
-                : { enabled: true, eq: { gains: [], presetId }, effect: {} },
+                ? { eq: { gains: customGains ?? [] }, effect: {} }
+                : { eq: { gains: [], presetId }, effect: {} },
             id => catalog.presets.get(id),
         );
         return curveDb(nodes, freqs);
@@ -197,7 +199,7 @@ function useEqCurve(freqs: readonly number[]): number[] {
     const catalog = useAtomValue(catalogAtom);
     const eq = useAtomValue(eqStateAtom);
     return useMemo(() => {
-        const nodes = eqSlotNodes({ enabled: true, eq, effect: {} }, id =>
+        const nodes = eqSlotNodes({ eq, effect: {} }, id =>
             catalog.presets.get(id),
         );
         return curveDb(nodes, freqs);
@@ -205,8 +207,8 @@ function useEqCurve(freqs: readonly number[]): number[] {
 }
 
 export {
+    useAudioEffectActive,
     useAudioEffectAvailable,
-    useAudioEffectEnabled,
     useCurrentEffect,
     useCurrentEffectId,
     useCurrentEffectPreset,

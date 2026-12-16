@@ -1,5 +1,5 @@
 /**
- * 用户选择（总开关 / 均衡器 / 音效）在 config 与 atoms 之间的读写
+ * 用户选择（均衡器 / 音效）在 config 与 atoms 之间的读写
  * config 是持久化真相源，atoms 是反应式镜像
  * 只写相对读回时真正变了的键：读回时按缺省值补上的（如旧均衡器迁移失败、eq 还没写）不会顺带写回去，
  * 免得占住迁移的完成标记；并记下自己写过的原值，好在订阅回调里区分自己写的与外部写的（备份恢复）
@@ -8,7 +8,7 @@ import { atomStore } from '@/utils/atomStore';
 
 import { readEffectState, readEqState } from './persisted';
 import { isBuiltinEffectId } from './spec/builtins';
-import { effectStateAtom, enabledAtom, eqStateAtom } from './store';
+import { effectStateAtom, eqStateAtom } from './store';
 
 import type { EffectPreset } from './spec/types';
 import type { EqState } from './types';
@@ -18,7 +18,6 @@ type SelectionKey = (typeof SELECTION_KEYS)[number];
 
 /** 本模块持久化的用户选择（packs 索引由 PackStore 自己写） */
 const SELECTION_KEYS = [
-    'audioEffect.enabled',
     'audioEffect.eq',
     'audioEffect.effect',
 ] as const satisfies readonly ConfigKey[];
@@ -41,10 +40,9 @@ class SelectionStore {
         this.#config = config;
     }
 
-    /** 从 config 读回三项选择到 atoms（不可信，逐项校验） */
+    /** 从 config 读回两项选择到 atoms（不可信，逐项校验） */
     read(): void {
         const stored = (key: SelectionKey) => this.#config.getStored(key);
-        atomStore.set(enabledAtom, stored('audioEffect.enabled') === true);
         atomStore.set(eqStateAtom, readEqState(stored('audioEffect.eq')));
         atomStore.set(
             effectStateAtom,
@@ -53,10 +51,6 @@ class SelectionStore {
         for (const key of SELECTION_KEYS) {
             this.#stored.set(key, JSON.stringify(stored(key)));
         }
-        this.#synced.set(
-            'audioEffect.enabled',
-            JSON.stringify(atomStore.get(enabledAtom)),
-        );
         this.#synced.set(
             'audioEffect.eq',
             JSON.stringify(atomStore.get(eqStateAtom)),
@@ -72,7 +66,6 @@ class SelectionStore {
      * @param eqExplicit 用户显式提交了均衡器：eq 一定写（哪怕与读回时相同，迁移待重试时也就此定下）
      */
     persist(eqExplicit = false): void {
-        this.#write('audioEffect.enabled', atomStore.get(enabledAtom));
         this.#write('audioEffect.eq', atomStore.get(eqStateAtom), eqExplicit);
         this.#write('audioEffect.effect', atomStore.get(effectStateAtom));
     }

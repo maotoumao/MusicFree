@@ -43,7 +43,6 @@ interface EffectTileProps {
     /** 紧凑密度：不设最小高度 */
     compact: boolean;
     selected: boolean;
-    disabled: boolean;
     accessibilityLabel: string;
     onPress: (id: string | null, selected: boolean) => void;
 }
@@ -55,12 +54,10 @@ const EffectTile = memo(function EffectTileBase({
     icon,
     compact,
     selected,
-    disabled,
     accessibilityLabel,
     onPress,
 }: EffectTileProps) {
     const colors = useColors();
-    // 变暗交给外层（关闭态整块降透明度），这里只管按压反馈
     const { animatedStyle, onPressIn, onPressOut } = usePressAnimation(
         pressScale.subtle,
     );
@@ -70,10 +67,9 @@ const EffectTile = memo(function EffectTileBase({
             onPress={() => onPress(id, selected)}
             onPressIn={onPressIn}
             onPressOut={onPressOut}
-            disabled={disabled}
             accessibilityRole="radio"
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ checked: selected, disabled }}
+            accessibilityState={{ checked: selected }}
             style={[styles.tile, compact && styles.tileCompact, animatedStyle]}
         >
             <View
@@ -101,6 +97,8 @@ const EffectTile = memo(function EffectTileBase({
                 weight={selected ? 'bold' : 'medium'}
                 color={tint}
                 numberOfLines={compact ? 2 : 1}
+                // 固定行高：拉丁字（KTV）与中文的原生行高不同，同一行的名字会上下错开
+                lineHeight="relaxed"
                 style={styles.name}
             >
                 {name}

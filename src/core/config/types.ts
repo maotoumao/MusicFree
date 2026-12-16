@@ -133,8 +133,6 @@ export interface ConfigSchema {
     // 以上四个是旧系统均衡器的键：保留不删（wire 冻结），由 core/audioEffect 的 legacyEq 一次性迁移后不再读
 
     // —— 音效（自研音效链；读回由 core/audioEffect 再做一遍细校验）——
-    /** 总开关；关 = 空链直通 */
-    'audioEffect.enabled': boolean;
     /** 均衡器：10 段增益（dB）、选中的均衡预设（缺省 = 自定义）、切到预设前的自定义曲线快照 */
     'audioEffect.eq': {
         gains: number[];
@@ -241,7 +239,6 @@ export const configDefaults: Partial<ConfigSchema> = {
     // audioEffect.eqEnabled 默认关；eqGains/eqPreset 不列默认 → 读回 undefined，setup 按设备段数拉平并落库
     'audioEffect.eqEnabled': false,
     // audioEffect.eq / effect / packs 不列默认：读回 undefined 时由 core/audioEffect 回落平直 / 无 / 重建
-    'audioEffect.enabled': false,
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
@@ -340,7 +337,6 @@ export const configRules = {
         value: unknown,
     ): value is ConfigSchema['audioEffect.eqCustomGains'] =>
         Array.isArray(value) && value.every(isFiniteNumber),
-    'audioEffect.enabled': isBoolean,
     'audioEffect.eq': (
         value: unknown,
     ): value is ConfigSchema['audioEffect.eq'] =>

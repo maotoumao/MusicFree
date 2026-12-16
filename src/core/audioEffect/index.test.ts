@@ -109,12 +109,11 @@ describe('setup', () => {
     it('迁移旧均衡器、读回选择、发首条链；内置音效进目录', async () => {
         await start({
             'audioEffect.eqEnabled': true,
-            'audioEffect.eqGains': [0, 0, 0, 0, 0],
+            'audioEffect.eqPreset': 'Rock',
         });
         expect(atomStore.get(atoms.availableAtom)).toBe(true);
-        expect(atomStore.get(atoms.enabledAtom)).toBe(true);
-        expect(config.store.get('audioEffect.eq')).toEqual({
-            gains: Array(10).fill(0),
+        expect(config.store.get('audioEffect.eq')).toMatchObject({
+            presetId: 'builtin/rock',
         });
         expect(lastChain().nodes.map(n => n.id)).toEqual([
             '_headroom',
@@ -130,7 +129,7 @@ describe('setup', () => {
         expect(effects[1]).toMatchObject({ builtin: true, name: 'concert' });
     });
 
-    it('总开关关：发空链', async () => {
+    it('平直 + 无：发空链（直通）', async () => {
         await start();
         expect(lastChain().nodes).toEqual([]);
     });
@@ -148,11 +147,10 @@ describe('setup', () => {
 });
 
 describe('选择与拖动', () => {
-    it('选内置音效：自动打开总开关、链里是 builtin 节点、落库', async () => {
+    it('选内置音效：链里是 builtin 节点、落库', async () => {
         await start();
         fx.selectEffect('builtin/fx.concert');
         await fx.whenSynced();
-        expect(atomStore.get(atoms.enabledAtom)).toBe(true);
         expect(lastChain().nodes[2]).toEqual({
             id: 'concert',
             type: 'builtin',
@@ -166,7 +164,7 @@ describe('选择与拖动', () => {
     });
 
     it('拖旋钮：只发 fxSetParam（引擎寻址 = 内置 id + 旋钮名）；松手落库、不重发整链', async () => {
-        await start({ 'audioEffect.enabled': true });
+        await start();
         fx.selectEffect('builtin/fx.concert');
         await fx.whenSynced();
         const chains = mockEngine.fxSetChain.mock.calls.length;
@@ -201,7 +199,7 @@ describe('选择与拖动', () => {
     });
 
     it('整链在途时拖动：不直发参数，建好后补发带最新值的整链', async () => {
-        await start({ 'audioEffect.enabled': true });
+        await start();
         let release: () => void = () => undefined;
         mockEngine.fxSetChain.mockImplementationOnce(
             () => new Promise<undefined>(r => (release = () => r(undefined))),
@@ -215,7 +213,10 @@ describe('选择与拖动', () => {
     });
 
     it('拖均衡段：发段增益与增益余量；越界夹到 ±12', async () => {
-        await start({ 'audioEffect.enabled': true });
+        // 起点不能是平直：平直 + 无是空链，第一下拖动结构会变、走整链
+        await start({
+            'audioEffect.eq': { gains: [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+        });
         fx.previewEqBand(2, 30);
         const sent = mockEngine.fxSetParam.mock.calls.map(c => [c[0], c[1]]);
         expect(sent).toContainEqual(['_eq0', 'bands.2.gain']);
@@ -271,14 +272,19 @@ describe('读回与外部改键', () => {
 
     it('外部写选择键（备份恢复）：重新读回并同步原生；读回不可信', async () => {
         await start();
-        config.external('audioEffect.enabled', true);
+        config.external('audioEffect.effect', {
+            presetId: 'builtin/fx.concert',
+            knobs: {},
+        });
         config.external('audioEffect.eq', { gains: [99, 'x'] });
         await fx.whenSynced();
-        expect(atomStore.get(atoms.enabledAtom)).toBe(true);
+        expect(atomStore.get(atoms.effectStateAtom).presetId).toBe(
+            'builtin/fx.concert',
+        );
         expect(atomStore.get(atoms.eqStateAtom).gains).toEqual(
             Array(10).fill(0),
         );
-        expect(lastChain().nodes.length).toBe(3);
+        expect(lastChain().nodes.length).toBe(4);
     });
 });
 

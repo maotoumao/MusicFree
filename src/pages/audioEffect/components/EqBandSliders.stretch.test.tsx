@@ -41,7 +41,6 @@ function render() {
     act(() => {
         renderer = create(
             <EqBandSliders
-                disabled={false}
                 onDragStart={noop}
                 onDragEnd={noop}
                 onDragCancel={noop}

@@ -96,10 +96,14 @@ beforeEach(() => {
 
 describe('启动', () => {
     it('读回选择在调用 setup 时同步完成；引擎状态先 pending、探测后 ready', async () => {
-        load({ 'audioEffect.enabled': true });
+        load({
+            'audioEffect.effect': { presetId: 'builtin/fx.concert', knobs: {} },
+        });
         const done = fx.setup();
         expect(atomStore.get(atoms.availableAtom)).toBe(true);
-        expect(atomStore.get(atoms.enabledAtom)).toBe(true);
+        expect(atomStore.get(atoms.effectStateAtom).presetId).toBe(
+            'builtin/fx.concert',
+        );
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('pending');
         await done;
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('ready');
@@ -108,7 +112,7 @@ describe('启动', () => {
 
     it('探测返回不可用码 → unlicensed，不发链', async () => {
         mockEngine.fxGetBuiltins.mockRejectedValue(downCode('E_FX_UNLICENSED'));
-        await start({ 'audioEffect.enabled': true });
+        await start();
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('unlicensed');
         expect(mockEngine.fxSetChain).not.toHaveBeenCalled();
     });
@@ -116,7 +120,6 @@ describe('启动', () => {
     it('探测偶发失败 → ready（不当成不支持）；内置音效的选择保留', async () => {
         mockEngine.fxGetBuiltins.mockRejectedValue(new Error('binder'));
         await start({
-            'audioEffect.enabled': true,
             'audioEffect.effect': { presetId: 'builtin/fx.concert', knobs: {} },
         });
         expect(atomStore.get(atoms.engineStatusAtom)).toBe('ready');
@@ -125,7 +128,7 @@ describe('启动', () => {
         });
     });
 
-    it('旧均衡器迁移失败：这次不写 audioEffect.eq / enabled，下次启动重试成功', async () => {
+    it('旧均衡器迁移失败：这次不写 audioEffect.eq，下次启动重试成功', async () => {
         const cfg = makeConfig({
             'audioEffect.eqEnabled': true,
             'audioEffect.eqPreset': 'Rock',
@@ -135,7 +138,6 @@ describe('启动', () => {
         await fx.setup();
         await fx.whenSynced();
         expect(cfg.store.has('audioEffect.eq')).toBe(false);
-        expect(cfg.store.has('audioEffect.enabled')).toBe(false);
         // 下次启动：读得出来了，照常迁移
         cfg.failing.clear();
         load({}, cfg);
@@ -143,12 +145,10 @@ describe('启动', () => {
         expect(cfg.store.get('audioEffect.eq')).toMatchObject({
             presetId: 'builtin/rock',
         });
-        expect(cfg.store.get('audioEffect.enabled')).toBe(true);
     });
 
     it('包索引读不回：包内预设的选择不回落', async () => {
         const cfg = makeConfig({
-            'audioEffect.enabled': true,
             'audioEffect.effect': { presetId: 'demo/p', knobs: {} },
         });
         cfg.failing.add('audioEffect.packs');
@@ -161,7 +161,7 @@ describe('启动', () => {
     });
 
     it('增益余量计入内置音效的 peakGainDb（不是 maxGainDb）', async () => {
-        await start({ 'audioEffect.enabled': true });
+        await start();
         fx.selectEffect('builtin/fx.bassBoost');
         await fx.whenSynced();
         expect(lastChain().nodes[0]).toMatchObject({
@@ -221,7 +221,7 @@ describe('导入闸', () => {
     });
 
     it('单个 wav → 一个卷积预设（干湿旋钮），确认后可选中', async () => {
-        await start({ 'audioEffect.enabled': true });
+        await start();
         fakes.memFs.writeFile('/picked/Hall.wav', fakes.wavBytes(0.1));
         const r = await fx.prepareImport('file:///picked/Hall.wav', 'Hall.wav');
         expect(r.ok).toBe(true);

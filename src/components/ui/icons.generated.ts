@@ -6,14 +6,12 @@ import ALargeSmallIcon from '@/assets/icons/a-large-small.svg';
 import ArrowUpDownIcon from '@/assets/icons/arrow-up-down.svg';
 import ArrowUpToLineIcon from '@/assets/icons/arrow-up-to-line.svg';
 import AudioLinesIcon from '@/assets/icons/audio-lines.svg';
-import AudioWaveformIcon from '@/assets/icons/audio-waveform.svg';
 import BookOpenIcon from '@/assets/icons/book-open.svg';
 import BrandBilibiliIcon from '@/assets/icons/brand-bilibili.svg';
 import BrandWechatIcon from '@/assets/icons/brand-wechat.svg';
 import BrandXiaohongshuIcon from '@/assets/icons/brand-xiaohongshu.svg';
 import CaptionsIcon from '@/assets/icons/captions.svg';
 import CarIcon from '@/assets/icons/car.svg';
-import CassetteTapeIcon from '@/assets/icons/cassette-tape.svg';
 import CheckIcon from '@/assets/icons/check.svg';
 import ChevronDownIcon from '@/assets/icons/chevron-down.svg';
 import ChevronLeftIcon from '@/assets/icons/chevron-left.svg';
@@ -21,7 +19,6 @@ import ChevronRightIcon from '@/assets/icons/chevron-right.svg';
 import ChevronUpIcon from '@/assets/icons/chevron-up.svg';
 import CircleCheckIcon from '@/assets/icons/circle-check.svg';
 import CircleHelpIcon from '@/assets/icons/circle-help.svg';
-import CircleOffIcon from '@/assets/icons/circle-off.svg';
 import CircleXIcon from '@/assets/icons/circle-x.svg';
 import ClockIcon from '@/assets/icons/clock.svg';
 import CloudDownloadIcon from '@/assets/icons/cloud-download.svg';
@@ -36,10 +33,21 @@ import ExternalLinkIcon from '@/assets/icons/external-link.svg';
 import FlameIcon from '@/assets/icons/flame.svg';
 import FolderOpenIcon from '@/assets/icons/folder-open.svg';
 import FolderPlusIcon from '@/assets/icons/folder-plus.svg';
+import FxBassBoostIcon from '@/assets/icons/fx-bass-boost.svg';
+import FxClarityIcon from '@/assets/icons/fx-clarity.svg';
+import FxConcertIcon from '@/assets/icons/fx-concert.svg';
+import FxCrossfeedIcon from '@/assets/icons/fx-crossfeed.svg';
+import FxGenericIcon from '@/assets/icons/fx-generic.svg';
+import FxHallIcon from '@/assets/icons/fx-hall.svg';
+import FxKtvIcon from '@/assets/icons/fx-ktv.svg';
+import FxNightModeIcon from '@/assets/icons/fx-night-mode.svg';
+import FxNoneIcon from '@/assets/icons/fx-none.svg';
+import FxStudioIcon from '@/assets/icons/fx-studio.svg';
+import FxSurroundIcon from '@/assets/icons/fx-surround.svg';
+import FxVocalBoostIcon from '@/assets/icons/fx-vocal-boost.svg';
+import FxWideStereoIcon from '@/assets/icons/fx-wide-stereo.svg';
 import GaugeIcon from '@/assets/icons/gauge.svg';
 import GripVerticalIcon from '@/assets/icons/grip-vertical.svg';
-import GuitarIcon from '@/assets/icons/guitar.svg';
-import HeadphonesIcon from '@/assets/icons/headphones.svg';
 import HeartIcon from '@/assets/icons/heart.svg';
 import HeartFilledIcon from '@/assets/icons/heart-filled.svg';
 import HistoryIcon from '@/assets/icons/history.svg';
@@ -49,7 +57,6 @@ import ImageIcon from '@/assets/icons/image.svg';
 import ImportIcon from '@/assets/icons/import.svg';
 import InboxIcon from '@/assets/icons/inbox.svg';
 import InfoIcon from '@/assets/icons/info.svg';
-import LandmarkIcon from '@/assets/icons/landmark.svg';
 import LanguagesIcon from '@/assets/icons/languages.svg';
 import LayoutGridIcon from '@/assets/icons/layout-grid.svg';
 import LinkIcon from '@/assets/icons/link.svg';
@@ -63,12 +70,7 @@ import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
 import LogOutIcon from '@/assets/icons/log-out.svg';
 import MenuIcon from '@/assets/icons/menu.svg';
 import MessageCircleIcon from '@/assets/icons/message-circle.svg';
-import MicIcon from '@/assets/icons/mic.svg';
-import MicVocalIcon from '@/assets/icons/mic-vocal.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
-import MoonStarIcon from '@/assets/icons/moon-star.svg';
-import MoveHorizontalIcon from '@/assets/icons/move-horizontal.svg';
-import OrbitIcon from '@/assets/icons/orbit.svg';
 import PackageIcon from '@/assets/icons/package.svg';
 import PackageOpenIcon from '@/assets/icons/package-open.svg';
 import PaletteIcon from '@/assets/icons/palette.svg';
@@ -92,8 +94,6 @@ import ShuffleIcon from '@/assets/icons/shuffle.svg';
 import SkipBackIcon from '@/assets/icons/skip-back.svg';
 import SkipForwardIcon from '@/assets/icons/skip-forward.svg';
 import SlidersVerticalIcon from '@/assets/icons/sliders-vertical.svg';
-import SparklesIcon from '@/assets/icons/sparkles.svg';
-import SpeakerIcon from '@/assets/icons/speaker.svg';
 import SpeechIcon from '@/assets/icons/speech.svg';
 import SunIcon from '@/assets/icons/sun.svg';
 import SunMoonIcon from '@/assets/icons/sun-moon.svg';
@@ -109,14 +109,12 @@ export type IconName =
     | 'arrow-up-down'
     | 'arrow-up-to-line'
     | 'audio-lines'
-    | 'audio-waveform'
     | 'book-open'
     | 'brand-bilibili'
     | 'brand-wechat'
     | 'brand-xiaohongshu'
     | 'captions'
     | 'car'
-    | 'cassette-tape'
     | 'check'
     | 'chevron-down'
     | 'chevron-left'
@@ -124,7 +122,6 @@ export type IconName =
     | 'chevron-up'
     | 'circle-check'
     | 'circle-help'
-    | 'circle-off'
     | 'circle-x'
     | 'clock'
     | 'cloud-download'
@@ -139,10 +136,21 @@ export type IconName =
     | 'flame'
     | 'folder-open'
     | 'folder-plus'
+    | 'fx-bass-boost'
+    | 'fx-clarity'
+    | 'fx-concert'
+    | 'fx-crossfeed'
+    | 'fx-generic'
+    | 'fx-hall'
+    | 'fx-ktv'
+    | 'fx-night-mode'
+    | 'fx-none'
+    | 'fx-studio'
+    | 'fx-surround'
+    | 'fx-vocal-boost'
+    | 'fx-wide-stereo'
     | 'gauge'
     | 'grip-vertical'
-    | 'guitar'
-    | 'headphones'
     | 'heart'
     | 'heart-filled'
     | 'history'
@@ -152,7 +160,6 @@ export type IconName =
     | 'import'
     | 'inbox'
     | 'info'
-    | 'landmark'
     | 'languages'
     | 'layout-grid'
     | 'link'
@@ -166,12 +173,7 @@ export type IconName =
     | 'log-out'
     | 'menu'
     | 'message-circle'
-    | 'mic'
-    | 'mic-vocal'
     | 'moon'
-    | 'moon-star'
-    | 'move-horizontal'
-    | 'orbit'
     | 'package'
     | 'package-open'
     | 'palette'
@@ -195,8 +197,6 @@ export type IconName =
     | 'skip-back'
     | 'skip-forward'
     | 'sliders-vertical'
-    | 'sparkles'
-    | 'speaker'
     | 'speech'
     | 'sun'
     | 'sun-moon'
@@ -212,14 +212,12 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'arrow-up-down': ArrowUpDownIcon,
     'arrow-up-to-line': ArrowUpToLineIcon,
     'audio-lines': AudioLinesIcon,
-    'audio-waveform': AudioWaveformIcon,
     'book-open': BookOpenIcon,
     'brand-bilibili': BrandBilibiliIcon,
     'brand-wechat': BrandWechatIcon,
     'brand-xiaohongshu': BrandXiaohongshuIcon,
     captions: CaptionsIcon,
     car: CarIcon,
-    'cassette-tape': CassetteTapeIcon,
     check: CheckIcon,
     'chevron-down': ChevronDownIcon,
     'chevron-left': ChevronLeftIcon,
@@ -227,7 +225,6 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'chevron-up': ChevronUpIcon,
     'circle-check': CircleCheckIcon,
     'circle-help': CircleHelpIcon,
-    'circle-off': CircleOffIcon,
     'circle-x': CircleXIcon,
     clock: ClockIcon,
     'cloud-download': CloudDownloadIcon,
@@ -242,10 +239,21 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     flame: FlameIcon,
     'folder-open': FolderOpenIcon,
     'folder-plus': FolderPlusIcon,
+    'fx-bass-boost': FxBassBoostIcon,
+    'fx-clarity': FxClarityIcon,
+    'fx-concert': FxConcertIcon,
+    'fx-crossfeed': FxCrossfeedIcon,
+    'fx-generic': FxGenericIcon,
+    'fx-hall': FxHallIcon,
+    'fx-ktv': FxKtvIcon,
+    'fx-night-mode': FxNightModeIcon,
+    'fx-none': FxNoneIcon,
+    'fx-studio': FxStudioIcon,
+    'fx-surround': FxSurroundIcon,
+    'fx-vocal-boost': FxVocalBoostIcon,
+    'fx-wide-stereo': FxWideStereoIcon,
     gauge: GaugeIcon,
     'grip-vertical': GripVerticalIcon,
-    guitar: GuitarIcon,
-    headphones: HeadphonesIcon,
     heart: HeartIcon,
     'heart-filled': HeartFilledIcon,
     history: HistoryIcon,
@@ -255,7 +263,6 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     import: ImportIcon,
     inbox: InboxIcon,
     info: InfoIcon,
-    landmark: LandmarkIcon,
     languages: LanguagesIcon,
     'layout-grid': LayoutGridIcon,
     link: LinkIcon,
@@ -269,12 +276,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'log-out': LogOutIcon,
     menu: MenuIcon,
     'message-circle': MessageCircleIcon,
-    mic: MicIcon,
-    'mic-vocal': MicVocalIcon,
     moon: MoonIcon,
-    'moon-star': MoonStarIcon,
-    'move-horizontal': MoveHorizontalIcon,
-    orbit: OrbitIcon,
     package: PackageIcon,
     'package-open': PackageOpenIcon,
     palette: PaletteIcon,
@@ -298,8 +300,6 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'skip-back': SkipBackIcon,
     'skip-forward': SkipForwardIcon,
     'sliders-vertical': SlidersVerticalIcon,
-    sparkles: SparklesIcon,
-    speaker: SpeakerIcon,
     speech: SpeechIcon,
     sun: SunIcon,
     'sun-moon': SunMoonIcon,

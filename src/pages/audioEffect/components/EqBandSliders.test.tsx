@@ -38,7 +38,6 @@ it('每根推杆的命中区占满整列（封顶 hitTarget），不传按行宽
     act(() => {
         renderer = create(
             <EqBandSliders
-                disabled={false}
                 onDragStart={noop}
                 onDragEnd={noop}
                 onDragCancel={noop}

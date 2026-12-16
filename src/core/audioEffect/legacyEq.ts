@@ -2,7 +2,8 @@
  * 旧系统均衡器配置 → 新音效配置的一次性迁移（设计 §6.3）
  *
  * - 完成标记：新键 audioEffect.eq 已存在即视为迁移过（迁移时无论有没有旧数据都会写它）
- * - eqEnabled 原样迁到 enabled
+ * - 新版没有总开关（「原声」+「无」= 关闭）：eqEnabled 为 false 时均衡落到「原声」，原来的曲线留作自定义快照，
+ *   否则升级后音效会自己开起来；为 true 或缺省时按下面的规则映射
  * - eqPreset 是 AOSP 预设名 → 同名内置预设（Normal / Flat → 原声）；其他名字按曲线迁
  * - 5 段曲线（millibel）按 60 / 230 / 910 / 3600 / 14000 Hz 在对数频率上线性插值到 10 段，再 ÷100 成 dB；
  *   其他段数 → 平直（接受的体验损失：少数非 5 段设备的自定义曲线被重置）
@@ -63,6 +64,18 @@ function interpolateLegacyGains(millibels: unknown): number[] | undefined {
     return normalizeGraphicGains(gains.map(g => Math.round(g * 100) / 100));
 }
 
+/**
+ * 旧均衡器关着：落到「原声」，自定义快照尽量保住用户的自定义曲线
+ * @param hadPreset 旧版选着某个预设（含映射不到内置 id 的厂商预设）：沿用旧自定义快照，没有才退回当前曲线；
+ *   旧版选着自定义：当前曲线就是自定义曲线
+ */
+function flatOf(eq: EqState, hadPreset: boolean): EqState {
+    const next: EqState = { gains: flatGains(), presetId: FLAT_EQ_PRESET_ID };
+    const snapshot = hadPreset ? eq.customGains ?? eq.gains : eq.gains;
+    if (snapshot) next.customGains = snapshot;
+    return next;
+}
+
 /** 返回 true = 迁移过了（或不需要）；false = 这次失败了 */
 function migrateLegacyEq(config: IConfig): boolean {
     try {
@@ -93,14 +106,13 @@ function migrateLegacyEq(config: IConfig): boolean {
         if (custom) {
             eq.customGains = custom;
         }
-        if (
-            typeof enabled === 'boolean' &&
-            config.getStored('audioEffect.enabled') === undefined
-        ) {
-            config.set('audioEffect.enabled', enabled);
-        }
         // 最后写 eq：它就是完成标记，前面任一步抛错都不会留下半截标记
-        config.set('audioEffect.eq', eq);
+        // 旧版自定义时 eqPreset 为空
+        const hadPreset = typeof presetName === 'string' && presetName !== '';
+        config.set(
+            'audioEffect.eq',
+            enabled === false ? flatOf(eq, hadPreset) : eq,
+        );
         return true;
     } catch {
         // 下次启动重试

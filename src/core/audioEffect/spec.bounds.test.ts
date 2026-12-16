@@ -128,7 +128,6 @@ describe('保留 id 与上限', () => {
         ]);
         const chain = composeChain(
             {
-                enabled: true,
                 eq: { gains: Array(10).fill(0), presetId: 'e' },
                 effect: { presetId: 'f', knobs: {} },
             },
@@ -269,7 +268,6 @@ describe('增益余量计入内置音效', () => {
         const headroom = (lookup?: (id: string) => number) =>
             composeChain(
                 {
-                    enabled: true,
                     eq: { gains },
                     effect: { presetId: 'f', knobs: {} },
                 },

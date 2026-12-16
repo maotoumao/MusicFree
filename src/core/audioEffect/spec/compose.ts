@@ -1,6 +1,7 @@
 /**
  * 槽位编排：用户选择 → 扁平音效链（契约 §4、设计 §4.1）
- * 槽位顺序：增益余量（自动） → 均衡器 → 音效 → 限幅器（-1 dBFS）；总开关关 → 空链
+ * 槽位顺序：增益余量（自动） → 均衡器 → 音效 → 限幅器（-1 dBFS）
+ * 均衡与音效都不做实际处理（如「原声」+「无」）→ 空链，引擎直通：这就是「关闭音效」，不另设总开关
  *
  * 节点 id 由编排统一改写成按位置的稳定 id（_headroom / _eq0.. / _fx0.. / _limiter），
  * 两个槽的预设各自起名也不会撞车；拖动时 fxSetParam 按同一规则寻址
@@ -28,7 +29,6 @@ type KnobValues = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 /** 编排输入：已经过持久化读回校验的用户选择 */
 interface ComposeState {
-    enabled: boolean;
     eq: {
         /** 10 段图形均衡增益（dB） */
         gains: readonly number[];
@@ -178,6 +178,26 @@ function effectSlotNodes(
     );
 }
 
+/** 不改变信号的节点：旁路；0 dB 增益；各段都是 0 dB 的 peaking / shelf 均衡（「原声」就是这种） */
+function isIdentityNode(node: EffectNode): boolean {
+    if (node.bypass) {
+        return true;
+    }
+    if (node.type === 'gain') {
+        return node.db === 0;
+    }
+    if (node.type === 'eq') {
+        return node.bands.every(
+            band =>
+                band.gain === 0 &&
+                (band.filter === 'peaking' ||
+                    band.filter === 'lowshelf' ||
+                    band.filter === 'highshelf'),
+        );
+    }
+    return false;
+}
+
 /**
  * builtin 节点保留引擎 id，可能与别的节点撞 id（两个槽选了同一个内置音效）：后出现的丢掉，
  * 否则整链会因 id 重复被引擎拒绝
@@ -244,7 +264,7 @@ function headroomDb(
 }
 
 /**
- * 用户选择 → 扁平链；总开关关 → 空链
+ * 用户选择 → 扁平链；均衡与音效都不做实际处理 → 空链（直通）
  * @param builtinPeakDb 内置音效的峰值增益（计入增益余量）；省略 = 都按 0
  */
 function composeChain(
@@ -252,15 +272,15 @@ function composeChain(
     lookup: PresetLookup,
     builtinPeakDb?: BuiltinPeakLookup,
 ): EffectChain {
-    if (!state.enabled) {
-        return { version: SUPPORTED_CHAIN_VERSION, nodes: [] };
-    }
     const middle = capConvolvers(
         uniqueIds([
             ...eqSlotNodes(state, lookup),
             ...effectSlotNodes(state, lookup),
         ]),
     );
+    if (middle.every(isIdentityNode)) {
+        return { version: SUPPORTED_CHAIN_VERSION, nodes: [] };
+    }
     return {
         version: SUPPORTED_CHAIN_VERSION,
         nodes: [

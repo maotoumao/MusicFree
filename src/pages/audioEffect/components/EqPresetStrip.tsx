@@ -1,6 +1,6 @@
 /**
- * 均衡预设条：横滑单选 chip（原声、自定义、内置预设、音效包预设，选中项自动滚进视野）
- * 右侧一条竖向发丝线隔开两个按钮：「全部预设」网格、⋯ 菜单（导出当前预设 / 所有频段归零）
+ * 均衡预设条：横滑单选 chip（顺序见 useEqPresetOptions，选中项自动滚进视野）
+ * 右侧一条竖向发丝线隔开「全部预设」网格按钮
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -16,14 +16,12 @@ interface EqPresetStripProps {
     onSelect: (presetId: string | null) => void;
     /** 打开全部预设网格 */
     onOpenAll: () => void;
-    /** 打开 ⋯ 菜单 */
-    onMore: () => void;
 }
 
 /** 「自定义」的 chip key：预设 id 都带 `/`，不会撞 */
 const CUSTOM_KEY = 'custom';
 
-function EqPresetStrip({ onSelect, onOpenAll, onMore }: EqPresetStripProps) {
+function EqPresetStrip({ onSelect, onOpenAll }: EqPresetStripProps) {
     const t = useT();
     const colors = useColors();
     const options = useEqPresetOptions();
@@ -48,11 +46,6 @@ function EqPresetStrip({ onSelect, onOpenAll, onMore }: EqPresetStripProps) {
                 icon="layout-grid"
                 onPress={onOpenAll}
                 accessibilityLabel={t('audioEffect.a11y.allPresets')}
-            />
-            <IconButton
-                icon="ellipsis-vertical"
-                onPress={onMore}
-                accessibilityLabel={t('common.more')}
             />
         </View>
     );

@@ -8,14 +8,14 @@ import { PACK_EFFECT } from './testFixtures';
 import type { EffectChain } from './spec/types';
 
 function chainWith(gains: number[], presetId?: string): EffectChain {
-    return composeChain(
-        { enabled: true, eq: { gains }, effect: { presetId } },
-        id => (id === PACK_EFFECT.id ? PACK_EFFECT : undefined),
+    return composeChain({ eq: { gains }, effect: { presetId } }, id =>
+        id === PACK_EFFECT.id ? PACK_EFFECT : undefined,
     );
 }
 
-const FLAT = Array(10).fill(0);
-const g = (i: number, v: number) => FLAT.map((x, j) => (j === i ? v : x));
+/** 基准曲线：16 kHz 衰减 1 dB，出的是完整链（全平直 + 无音效是空链，拖动时结构会变） */
+const BASE = Array.from({ length: 10 }, (_, i) => (i === 9 ? -1 : 0));
+const g = (i: number, v: number) => BASE.map((x, j) => (j === i ? v : x));
 
 function setup() {
     const resolvers: (() => void)[] = [];
@@ -58,15 +58,15 @@ describe('EngineSync', () => {
 
     it('与原生已确认的一致时跳过', async () => {
         const { sync, setChain, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         await settle();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         expect(setChain).toHaveBeenCalledTimes(1);
     });
 
     it('结构相同的拖动只发参数差（段增益 + 增益余量），不重建链', async () => {
         const { sync, setChain, setParam, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         await settle();
         sync.preview(chainWith(g(4, 6)));
         expect(setChain).toHaveBeenCalledTimes(1);
@@ -80,7 +80,7 @@ describe('EngineSync', () => {
 
     it('整链在途时拖动不直发参数（可能落到旧链上），改为合并补发', async () => {
         const { sync, setChain, setParam, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         sync.preview(chainWith(g(1, 3)));
         expect(setParam).not.toHaveBeenCalled();
         await settle();
@@ -91,20 +91,20 @@ describe('EngineSync', () => {
 
     it('结构变了（换了音效）→ 整链', async () => {
         const { sync, setChain, setParam, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         await settle();
-        sync.preview(chainWith(FLAT, PACK_EFFECT.id));
+        sync.preview(chainWith(BASE, PACK_EFFECT.id));
         expect(setParam).not.toHaveBeenCalled();
         expect(setChain).toHaveBeenCalledTimes(2);
     });
 
     it('失败：原生状态未知，之后的拖动走整链；同一份坏链不自动重试', async () => {
         const { sync, setChain, setParam, rejecters, resolvers } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         resolvers.shift();
         rejecters.shift()!(new Error('E_FX_CHAIN'));
         await sync.idle();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         expect(setChain).toHaveBeenCalledTimes(1);
         sync.preview(chainWith(g(0, 1)));
         expect(setParam).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe('EngineSync', () => {
 
     it('setParam 同步抛错 → 退化为整链', async () => {
         const { sync, setChain, setParam, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         await settle();
         setParam.mockImplementation(() => {
             throw new Error('bridge');
@@ -124,7 +124,7 @@ describe('EngineSync', () => {
 
     it('stop 之后什么都不发，待补发的也丢掉', async () => {
         const { sync, setChain, setParam, settle } = setup();
-        sync.push(chainWith(FLAT));
+        sync.push(chainWith(BASE));
         sync.push(chainWith(g(0, 1)));
         sync.stop();
         await settle();
@@ -141,7 +141,7 @@ describe('EngineSync', () => {
             },
             setParam: () => undefined,
         });
-        expect(() => sync.push(chainWith(FLAT))).not.toThrow();
+        expect(() => sync.push(chainWith(BASE))).not.toThrow();
         await expect(sync.idle()).resolves.toBeUndefined();
     });
 });

@@ -1,5 +1,6 @@
 /**
- * spec/compose + spec/presets：槽位顺序、增益余量、旋钮映射、总开关、参数差、builtin 节点；内置均衡预设自身合法
+ * spec/compose + spec/presets：槽位顺序、增益余量、旋钮映射、参数差、builtin 节点；内置均衡预设自身合法
+ * 「原声」+「无」等不做处理时出空链见 spec.composeIdentity.test.ts
  */
 import { builtinEffectPreset, parseBuiltinList } from './spec/builtins';
 import { sanitizeChain, sanitizeNode } from './spec/chain';
@@ -28,6 +29,8 @@ import type { ComposeState } from './spec/compose';
 import type { EffectPreset } from './spec/types';
 
 const FLAT = Array(10).fill(0);
+/** 只有衰减的曲线：会出链（不是直通），但没有正增益 */
+const CUT: number[] = FLAT.map((_, i) => (i === 0 ? -3 : 0));
 const BUILTINS =
     parseBuiltinList(BUILTIN_LIST_JSON)!.effects.map(builtinEffectPreset);
 const PRESETS = new Map<string, EffectPreset>(
@@ -38,19 +41,10 @@ const PRESETS = new Map<string, EffectPreset>(
 const lookup = (id: string) => PRESETS.get(id);
 
 function state(overrides: Partial<ComposeState> = {}): ComposeState {
-    return { enabled: true, eq: { gains: FLAT }, effect: {}, ...overrides };
+    return { eq: { gains: FLAT }, effect: {}, ...overrides };
 }
 
 describe('composeChain', () => {
-    it('总开关关 → 空链', () => {
-        expect(
-            composeChain(
-                state({ enabled: false, effect: { presetId: PACK_EFFECT.id } }),
-                lookup,
-            ),
-        ).toEqual({ version: 1, nodes: [] });
-    });
-
     it('槽位顺序：增益余量 → 均衡器 → 音效 → 限幅器（-1 dBFS）', () => {
         const chain = composeChain(
             state({ effect: { presetId: PACK_EFFECT.id } }),
@@ -68,8 +62,8 @@ describe('composeChain', () => {
         });
     });
 
-    it('平直曲线、无音效：余量 0；结果通过整链校验', () => {
-        const chain = composeChain(state(), lookup);
+    it('只有衰减的曲线、无音效：余量 0；结果通过整链校验', () => {
+        const chain = composeChain(state({ eq: { gains: CUT } }), lookup);
         expect(chain.nodes[0]).toMatchObject({ type: 'gain', db: 0 });
         expect(
             sanitizeChain(JSON.parse(JSON.stringify(chain))).dropped,
@@ -108,17 +102,17 @@ describe('composeChain', () => {
             graphicEqNode(builtinEqCurve('builtin/pop')!),
         );
         const missing = composeChain(
-            state({ eq: { gains: FLAT, presetId: 'gone/x' } }),
+            state({ eq: { gains: CUT, presetId: 'gone/x' } }),
             lookup,
         );
-        expect(missing.nodes[1]).toEqual(graphicEqNode(FLAT));
+        expect(missing.nodes[1]).toEqual(graphicEqNode(CUT));
         const wrongKind = composeChain(
-            state({ eq: { gains: FLAT, presetId: PACK_EFFECT.id } }),
+            state({ eq: { gains: CUT, presetId: PACK_EFFECT.id } }),
             lookup,
         );
-        expect(wrongKind.nodes[1]).toEqual(graphicEqNode(FLAT));
+        expect(wrongKind.nodes[1]).toEqual(graphicEqNode(CUT));
         const eqAsEffect = composeChain(
-            state({ effect: { presetId: 'builtin/pop' } }),
+            state({ eq: { gains: CUT }, effect: { presetId: 'builtin/pop' } }),
             lookup,
         );
         expect(eqAsEffect.nodes).toHaveLength(3);
@@ -274,8 +268,8 @@ describe('builtin 节点', () => {
 
 describe('diffChainParams', () => {
     it('只差参数：列出变化的参数（含增益余量）', () => {
-        const before = composeChain(state(), lookup);
-        const gains = [...FLAT];
+        const before = composeChain(state({ eq: { gains: CUT } }), lookup);
+        const gains = [...CUT];
         gains[3] = 4;
         const after = composeChain(state({ eq: { gains } }), lookup);
         const updates = diffChainParams(before, after)!;
@@ -290,7 +284,7 @@ describe('diffChainParams', () => {
         ).toBe(true);
     });
 
-    it('结构不同（换音效 / 开关）→ undefined', () => {
+    it('结构不同（换音效 / 关闭成空链）→ undefined', () => {
         const a = composeChain(state(), lookup);
         expect(
             diffChainParams(
@@ -301,9 +295,11 @@ describe('diffChainParams', () => {
                 ),
             ),
         ).toBeUndefined();
-        expect(
-            diffChainParams(a, composeChain(state({ enabled: false }), lookup)),
-        ).toBeUndefined();
+        const b = composeChain(
+            state({ effect: { presetId: PACK_EFFECT.id } }),
+            lookup,
+        );
+        expect(diffChainParams(b, a)).toBeUndefined();
     });
 
     it('旋钮变化只发旋钮驱动的参数（含随之变化的增益余量）', () => {

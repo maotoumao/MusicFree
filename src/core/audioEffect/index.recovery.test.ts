@@ -93,15 +93,17 @@ beforeEach(() => {
 });
 
 describe('迁移待重试', () => {
-    it('只切总开关：只写 enabled，不写 audioEffect.eq；下次启动照常迁移', async () => {
+    it('只选音效：只写 effect，不写 audioEffect.eq；下次启动照常迁移', async () => {
         const cfg = makeConfig({ 'audioEffect.eqPreset': 'Rock' });
         cfg.failing.add('audioEffect.eqGains');
         load({}, cfg);
         await fx.setup();
-        fx.setEnabled(true);
+        fx.selectEffect('builtin/fx.concert');
         await fx.whenSynced();
         expect(cfg.store.has('audioEffect.eq')).toBe(false);
-        expect(cfg.store.get('audioEffect.enabled')).toBe(true);
+        expect(cfg.store.get('audioEffect.effect')).toMatchObject({
+            presetId: 'builtin/fx.concert',
+        });
         cfg.failing.clear();
         load({}, cfg);
         await fx.setup();
@@ -125,7 +127,6 @@ describe('迁移待重试', () => {
 describe('包列表读不全', () => {
     it('索引缺失且目录读不了：包内预设的选择不回落、不写回', async () => {
         load({
-            'audioEffect.enabled': true,
             'audioEffect.effect': { presetId: 'demo/p', knobs: {} },
         });
         fakes.memFs.writeFile(
@@ -147,7 +148,6 @@ describe('内置清单从未知恢复', () => {
     it('导入前补取成功：目录更新，当前选择重新同步给原生', async () => {
         mockEngine.fxGetBuiltins.mockRejectedValueOnce(new Error('binder'));
         await start({
-            'audioEffect.enabled': true,
             'audioEffect.effect': { presetId: 'builtin/fx.concert', knobs: {} },
         });
         expect(lastChain().nodes.map(n => n.id)).not.toContain('concert');
@@ -170,9 +170,8 @@ describe('内置清单从未知恢复', () => {
 });
 
 describe('均衡手势取消', () => {
-    it('恢复手势前的预设选择与总开关，整链同步，不落库', async () => {
+    it('恢复手势前的预设选择，整链同步，不落库', async () => {
         await start({
-            'audioEffect.enabled': false,
             'audioEffect.eq': {
                 gains: Array(10).fill(0),
                 presetId: 'builtin/flat',
@@ -182,14 +181,12 @@ describe('均衡手势取消', () => {
         const stored = JSON.stringify(config.store.get('audioEffect.eq'));
         fx.beginEqGesture();
         fx.previewEqBand(3, 6);
-        expect(atomStore.get(atoms.enabledAtom)).toBe(true);
         expect(atomStore.get(atoms.eqStateAtom).presetId).toBeUndefined();
         fx.cancelEqGesture();
         await fx.whenSynced();
         expect(atomStore.get(atoms.eqStateAtom)).toEqual(before);
-        expect(atomStore.get(atoms.enabledAtom)).toBe(false);
         expect(JSON.stringify(config.store.get('audioEffect.eq'))).toBe(stored);
-        expect(config.store.get('audioEffect.enabled')).toBe(false);
+        // 原声 + 无：回到空链
         expect(lastChain().nodes).toEqual([]);
     });
 

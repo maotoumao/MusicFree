@@ -202,23 +202,18 @@ interface IAudioEffect {
      */
     setup(): Promise<void>;
 
-    /** 总开关；关 = 空链直通（选择都保留） */
-    setEnabled(enabled: boolean): void;
-
     /** 拖动均衡器某段（0..9，dB，夹到 ±12）：只走 fxSetParam、不落库；在预设上拖动会先转成自定义 */
     previewEqBand(index: number, db: number): void;
     /** 拖动结束：落库并整链同步（增益余量随之重算）；也结束 beginEqGesture 开始的手势 */
     commitEqBand(index: number, db: number): void;
-    /** 均衡器拖动手势开始：记下当前的均衡选择与总开关，供 cancelEqGesture 恢复 */
+    /** 均衡器拖动手势开始：记下当前的均衡选择，供 cancelEqGesture 恢复 */
     beginEqGesture(): void;
-    /** 手势被取消（系统打断 / 被父级滚动抢走）：恢复手势开始前的均衡选择与总开关并整链同步；拖动中被别的落库写进去的预览值也一并写回 */
+    /** 手势被取消（系统打断 / 被父级滚动抢走）：恢复手势开始前的均衡选择并整链同步；拖动中被别的落库写进去的预览值也一并写回 */
     cancelEqGesture(): void;
     /** 选均衡预设（完整 id，kind 必须是 eq）；从自定义切过去时先快照当前曲线 */
     selectEqPreset(presetId: string): void;
     /** 切回自定义：恢复切到预设前的曲线快照 */
     selectEqCustom(): void;
-    /** 曲线归零并转自定义；开关状态不变 */
-    resetEq(): void;
 
     /** 选音效（完整 id，kind 必须是 effect）；null = 无 */
     selectEffect(presetId: string | null): void;

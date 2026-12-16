@@ -5,28 +5,30 @@ import { effectIconOf } from './effectIcon';
 
 describe('effectIconOf', () => {
     it('null 是「无」', () => {
-        expect(effectIconOf(null)).toBe('circle-off');
+        expect(effectIconOf(null)).toBe('fx-none');
     });
 
     it('认识的内置音效按 nameKey 取图标', () => {
-        expect(effectIconOf({ builtin: true, name: 'surround' })).toBe('orbit');
+        expect(effectIconOf({ builtin: true, name: 'surround' })).toBe(
+            'fx-surround',
+        );
         expect(effectIconOf({ builtin: true, name: 'nightMode' })).toBe(
-            'moon-star',
+            'fx-night-mode',
         );
     });
 
     it('引擎新增、界面不认识的内置音效用通用图标', () => {
         expect(effectIconOf({ builtin: true, name: 'spaceEcho' })).toBe(
-            'audio-waveform',
+            'fx-generic',
         );
         expect(effectIconOf({ builtin: true, name: 'constructor' })).toBe(
-            'audio-waveform',
+            'fx-generic',
         );
     });
 
     it('导入的音效即使同名也用通用图标', () => {
         expect(effectIconOf({ builtin: false, name: 'surround' })).toBe(
-            'audio-waveform',
+            'fx-generic',
         );
     });
 });

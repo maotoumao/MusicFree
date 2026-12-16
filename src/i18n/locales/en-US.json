@@ -373,7 +373,6 @@
         "openSettingsFailed": "Couldn't open system settings. Please grant \"Display over other apps\" manually."
     },
     "audioEffect": {
-        "enabled": "Enable sound effects",
         "unavailable": {
             "unsupported": "Sound effects aren't supported on this device",
             "unlicensed": "This build doesn't support sound effects",
@@ -392,9 +391,7 @@
                 "high": "High"
             },
             "parametricTitle": "Imported EQ · {pack}",
-            "switchToCustom": "Use custom EQ",
-            "exportCurrent": "Export current preset",
-            "resetBands": "Reset all bands"
+            "switchToCustom": "Use custom EQ"
         },
         "effect": {
             "title": "Effects"
@@ -430,15 +427,15 @@
         },
         "exportFailed": "Couldn't export",
         "a11y": {
+            "exportCurrentEq": "Export current preset",
+            "exportCurrentEffect": "Export current effect",
             "band": "{freq} band",
             "curve": "Equalizer frequency response",
             "packActions": "{name}, more actions",
             "allPresets": "All EQ presets",
-            "bandDoubleTap": "Double-tap to reset to 0",
-            "turnOn": "Turns on sound effects"
+            "bandDoubleTap": "Double-tap to reset to 0"
         },
-        "title": "Sound effect settings",
-        "offBanner": "Effects are off. Playing without effects"
+        "title": "Sound effect settings"
     },
     "effectImportPanel": {
         "kind": {
@@ -482,7 +479,8 @@
     },
     "eqPresetPanel": {
         "title": "EQ presets",
-        "hint": "Dragging any band switches to Custom."
+        "hint": "Dragging any band switches to Custom.",
+        "openMixer": "Open mixer"
     },
     "effectParamsPanel": {
         "export": "Export",

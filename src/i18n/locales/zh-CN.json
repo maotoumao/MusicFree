@@ -356,7 +356,6 @@
         "openSettingsFailed": "无法打开系统设置，请手动前往「显示在其他应用上层」授予权限"
     },
     "audioEffect": {
-        "enabled": "启用音效",
         "unavailable": {
             "unsupported": "此设备不支持音效",
             "unlicensed": "当前安装包不支持音效",
@@ -375,9 +374,7 @@
                 "high": "高频"
             },
             "parametricTitle": "导入的均衡预设 · {pack}",
-            "switchToCustom": "切换到自定义均衡",
-            "exportCurrent": "导出当前预设",
-            "resetBands": "所有频段归零"
+            "switchToCustom": "切换到自定义均衡"
         },
         "effect": {
             "title": "音效"
@@ -412,15 +409,15 @@
         },
         "exportFailed": "导出失败",
         "a11y": {
+            "exportCurrentEq": "导出当前预设",
+            "exportCurrentEffect": "导出当前音效",
             "band": "{freq} 频段",
             "curve": "均衡器频响曲线",
             "packActions": "{name}，更多操作",
             "allPresets": "全部均衡预设",
-            "bandDoubleTap": "双击归零",
-            "turnOn": "打开音效"
+            "bandDoubleTap": "双击归零"
         },
-        "title": "音效设置",
-        "offBanner": "音效已关闭，当前播放原声"
+        "title": "音效设置"
     },
     "effectImportPanel": {
         "kind": {
@@ -462,7 +459,8 @@
     },
     "eqPresetPanel": {
         "title": "均衡预设",
-        "hint": "拖动任意频段会自动切换为自定义。"
+        "hint": "拖动任意频段会自动切换为自定义。",
+        "openMixer": "打开调音台"
     },
     "effectParamsPanel": {
         "export": "导出预设",
