@@ -90,8 +90,29 @@ static def getVersion() {
     return packageJson["version"]
 }
 
+/**
+ * versionCode 由 package.json 版本号推出，每次发版递增，供 Obtainium 等按 versionCode 判断更新的工具识别（#749）
+ * 400000 + 主版本×10000 + 次版本×100 + 修订号：1.0.2 → 410002；必须大于 0.x～1.0.1 固定用过的 400011，才能覆盖安装
+ * 所有架构包共用同一个值（不加架构后缀），同一版本的 universal / 单架构包之间仍可互相覆盖安装；预发布与正式版同号
+ */
+static def versionCodeOf(String version) {
+    def match = version =~ /^(\d+)\.(\d+)\.(\d+)/
+    if (!match.find()) {
+        throw new GradleException("package.json 版本号不是 x.y.z：${version}")
+    }
+    def (major, minor, patch) = (1..3).collect { match.group(it).toInteger() }
+    if (minor > 99 || patch > 99) {
+        throw new GradleException("次版本号和修订号不能超过 99：${version}")
+    }
+    def code = 400000 + major * 10000 + minor * 100 + patch
+    if (code <= 400011) {
+        throw new GradleException("versionCode ${code} 必须大于旧版固定值 400011")
+    }
+    return code
+}
+
 def appVersion = getVersion()
-def appVersionCode = 400011
+def appVersionCode = versionCodeOf(appVersion)
 
 android {
     ndkVersion rootProject.ext.ndkVersion

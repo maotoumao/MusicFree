@@ -19,6 +19,7 @@
 - 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
 - 调整了音译歌词按钮的图标
 - 整体播放音量调低了约 3 dB，开关音效时音量基本不变
+- 调整 Android 版本号规则，Obtainium 等更新工具能识别新版本了（#749）
 
 ### 修复
 
@@ -34,6 +35,7 @@
 
 ### 开发者
 
+- Android 的 versionCode 改为按版本号递增（400000 + 主版本×10000 + 次版本×100 + 修订号，1.0.2 为 410002），不再固定为 400011，Obtainium 等工具可识别新版本；所有架构包同号，降级不能再直接覆盖安装（#749）。
 - Android 的签名测试包可以在任意分支上打；发布时要求构建提交已在 master 上。
 - 补全类型前缀并去重，应用内说明不再带末尾 issue 号。
 - 新增「开发者」小节，仅入更新日志和 Release，不进弹窗；纯开发者版可发版。
@@ -54,6 +56,7 @@
 - The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
 - New icon for the romanization lyrics button
 - Playback volume is about 3 dB lower overall and stays about the same with effects on or off
+- Obtainium and similar update tools can now detect new Android versions (#749)
 
 ### Fixed
 
@@ -69,6 +72,7 @@
 
 ### Developers
 
+- The Android versionCode now increases with each version (400000 + major×10000 + minor×100 + patch, so 1.0.2 is 410002) instead of staying at 400011, so Obtainium and similar tools detect updates. All ABI builds share one code; downgrades can no longer be installed over a newer version (#749).
 - Release-signed Android test builds can run on any branch; publishing requires the build commit to be on master.
 - Tag every entry, dedupe type words, and drop trailing issue refs from in-app notes.
 - Add Developers section: changelog and GitHub Release only, not app dialog; dev-only releases work.
