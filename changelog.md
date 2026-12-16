@@ -8,7 +8,7 @@
 
 ### 新增
 
-- 新增音效设置（仅 Android），从播放设置或播放页进入，播放页可快速切换
+- 新增自研 DSP 音效引擎（仅 Android），从播放设置或播放页进入
 - 支持 10 段均衡器（12 种预设）和 11 种可调的内置音效
 - 支持导入、导出和分享音效包，可从文件或链接导入，也支持 APO 参数和 WAV
 
@@ -18,7 +18,6 @@
 - 调整了桌面歌词卡的字号上限，歌词可以调得更大了（#750）
 - 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
 - 调整了音译歌词按钮的图标
-- 整体播放音量调低了约 3 dB，开关音效时音量基本不变
 - 调整 Android 版本号规则，Obtainium 等更新工具能识别新版本了（#749）
 
 ### 修复
@@ -28,7 +27,7 @@
 - 修复网络慢时安装插件或同步订阅失败、重试也失败的问题（#731）
 - 修复播放队列里有些歌点了没反应、播完一首就停住的问题（#746、#751）
 - 修复平板、车机等大屏上歌词字号调到最大也看不清的问题（#750）
-- 修复部分歌曲一直只播 30 秒试听或重播时提前切歌的问题
+- 修复部分歌曲一直播放不完整或重播时提前切歌的问题
 - 修复窄屏手机上英文界面部分文字显示不全或挤在一起的问题
 - 修复多次恢复备份后出现多个同名歌单的问题（#762）
 - 修复部分 Android 15 及以上机型自动切歌后没有声音的问题（#763）
@@ -45,7 +44,7 @@
 
 ### Added
 
-- Sound effect settings (Android only), from Playback settings or Now Playing, with a quick panel
+- In-house DSP sound effect engine (Android only), from Playback settings or Now Playing
 - 10-band EQ with 12 presets, plus 11 adjustable built-in effects
 - Import, export, and share effect packs from files or links, including Equalizer APO files and WAVs
 
@@ -55,7 +54,6 @@
 - The desktop lyrics card now has larger font size options (#750)
 - The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
 - New icon for the romanization lyrics button
-- Playback volume is about 3 dB lower overall and stays about the same with effects on or off
 - Obtainium and similar update tools can now detect new Android versions (#749)
 
 ### Fixed
@@ -65,7 +63,7 @@
 - Plugin installs or subscription syncs failed on slow connections, even after retrying (#731)
 - Some queued songs did not play when tapped, and playback stopped before the next song (#746, #751)
 - Lyrics were too small even at max size on tablets, car displays, and other large screens (#750)
-- Some songs only played a 30-second preview or skipped to the next track early on replay
+- Some songs kept stopping partway through or skipped to the next track early on replay
 - Some text in the English UI was cut off or crowded together on phones with narrow screens
 - Restoring the same backup more than once created duplicate playlists (#762)
 - No sound after automatically moving to the next song on some Android 15+ devices (#763)

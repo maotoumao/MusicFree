@@ -29,7 +29,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)storeData:(NSData *)data forKey:(NSString *)key atOffset:(long long)offset;
 
 /// 字节缓存键 = cacheKey + 换行 + 链接的 SHA-256（与 Android 的 byteCacheKey 一致）。只按 cacheKey 存时，
-/// 插件换了链接（试听版换成完整版、换了来源）也会读到旧文件的字节；带上链接后换链接即换桶，旧桶交给 LRU 淘汰。
+/// 插件更换播放链接也会读到旧文件的字节；带上链接后换链接即换桶，旧桶交给 LRU 淘汰。
 /// 链接只存摘要，免得带签名的完整链接写进 .meta
 + (NSString *)byteKeyForCacheKey:(NSString *)cacheKey url:(NSString *)url;
 
