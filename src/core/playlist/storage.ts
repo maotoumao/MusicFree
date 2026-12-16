@@ -152,6 +152,23 @@ export function writeStarred(
     mmkv.set(PLAYLIST_DATA_KEY, JSON.stringify(snapshots));
 }
 
+/** 回滚辅助：把 key 还原为捕获的原字节；原本不存在则删除（best-effort，回滚本身失败已无从补救） */
+export function restoreRawValue(
+    mmkv: MmkvWriter,
+    key: string,
+    raw: string | undefined,
+): void {
+    try {
+        if (raw === undefined) {
+            mmkv.remove(key);
+        } else {
+            mmkv.set(key, raw);
+        }
+    } catch {
+        // 回滚失败无从补救
+    }
+}
+
 /** 写排序模式（干净枚举值） */
 export function writeSortMode(
     mmkv: MmkvWriter,

@@ -1838,6 +1838,7 @@ describe('恢复模式敏感段', () => {
     it('成功 → ok + 端口计数原样带出', async () => {
         const counts = {
             localPlaylistsCreated: 2,
+            localPlaylistsMerged: 0,
             musicAdded: 7,
             musicDuplicatesSkipped: 1,
             invalidMusicSkipped: 0,
@@ -1900,6 +1901,7 @@ describe('恢复模式敏感段', () => {
     it('append 下 musicSheets 丢弃数计入结果', async () => {
         localPort.restoreLocalPlaylists.mockResolvedValue({
             localPlaylistsCreated: 1,
+            localPlaylistsMerged: 0,
             musicAdded: 3,
             musicDuplicatesSkipped: 0,
             invalidMusicSkipped: 1,
@@ -1914,6 +1916,7 @@ describe('恢复模式敏感段', () => {
             status: 'ok',
             counts: {
                 localPlaylistsCreated: 1,
+                localPlaylistsMerged: 0,
                 musicAdded: 3,
                 musicDuplicatesSkipped: 0,
                 invalidMusicSkipped: 5,
@@ -2005,6 +2008,7 @@ describe('restoreBackup 编排', () => {
     beforeEach(() => {
         deps.playlist.restoreLocalPlaylists.mockResolvedValue({
             localPlaylistsCreated: 1,
+            localPlaylistsMerged: 0,
             musicAdded: 2,
             musicDuplicatesSkipped: 0,
             invalidMusicSkipped: 0,
@@ -2084,6 +2088,7 @@ describe('restoreBackup 编排', () => {
             status: 'ok',
             counts: {
                 localPlaylistsCreated: 1,
+                localPlaylistsMerged: 0,
                 musicAdded: 2,
                 musicDuplicatesSkipped: 0,
                 invalidMusicSkipped: 1,
@@ -2552,6 +2557,7 @@ describe('restoreBackup 编排', () => {
             order.push('musicSheets:end');
             return {
                 localPlaylistsCreated: 0,
+                localPlaylistsMerged: 0,
                 musicAdded: 0,
                 musicDuplicatesSkipped: 0,
                 invalidMusicSkipped: 0,
@@ -3376,6 +3382,7 @@ describe('classifyRestoreResult', () => {
     const sheets = (over: Partial<MusicSheetsRestoreResult> = {}) =>
         ok({
             localPlaylistsCreated: 0,
+            localPlaylistsMerged: 0,
             musicAdded: 0,
             musicDuplicatesSkipped: 0,
             invalidMusicSkipped: 0,

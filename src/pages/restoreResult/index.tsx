@@ -109,6 +109,10 @@ export default function RestoreResultScreen() {
                         'restoreResult.counts.playlistsCreated',
                         c.localPlaylistsCreated,
                     ],
+                    [
+                        'restoreResult.counts.playlistsMerged',
+                        c.localPlaylistsMerged,
+                    ],
                     ['restoreResult.counts.musicAdded', c.musicAdded],
                     // 去重与非法是两回事：前者是预期内的，后者是真丢了内容
                     [
