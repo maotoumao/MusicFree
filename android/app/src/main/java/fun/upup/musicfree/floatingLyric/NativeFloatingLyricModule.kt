@@ -83,7 +83,11 @@ class NativeFloatingLyricModule(reactContext: ReactApplicationContext) :
                 bringAppToFront()
                 emitOnRequestOpenApp()
             },
-            onRequestOpenSettings = { emitOnRequestOpenSettings() },
+            // 卡片只在 App 不在前台时显示，长按设置要先把 App 拉回前台才能看到面板
+            onRequestOpenSettings = {
+                bringAppToFront()
+                emitOnRequestOpenSettings()
+            },
             onRequestPlayToggle = { emitOnRequestPlayToggle() },
             onRequestSkipToNext = { emitOnRequestSkipToNext() },
             onRequestSkipToPrevious = { emitOnRequestSkipToPrevious() },

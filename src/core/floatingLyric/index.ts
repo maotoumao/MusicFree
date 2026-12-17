@@ -3,7 +3,8 @@
  * 把浮层回流（拖动位置 / 锁定 / 关闭）写回 config、把 lyric 当前内容推给浮层
  * 两种形态互斥单选：桌面歌词卡（可交互）与状态栏条（纯展示），由 floatingLyric.mode 决定
  * config 是配置真相：字号 / 颜色 / 锁定等无副作用项 UI 直写 config；仅 enable/disable 走本模块命令（enable 带 overlay 权限副作用）
- * enable 先查权限再持久化，无权限发「权限请求」事件让 UI 引导授权；「设置请求」事件供浮层设置键在前台拉起面板
+ * enable 先查权限再持久化，无权限发「权限请求」事件让 UI 引导授权；「设置请求」事件供浮层设置键拉起 App 内面板
+ * 桌面歌词卡只在 App 不在前台时显示：前台已有歌词页，卡片只会挡内容；状态栏条不挡内容，始终显示
  */
 import { AppState } from 'react-native';
 
@@ -105,7 +106,7 @@ export interface IFloatingLyric {
     enable(): Promise<void>;
     /** 关闭：持久化 enabled=false（订阅触发收起），并作废在途 enable */
     disable(): void;
-    /** 订阅「请求打开设置面板」（悬浮条设置键，App 前台）：返回退订 */
+    /** 订阅「请求打开设置面板」（悬浮卡设置键长按；App 已被原生拉到前台）：返回退订 */
     subscribeSettingsRequest(cb: () => void): () => void;
     /** 订阅「请求回到正在播放页」（浮层应用标记；App 已被原生拉到前台）：返回退订 */
     subscribeOpenAppRequest(cb: () => void): () => void;
@@ -238,18 +239,17 @@ export class FloatingLyric implements IFloatingLyric {
             );
             this.#unsubs.push(
                 nativeFloatingLyric.onRequestOpenSettings(() => {
-                    // 仅 App 前台派发（打开 App 内 Panel）；后台丢弃，待 bringToForeground 后再扩展
-                    if (AppState.currentState === 'active') {
-                        this.#emitSettingsRequest();
-                    }
+                    // 原生已把 App 拉到前台，这里只负责打开 App 内面板
+                    this.#emitSettingsRequest();
                 }),
             );
             const appStateSub = AppState.addEventListener('change', state => {
-                // 回前台重查权限并调谐：overlay 权限可能在系统设置里被撤销
+                // 回前台重查权限：overlay 权限可能在系统设置里被撤销
                 if (state === 'active') {
                     this.#recheckPermission = true;
-                    this.#requestReconcile();
                 }
+                // 前后台切换都要调谐：桌面歌词卡随之收起 / 显示
+                this.#requestReconcile();
             });
             this.#unsubs.push(() => appStateSub.remove());
         } catch (e) {
@@ -397,6 +397,15 @@ export class FloatingLyric implements IFloatingLyric {
         this.#recheckPermission = false;
         if (!this.#shouldShow()) {
             await this.#ensureHidden();
+            // 桌面歌词卡在前台本就收起：回前台仍重查权限，撤销后及时把开关改回关
+            if (
+                recheck &&
+                (this.#config.get('floatingLyric.enabled') ?? false) &&
+                !(await systemGates.canDrawOverlays()) &&
+                !this.#disposed
+            ) {
+                this.#config.set('floatingLyric.enabled', false);
+            }
             return;
         }
         // 首次显示、或回前台需重查权限时，都验一次 overlay 权限
@@ -437,11 +446,17 @@ export class FloatingLyric implements IFloatingLyric {
         await nativeFloatingLyric.hide().catch(() => {});
     }
 
-    /** 显示条件：开关开 且 有当前歌（无歌不显示；不看播放态，暂停 / 停止照显） */
+    /**
+     * 显示条件：开关开 且 有当前歌（无歌不显示；不看播放态，暂停 / 停止照显）
+     * 桌面歌词卡另要求 App 不在前台；读实时 AppState，不缓存（初值只是启动早期的快照）
+     */
     #shouldShow(): boolean {
         return (
             (this.#config.get('floatingLyric.enabled') ?? false) &&
-            this.#currentMusic !== null
+            this.#currentMusic !== null &&
+            ((this.#config.get('floatingLyric.mode') ?? 'desktop') ===
+                'statusBar' ||
+                AppState.currentState !== 'active')
         );
     }
 
