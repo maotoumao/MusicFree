@@ -6,6 +6,7 @@ jest.mock('@/native/sessionLyric', () => ({
     sessionLyric: {
         setEnabled: jest.fn(),
         setLine: jest.fn(),
+        setWholeLyric: jest.fn(),
     },
 }));
 
@@ -33,6 +34,11 @@ function makeHarness(enabled: boolean) {
     let configCb: (() => void) | undefined;
     let currentCb: ((item: MusicItem | null) => void) | undefined;
     let contentCb: ((content: LyricContent) => void) | undefined;
+    let lrcCb: ((lrc: string | null) => void) | undefined;
+    const unsubLrc = jest.fn(() => {
+        lrcCb = undefined;
+    });
+    let lrc: string | null = '[00:01.00]第一句';
     let current: MusicItem | null = song('1');
     let content: LyricContent = line('第一句');
     const config = {
@@ -55,6 +61,11 @@ function makeHarness(enabled: boolean) {
             cb(content);
             return () => undefined;
         },
+        subscribeSyncedLrc: jest.fn((cb: (l: string | null) => void) => {
+            lrcCb = cb;
+            cb(lrc);
+            return unsubLrc;
+        }),
     };
     const instance = new SessionLyric({
         config: config as unknown as IConfig,
@@ -63,6 +74,8 @@ function makeHarness(enabled: boolean) {
     });
     return {
         instance,
+        lyric,
+        unsubLrc,
         toggle(next: boolean) {
             on = next;
             configCb?.();
@@ -71,12 +84,18 @@ function makeHarness(enabled: boolean) {
         switchTo(item: MusicItem | null) {
             content = { kind: 'none' };
             contentCb?.(content);
+            lrc = null;
+            lrcCb?.(lrc);
             current = item;
             currentCb?.(item);
         },
         setContent(next: LyricContent) {
             content = next;
             contentCb?.(next);
+        },
+        setLrc(next: string | null) {
+            lrc = next;
+            lrcCb?.(next);
         },
     };
 }
@@ -193,5 +212,68 @@ describe('SessionLyric 初始化与桥接失败', () => {
         native.setLine.mockClear();
         h.setContent(line('第二句'));
         expect(native.setLine).toHaveBeenCalledWith('demo', '1', '第二句');
+    });
+
+    it('整首歌词：开着才推，同一首同一份不重发，变了再推', () => {
+        const off = makeHarness(false);
+        off.instance.setup();
+        expect(native.setWholeLyric).not.toHaveBeenCalled();
+        off.instance.dispose();
+
+        const h = makeHarness(true);
+        h.instance.setup();
+        expect(native.setWholeLyric).toHaveBeenLastCalledWith(
+            'demo',
+            '1',
+            '[00:01.00]第一句',
+        );
+        native.setWholeLyric.mockClear();
+        h.setLrc('[00:01.00]第一句');
+        expect(native.setWholeLyric).not.toHaveBeenCalled();
+
+        h.setLrc('[00:01.50]第一句');
+        expect(native.setWholeLyric).toHaveBeenLastCalledWith(
+            'demo',
+            '1',
+            '[00:01.50]第一句',
+        );
+    });
+
+    it('整首歌词：切歌后新歌以 null 起步，开关重开时重新下发', () => {
+        const h = makeHarness(true);
+        h.instance.setup();
+        h.switchTo(song('2'));
+        expect(native.setWholeLyric).toHaveBeenLastCalledWith('demo', '2', null);
+
+        h.setLrc('[00:02.00]新歌');
+        h.toggle(false);
+        native.setWholeLyric.mockClear();
+        h.toggle(true);
+        expect(native.setWholeLyric).toHaveBeenLastCalledWith(
+            'demo',
+            '2',
+            '[00:02.00]新歌',
+        );
+    });
+
+    it('整首歌词只在开关开着时订阅：关着不生成，关掉即退订', () => {
+        const h = makeHarness(false);
+        h.instance.setup();
+        expect(h.lyric.subscribeSyncedLrc).not.toHaveBeenCalled();
+
+        h.toggle(true);
+        expect(h.lyric.subscribeSyncedLrc).toHaveBeenCalledTimes(1);
+        h.toggle(false);
+        expect(h.unsubLrc).toHaveBeenCalledTimes(1);
+        native.setWholeLyric.mockClear();
+        h.setLrc('[00:03.00]关着时的变化');
+        expect(native.setWholeLyric).not.toHaveBeenCalled();
+    });
+
+    it('开着时 dispose 也退订整首歌词', () => {
+        const h = makeHarness(true);
+        h.instance.setup();
+        h.instance.dispose();
+        expect(h.unsubLrc).toHaveBeenCalledTimes(1);
     });
 });

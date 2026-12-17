@@ -37,6 +37,7 @@ import {
     setCurrentLine,
     setLyricState,
     subscribeLyricContent as subscribeContent,
+    subscribeSyncedLrc as subscribeLrc,
 } from './store';
 import { parseRawLyric, toCacheableLyric } from './structured';
 
@@ -619,6 +620,7 @@ export class Lyric implements ILyric {
     subscribeLyricContent(cb: (content: LyricContent) => void): () => void {
         return subscribeContent(cb);
     }
+    readonly subscribeSyncedLrc = subscribeLrc;
 
     /** 将用户偏移应用到内存状态：更新字段、发布偏移，并按新偏移重定位当前行；不持久化 */
     #applyOffset(seconds: number): void {

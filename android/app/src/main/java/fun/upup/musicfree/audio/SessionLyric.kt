@@ -16,12 +16,14 @@ import androidx.media3.common.util.UnstableApi
  * - 实际在播（引擎判定的播放意图）且当前曲有歌词行：标题 = 当前句，艺术家 = 「歌名 - 歌手」；
  *   暂停、停止、出错、切歌、无词时标题与艺术家照常；
  * - 开关开着就带上 CarWith / Jovi InCar 读取的私有歌词键，无当前句时标记为无词；关掉即不再带；
+ *   当前曲有带时间轴的词时另带整首歌词（行级 LRC），车机据此自己滚动；
  * 会话按 MediaMetadata 判等决定是否重发，而判等对 extras 只看有无、不看内容：
  * - 标题显示歌词时当前句同写 description，换句必然是可见变化；
  * - 开关切换（含无当前句时）靠 extras 有无的变化可见：基准元数据不带 extras（引擎的 MediaItem 只设标题 / 歌手 / 封面），
  *   开着时恒带私有键，关掉即无；
- * - 暂停时只换句（拖动进度）不会重发，私有键停在暂停前那句，恢复播放时随标题一起更新。
- * 歌词行由 JS 按换句推送并带上曲目身份，只对身份相同的当前原生项生效；换句重发有最小间隔，状态变化立即重发。
+ * - 暂停时只换句（拖动进度）不会重发，私有键停在暂停前那句，恢复播放时随标题一起更新；
+ * - 整首歌词变了（加载完成、调偏移）同样不可见：随下一次可见变化（通常是下一次换句）一起发出。
+ * 歌词行与整首歌词由 JS 按变化推送并带上曲目身份，只对身份相同的当前原生项生效；换句重发有最小间隔，状态变化立即重发。
  * 全部状态只在主线程读写
  */
 @OptIn(UnstableApi::class)
@@ -29,6 +31,15 @@ object SessionLyric {
 
     /** 车机读取的当前句 */
     private const val KEY_LYRIC_LINE = "ucar.media.metadata.LYRICS_LINE"
+
+    /** 车机读取的整首歌词：行级 LRC（`[mm:ss.xx]正文` 每行一条），有它时车机自己按进度滚动 */
+    private const val KEY_LYRIC_WHOLE = "ucar.media.metadata.LYRICS_WHOLE"
+
+    /**
+     * 整首歌词的长度上限（字符）：元数据每次重发都要整份跨进程发给所有控制端，歌词来自插件、长度不可控；
+     * 正常一首歌只有几千字符，超过就不带
+     */
+    private const val MAX_LYRIC_WHOLE_CHARS = 16_000
 
     /** 车机读取的歌词状态："0" 有词，其余按无词处理 */
     private const val KEY_LYRIC_STATUS = "ucar.media.metadata.LYRICS_STATUS"
@@ -43,10 +54,13 @@ object SessionLyric {
 
     private data class Line(val platform: String, val id: String, val text: String?)
 
+    private data class Whole(val platform: String, val id: String, val lrc: String?)
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var enabled = false
     private var line: Line? = null
+    private var whole: Whole? = null
     private var lastPublishAt = 0L
     private var publishScheduled = false
     private var player: Player? = null
@@ -91,6 +105,7 @@ object SessionLyric {
         if (enabled == on) return@runOnMain
         enabled = on
         line = null
+        whole = null
         publishNow()
     }
 
@@ -100,6 +115,15 @@ object SessionLyric {
         val next = Line(platform, id, text?.trim()?.takeIf { it.isNotEmpty() })
         if (next == line) return@runOnMain
         line = next
+        publishThrottled()
+    }
+
+    /** 当前曲的整首歌词；lrc 为 null 表示没有带时间轴的词 */
+    fun setWholeLyric(platform: String, id: String, lrc: String?) = runOnMain {
+        if (!enabled) return@runOnMain
+        val next = Whole(platform, id, lrc?.takeIf { it.isNotBlank() && it.length <= MAX_LYRIC_WHOLE_CHARS })
+        if (next == whole) return@runOnMain
+        whole = next
         publishThrottled()
     }
 
@@ -126,6 +150,14 @@ object SessionLyric {
         return current.text
     }
 
+    /** 当前原生项的整首歌词；开关关着、不属于当前项或没有时为 null */
+    private fun currentLrc(state: EngineState?): String? {
+        if (!enabled || state == null) return null
+        val current = whole ?: return null
+        if (current.platform != state.platform || current.id != state.id) return null
+        return current.lrc
+    }
+
     private fun shouldShowInTitle(): Boolean {
         val state = engineState()
         return state?.playing == true && currentText(state) != null
@@ -138,6 +170,8 @@ object SessionLyric {
         val extras = Bundle(base.extras ?: Bundle.EMPTY).apply {
             putString(KEY_LYRIC_LINE, text.orEmpty())
             putString(KEY_LYRIC_STATUS, if (text != null) STATUS_HAS_LYRIC else STATUS_NO_LYRIC)
+            val lrc = currentLrc(state)
+            if (lrc != null) putString(KEY_LYRIC_WHOLE, lrc) else remove(KEY_LYRIC_WHOLE)
         }
         val builder = base.buildUpon().setExtras(extras)
         if (text != null && state?.playing == true) {

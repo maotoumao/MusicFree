@@ -30,4 +30,9 @@ export const sessionLyric = {
             requireNative().setLine(platform, id, line);
         }
     },
+    setWholeLyric: (platform: string, id: string, lrc: string | null): void => {
+        if (supported) {
+            requireNative().setWholeLyric(platform, id, lrc);
+        }
+    },
 };
