@@ -137,6 +137,11 @@ export interface ILyric {
     setCustomLyric(target: MusicItem, text: LyricText | null): Promise<void>;
     /** 订阅「当前要显示的歌词内容」；订阅即回放当前快照，返回退订。供桌面歌词等 core 用 */
     subscribeLyricContent(cb: (content: LyricContent) => void): () => void;
+    /**
+     * 订阅整首歌词的行级 LRC（只含正文，时间戳已按有效偏移校正）；无时间轴的词为 null
+     * 订阅即回放当前快照，返回退订。供车机歌词用
+     */
+    subscribeSyncedLrc(cb: (lrc: string | null) => void): () => void;
 }
 
 /** 构造注入依赖 */

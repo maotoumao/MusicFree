@@ -1,7 +1,7 @@
 /**
- * 车机 / 蓝牙歌词协调器（Android-only 副作用 core）：开关开着时把当前句推给原生，
+ * 车机 / 蓝牙歌词协调器（Android-only 副作用 core）：开关开着时把当前句和整首歌词推给原生，
  * 由原生写进媒体会话元数据（车机、蓝牙设备、锁屏与通知都读这份元数据）
- * 只按换句推送：同一首歌的同一句不重发；切歌后旧句作废，等新歌的内容到来
+ * 只按变化推送：同一首歌的同一句、同一份整首歌词不重发；切歌后旧内容作废，等新歌的内容到来
  */
 import { os } from '@/infra/device';
 import { sessionLyric as nativeSessionLyric } from '@/native/sessionLyric';
@@ -49,8 +49,13 @@ export class SessionLyric implements ISessionLyric {
     #enabled = false;
     #current: MusicItem | null = null;
     #content: LyricContent = { kind: 'none' };
+    /** 当前曲的整首歌词（见 ILyric.subscribeSyncedLrc）；只在开关开着时订阅，关着时不生成 */
+    #lrc: string | null = null;
+    #unsubLrc: (() => void) | null = null;
     /** 最近一次推给原生的（曲目, 句子）；开关切换与切歌时作废 */
     #sent: { ref: MediaRef; text: string | null } | null = null;
+    /** 最近一次推给原生的（曲目, 整首歌词）；同上 */
+    #sentLrc: { ref: MediaRef; lrc: string | null } | null = null;
 
     constructor(deps: SessionLyricDeps) {
         this.#config = deps.config;
@@ -74,6 +79,7 @@ export class SessionLyric implements ISessionLyric {
                 this.#player.subscribeCurrentMusic(item => {
                     this.#current = item;
                     this.#guard(() => this.#pushLine());
+                    this.#guard(() => this.#pushLrc());
                 }),
             );
             this.#unsubs.push(
@@ -91,11 +97,13 @@ export class SessionLyric implements ISessionLyric {
     }
 
     dispose(): void {
+        this.#stopLrc();
         this.#unsubs.forEach(unsub => unsub());
         this.#unsubs = [];
         this.#started = false;
         this.#enabled = false;
         this.#sent = null;
+        this.#sentLrc = null;
     }
 
     /** 订阅回调里的桥接失败不外抛（会打断别的订阅者）；去重状态未提交，下次变化自然重试 */
@@ -116,7 +124,24 @@ export class SessionLyric implements ISessionLyric {
         nativeSessionLyric.setEnabled(enabled);
         this.#enabled = enabled;
         this.#sent = null;
+        this.#sentLrc = null;
+        // 先订阅整首歌词再推当前句：推句失败时订阅已建立，不会漏掉
+        if (enabled) {
+            // 订阅即回放当前快照，随即推一次
+            this.#unsubLrc ??= this.#lyric.subscribeSyncedLrc(lrc => {
+                this.#lrc = lrc;
+                this.#guard(() => this.#pushLrc());
+            });
+        } else {
+            this.#stopLrc();
+        }
         this.#pushLine();
+    }
+
+    #stopLrc(): void {
+        this.#unsubLrc?.();
+        this.#unsubLrc = null;
+        this.#lrc = null;
     }
 
     #pushLine(): void {
@@ -133,6 +158,23 @@ export class SessionLyric implements ISessionLyric {
         this.#sent = {
             ref: { platform: current.platform, id: current.id },
             text,
+        };
+    }
+
+    #pushLrc(): void {
+        const current = this.#current;
+        if (!this.#enabled || !current) {
+            return;
+        }
+        const lrc = this.#lrc;
+        const sent = this.#sentLrc;
+        if (sent && sent.lrc === lrc && isSameMediaRef(sent.ref, current)) {
+            return;
+        }
+        nativeSessionLyric.setWholeLyric(current.platform, current.id, lrc);
+        this.#sentLrc = {
+            ref: { platform: current.platform, id: current.id },
+            lrc,
         };
     }
 }

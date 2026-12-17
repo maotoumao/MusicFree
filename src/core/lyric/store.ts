@@ -6,11 +6,13 @@
  * atom 只发给 React，且经 `uiMirror` 缓冲（后台不写、回前台一次刷入）。
  * core 侧的订阅者（桌面歌词、桌面小部件）走本模块自己的回调扇出 `subscribeLyricContent`——
  * 它们在后台必须继续跳行，而缓冲恰恰是要让 React 在后台停下来，两者不能共用一条通路
+ * 整首歌词（车机读取）同理走回调 `subscribeSyncedLrc`
  */
 import { atom } from 'jotai';
 
 import { publishToUi, readLatest } from '@/infra/uiMirror';
 
+import { formatLrc } from './lrcText';
 import { findNextMainLine } from './parser';
 
 import type {
@@ -40,6 +42,7 @@ export const currentLineAtom = atom<ActiveLine>(NO_ACTIVE_LINE);
 export function setLyricState(state: LyricState): void {
     if (publishChanged(lyricAtom, state)) {
         notifyContent();
+        notifySyncedLrc();
     }
 }
 
@@ -73,7 +76,12 @@ export const NO_LYRIC_OFFSET: LyricOffset = { effective: 0, user: 0 };
 export const lyricOffsetAtom = atom<LyricOffset>(NO_LYRIC_OFFSET);
 
 export function publishLyricOffset(offset: LyricOffset): void {
+    const effectiveChanged =
+        readLatest(lyricOffsetAtom).effective !== offset.effective;
     publishToUi(lyricOffsetAtom, offset);
+    if (effectiveChanged) {
+        notifySyncedLrc();
+    }
 }
 
 /** 无内容哨兵（复用引用，重复派生不产生新对象） */
@@ -139,5 +147,48 @@ export function subscribeLyricContent(
     contentListeners.add(cb);
     return () => {
         contentListeners.delete(cb);
+    };
+}
+
+/**
+ * 整首歌词的行级 LRC（只含正文），时间戳已按有效偏移校正，供车机滚动显示
+ * 只有已解析出时间轴的词才有；加载中、无词、纯文本歌词为 null
+ * 偏移校正：行在 position = time + effective 时成为当前行（见 LyricOffset）；校正后为负的按 0 算，与 App 里从头就是当前行一致
+ * 车机歌词依赖扇出顺序：加载完成时 setLyricState 先扇出整首歌词、随后才换当前句，换句带来的可见变化把整首歌词一起发出去
+ */
+const syncedLrcListeners = new Set<(lrc: string | null) => void>();
+
+function currentSyncedLrc(): string | null {
+    const state = readLatest(lyricAtom);
+    if (state.status !== 'loaded' || !state.timed) {
+        return null;
+    }
+    const effective = readLatest(lyricOffsetAtom).effective;
+    const lines =
+        effective === 0
+            ? state.lines
+            : state.lines.map(line => ({
+                  ...line,
+                  time: Math.max(0, line.time + effective),
+              }));
+    return formatLrc(lines).rawLrc || null;
+}
+
+function notifySyncedLrc(): void {
+    if (syncedLrcListeners.size === 0) {
+        return;
+    }
+    const lrc = currentSyncedLrc();
+    syncedLrcListeners.forEach(cb => cb(lrc));
+}
+
+/** 订阅整首歌词（见 currentSyncedLrc）；订阅即回放当前快照，内容或有效偏移变化时通知，可能重复同内容 */
+export function subscribeSyncedLrc(
+    cb: (lrc: string | null) => void,
+): () => void {
+    cb(currentSyncedLrc());
+    syncedLrcListeners.add(cb);
+    return () => {
+        syncedLrcListeners.delete(cb);
     };
 }

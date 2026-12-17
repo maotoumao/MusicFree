@@ -380,7 +380,8 @@ class MediaLibraryProbeReceiver : BroadcastReceiver() {
                 "artist=${metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)} " +
                 "description=${metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION)} " +
                 "LYRICS_LINE=${metadata.getString("ucar.media.metadata.LYRICS_LINE")} " +
-                "LYRICS_STATUS=${metadata.getString("ucar.media.metadata.LYRICS_STATUS")}",
+                "LYRICS_STATUS=${metadata.getString("ucar.media.metadata.LYRICS_STATUS")} " +
+                "LYRICS_WHOLE=${metadata.getString("ucar.media.metadata.LYRICS_WHOLE")?.let { "${it.length} chars, ${it.lines().first()}" }}",
         )
     }
 
