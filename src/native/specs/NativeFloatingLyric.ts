@@ -91,7 +91,7 @@ export interface Spec extends TurboModule {
     readonly onRequestClose: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层应用标记：原生已把 App 拉到前台，JS 负责落到正在播放页 */
     readonly onRequestOpenApp: CodegenTypes.EventEmitter<void>;
-    /** 用户长按浮层「设置」键：打开 App 内完整设置面板 */
+    /** 用户长按浮层「设置」键：原生已把 App 拉到前台，JS 打开 App 内完整设置面板 */
     readonly onRequestOpenSettings: CodegenTypes.EventEmitter<void>;
     /** 用户点浮层播放/暂停键 */
     readonly onRequestPlayToggle: CodegenTypes.EventEmitter<void>;

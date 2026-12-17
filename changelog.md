@@ -20,6 +20,7 @@
 - 系统均衡器换成了新的音效设置，原来的均衡器设置会自动保留
 - 调整了音译歌词按钮的图标
 - 调整 Android 版本号规则，Obtainium 等更新工具能识别新版本了（#749）
+- 调整了 Android 桌面歌词卡的显示时机，只在应用退到后台时显示（#712）
 
 ### 修复
 
@@ -59,6 +60,7 @@
 - The system equalizer is replaced by the new sound effect settings, and your EQ settings carry over
 - New icon for the romanization lyrics button
 - Obtainium and similar update tools can now detect new Android versions (#749)
+- On Android, the desktop lyrics card now appears only when MusicFree is in the background (#712)
 
 ### Fixed
 
