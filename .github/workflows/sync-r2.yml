@@ -496,12 +496,13 @@ jobs:
           done < "$RUNNER_TEMP/prune.txt"
 
       # 这一版已是当前正式版、清单已合入 master：通知官网把插件文档里本端的「待发布」徽章换成版本号。
-      # 官网记录每端已处理的版本，同一版本或更旧的版本只部署不替换。放在清理之后：通知失败不挡清理。
+      # 官网记录每端已处理的版本，同一版本或更旧的版本只部署不替换。放在清理之后且失败不算本次失败：发版到这里已全部完成。
       # 通知失败时不要为此重跑本工作流（重跑会按新清单再清理一次，可能提前删掉旧版安装包），
       # 到官网仓库手动运行「部署」，填平台和版本号即可。
       - name: Create site token
         id: site_bot
         if: steps.manifest.outputs.purge == 'true' && github.repository == 'maotoumao/MusicFree'
+        continue-on-error: true
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
@@ -512,6 +513,7 @@ jobs:
 
       - name: Notify site of the release
         if: steps.site_bot.outcome == 'success'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.site_bot.outputs.token }}
         run: |
