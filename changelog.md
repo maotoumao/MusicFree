@@ -42,6 +42,7 @@
 - 发布时对超过中文 40 字或英文 100 字符的条目发出非阻塞警告。
 - 新增自研 DSP 音效引擎，Android 随包提供预编译 `.so`；音效包 `.mfeffect` 为 ZIP，内含 `manifest.json` 和 WAV 文件。
 - 插件协议 `MediaSource` 新增可选字段 `loudness`（积分响度 LUFS，接收 −70～0）和 `peak`（峰值 dBFS，接收 −60～+6），`getMediaSource` 返回值与 `source[quality]` 内嵌均可提供，越界或非有限数按未知处理；目前只校验并随解析结果透传，暂无消费方。
+- 官网的更新日志页改为构建时读取本仓库 changelog；master 上的 changelog 有变化或发布正式版后，自动通知官网重新部署，正式版还会把插件文档里本端的「待发布」标注换成版本号。
 
 ### Added
 
@@ -79,6 +80,7 @@
 - Warn without blocking release when entries exceed 40 Chinese or 100 English characters.
 - The in-house DSP engine ships as a prebuilt Android `.so`. `.mfeffect` packs are ZIPs with `manifest.json` and WAV files.
 - Plugin protocol: `MediaSource` gains optional `loudness` (integrated LUFS, accepted −70 to 0) and `peak` (dBFS, accepted −60 to +6), from `getMediaSource` or embedded `source[quality]`. Out-of-range or non-finite values count as unknown. For now they are only validated and carried through resolved sources; nothing consumes them yet.
+- The website changelog page is now built from this repo's changelog. Changelog changes on master and stable releases notify the site to redeploy; a stable release also turns this platform's "unreleased" badges in the plugin docs into the version number.
 
 ## [1.0.1] - 2026-12-06
 
