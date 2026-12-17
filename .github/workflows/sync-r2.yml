@@ -15,7 +15,7 @@ run-name: 同步 R2 · ${{ inputs.tag }}
 # 配置（r2-sync 环境，不设审批人；Deployment branches and tags 只允许 master）：
 #   secrets  R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY（R2 API Token，只授权本存储桶的对象读写）
 #            被 Publish Release 调用时由调用方按名传入（可复用工作流不会自动拿到环境 secret）。
-#   secret   RELEASE_BOT_PRIVATE_KEY + 仓库变量 RELEASE_BOT_CLIENT_ID：发版 bot（GitHub App，maotoumao[bot]），只用来开 PR。
+#   secret   RELEASE_BOT_PRIVATE_KEY + 仓库变量 RELEASE_BOT_CLIENT_ID：发版 bot（GitHub App，maotoumao[bot]），只用来开 PR，以及通知官网（需要它在 maotoumao/musicfree.catcat.work 有 Contents 写权限）。
 #            清单 PR 的推分支、批准、合并由 GITHUB_TOKEN 完成，见 scripts/release/merge-pr.sh。
 #            只有正式版写清单时才用到；secret 同样由 Publish Release 按名传入。
 #   可选仓库变量 R2_BUCKET（默认 musicfree-dist）、DL_BASE（默认 https://dl.catcat.work）、
@@ -473,7 +473,7 @@ jobs:
           curl -fsS --retry 3 --connect-timeout 10 --max-time 60 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${MANIFEST_BRANCH}/release/version.json" \
             || echo "::warning::jsDelivr purge failed; clients will pick up the new manifest after the CDN cache expires."
 
-      # 只回收空间，放在最后且失败不挡发布
+      # 只回收空间，失败不挡发布和后面的官网通知
       - name: Prune old versions (keep latest 2)
         continue-on-error: true
         env:
@@ -494,3 +494,30 @@ jobs:
               aws s3 rm "s3://${R2_BUCKET}/${APP}/${PRODUCT}/${old}/" --recursive --only-show-errors
             fi
           done < "$RUNNER_TEMP/prune.txt"
+
+      # 这一版已是当前正式版、清单已合入 master：通知官网把插件文档里本端的「待发布」徽章换成版本号。
+      # 官网记录每端已处理的版本，同一版本或更旧的版本只部署不替换。放在清理之后且失败不算本次失败：发版到这里已全部完成。
+      # 通知失败时不要为此重跑本工作流（重跑会按新清单再清理一次，可能提前删掉旧版安装包），
+      # 到官网仓库手动运行「部署」，填平台和版本号即可。
+      - name: Create site token
+        id: site_bot
+        if: steps.manifest.outputs.purge == 'true' && github.repository == 'maotoumao/MusicFree'
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: maotoumao
+          repositories: musicfree.catcat.work
+          permission-contents: write
+
+      - name: Notify site of the release
+        if: steps.site_bot.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.site_bot.outputs.token }}
+        run: |
+          gh api --method POST repos/maotoumao/musicfree.catcat.work/dispatches \
+            -f event_type=app-released \
+            -f "client_payload[platform]=${PRODUCT}" \
+            -f "client_payload[version]=${TAG#v}"

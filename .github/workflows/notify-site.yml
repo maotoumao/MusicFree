@@ -1,0 +1,41 @@
+name: 通知官网更新日志
+
+# 与 MusicFreeDesktop 仓库的同名工作流保持一致。
+# master 上的 changelog.md 有变化时，通知官网仓库（maotoumao/musicfree.catcat.work）重新部署，官网的更新日志页随之更新。
+# 发版流程用 GITHUB_TOKEN 合并 changelog，这种推送不会触发 push 事件，所以在 Release New Version 结束后再通知一次
+# （不论成败：changelog 在发版前段就已合入）。
+# 正式版的「待发布」徽章由 Sync R2 在这一版成为当前正式版后通知（app-released），不在这里。
+# 用发版机器人（RELEASE_BOT_*）的身份发 repository_dispatch，要求它在官网仓库有 Contents 写权限。
+# 没通知成功时官网每天也会重建一次，更新日志最多晚一天。
+on:
+  push:
+    branches: [master]
+    paths: [changelog.md]
+  workflow_run:
+    workflows: [Release New Version]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.repository == 'maotoumao/MusicFree'
+    runs-on: ubuntu-latest
+    # 发版 bot 的私钥放在 r2-sync 环境（只允许 master）
+    environment: r2-sync
+    steps:
+      - name: Create release bot token
+        id: bot
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: maotoumao
+          repositories: musicfree.catcat.work
+          permission-contents: write
+
+      - name: Trigger site redeploy
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: gh api --method POST repos/maotoumao/musicfree.catcat.work/dispatches -f event_type=changelog-updated
