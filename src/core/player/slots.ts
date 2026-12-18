@@ -17,6 +17,7 @@ import {
 import { isLocalPlatform, isSameMediaRef, mediaKey } from '@/utils/media';
 
 import { nativeDisplayFields } from './nativeDisplay';
+import { skipIndexIn, type PlayQueue } from './queue';
 import { sourceCacheKey, type SourceCache } from './sourceCache';
 import {
     RepeatMode,
@@ -25,7 +26,6 @@ import {
     type PlayOptions,
 } from './types';
 
-import type { PlayQueue } from './queue';
 import type { SourceResolver } from './sourceResolver';
 import type { MusicItem, QualityKey } from '@/types';
 
@@ -699,23 +699,16 @@ export class SlotController {
     }
 
     /** 跳 delta 格（+1 下一首 / -1 上一首，环绕），无视 Single */
-    async #skipBy(delta: number): Promise<void> {
+    async #skipBy(delta: 1 | -1): Promise<void> {
         const cur = this.#current;
         if (!cur) {
             return;
         }
+        // 落点规则与播放条预览共用（含当前曲已被移出队列时回队首）
         const idx = this.#queue.indexOf(cur.item);
-        let target: MusicItem | undefined;
-        if (idx < 0) {
-            // 当前曲已不在队列（播放中被移出后自然晋升而来）：没有相对位置可走，上 / 下一首都回到队首
-            target = this.#queue.at(0);
-        } else {
-            const targetIdx =
-                delta > 0
-                    ? this.#queue.nextIndexOf(idx)
-                    : this.#queue.prevIndexOf(idx);
-            target = targetIdx !== null ? this.#queue.at(targetIdx) : undefined;
-        }
+        const targetIdx = skipIndexIn(this.#queue.size, idx, delta);
+        const target =
+            targetIdx !== null ? this.#queue.at(targetIdx) : undefined;
         if (!target) {
             return;
         }

@@ -905,6 +905,7 @@ export function providePlayer(instance: IPlayer): void {
 
 export { PlaybackState } from '@/native/audioEngine';
 export { RepeatMode } from './types';
+export type { AdjacentMusic } from './queue';
 export type {
     ControllerLoadRequest,
     ControllerLoadResult,
@@ -915,6 +916,7 @@ export type {
     PlayOptions,
 } from './types';
 export {
+    useAdjacentMusic,
     useCanSkipInQueue,
     useCurrentMusic,
     useDuration,

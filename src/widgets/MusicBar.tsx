@@ -1,21 +1,14 @@
 import { useNavigation } from '@react-navigation/native';
-import { useCallback, useEffect } from 'react';
-import {
-    StyleSheet,
-    View,
-    type LayoutChangeEvent,
-    type ViewStyle,
-} from 'react-native';
+import { memo, useCallback } from 'react';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import {
     GestureDetector,
     useExclusiveGestures,
-    usePanGesture,
     useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
     useAnimatedStyle,
-    useSharedValue,
-    withSpring,
+    type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -26,7 +19,6 @@ import { Text } from '@/components/ui/Text';
 import {
     PlaybackState,
     player,
-    useCanSkipInQueue,
     useCurrentMusic,
     usePlaybackState,
     useProgress,
@@ -37,7 +29,10 @@ import { useLayoutClass, type LayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
 
+import { useMusicBarSwipe } from './hooks/useMusicBarSwipe';
 import { showPlayQueuePanel } from './overlays/PlayQueuePanel';
+
+import type { MusicItem } from '@/types';
 
 // 组件专属几何字面量（无对应 token）
 const COVER = 40;
@@ -52,11 +47,6 @@ const ROW_BASE = {
     paddingRight: iconButtonEdgeInset(space.md),
     gap: space.sm,
 } as const;
-// 横滑判定阈值
-const ACTIVATE_X = 12;
-const FAIL_Y = 8;
-const TRIGGER_VELOCITY = 650;
-const TRIGGER_MAX_DIST = 80;
 
 /** 进度线独立订阅 useProgress：500ms tick 只重渲染这一条，不带动整条 bar */
 function MusicBarProgress() {
@@ -83,6 +73,59 @@ function MusicBarProgress() {
     );
 }
 
+/** 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失 */
+function titleOf(item: MusicItem): string | undefined {
+    return firstNonBlank(item.title);
+}
+
+/**
+ * 横滑轨道上的一格：封面 + 标题 / 副标题
+ * slot 是绝对格位（第 slot 格平移 slot × pitch），调用方以它作 key：
+ * 切歌后同一首歌仍在同一格、同一实例，封面不重载
+ */
+const MusicBarPane = memo(function MusicBarPaneBase({
+    item,
+    slot,
+    pitch,
+}: {
+    item: MusicItem;
+    slot: number;
+    pitch: SharedValue<number>;
+}) {
+    const t = useT();
+    const title = titleOf(item) ?? t('media.unknownTitle');
+    const subtitle = [firstNonBlank(item.artist), firstNonBlank(item.album)]
+        .filter(Boolean)
+        .join(' · ');
+    // 与轨道用同一个实测格宽；量到之前各格叠在原位，只显示第 0 格（量到之前不可能切过歌）
+    const slotStyle = useAnimatedStyle(() => ({
+        transform: [{ translateX: slot * pitch.value }],
+        opacity: pitch.value > 0 || slot === 0 ? 1 : 0,
+    }));
+    return (
+        <Animated.View style={[styles.pane, slotStyle]}>
+            {/* 不淡入：邻格的封面在屏外已加载，落到中格时命中缓存直接显示，淡入反而像闪一下 */}
+            <MediaCover
+                source={item.artwork}
+                fallbackIcon="disc-3"
+                round
+                size={COVER}
+                transition={0}
+            />
+            <View style={styles.textCol}>
+                <Text size="md" numberOfLines={1}>
+                    {title}
+                </Text>
+                {subtitle ? (
+                    <Text size="xs" color="textSecondary" numberOfLines={1}>
+                        {subtitle}
+                    </Text>
+                ) : null}
+            </View>
+        </Animated.View>
+    );
+});
+
 /**
  * 迷你播放条：贴底展示当前曲 + 传输控制，主区横滑切歌、点按进播放详情
  * drop-in widget，页面按需引入；无当前曲时不渲染
@@ -98,16 +141,9 @@ export function MusicBar() {
     // 矮窗（手机横屏）换矮档行高：封面 40 与图标按钮 44 都仍放得下，命中区不变
     const rowBase = useCompactHeight() ? styles.rowCompact : styles.row;
     const state = usePlaybackState();
-    // 队列多于一首才有可切；shuffle / 单曲下的精确「下一首」由引擎兜，UI 只判有无
-    const canSkip = useCanSkipInQueue();
-
-    const translateX = useSharedValue(0);
-    const mainWidth = useSharedValue(0);
-    // 供手势 worklet 读取的可切标记（React 态不能直接进 worklet）
-    const canSkipShared = useSharedValue(canSkip);
-    useEffect(() => {
-        canSkipShared.value = canSkip;
-    }, [canSkip, canSkipShared]);
+    // 三格内容、可切标记与横滑手势；切歌在途时 panes.center 是将切到的那首
+    const { panes, base, canSkip, pan, pitch, trackStyle, onMainLayout } =
+        useMusicBarSwipe(current);
 
     const openDetail = useCallback(
         () => navigation.navigate('MusicDetail'),
@@ -123,49 +159,7 @@ export function MusicBar() {
         showPlayQueuePanel();
     }, []);
 
-    // 手势回调是 worklet，经 scheduleOnRN 回 JS 切歌 / 进详情
-    const pan = usePanGesture({
-        activeOffsetX: [-ACTIVATE_X, ACTIVATE_X],
-        failOffsetY: [-FAIL_Y, FAIL_Y],
-        onUpdate: e => {
-            'worklet';
-            // 不可切时强阻尼，示意「到头了」而非跟手滑走
-            translateX.value = canSkipShared.value
-                ? e.translationX
-                : e.translationX * 0.15;
-        },
-        onDeactivate: e => {
-            'worklet';
-            // 仅识别成功（非取消 / 被父手势抢占）才切歌
-            if (e.canceled || !canSkipShared.value) {
-                return;
-            }
-            const w = mainWidth.value || 1;
-            const farEnough =
-                Math.abs(e.translationX) >=
-                Math.min(0.25 * w, TRIGGER_MAX_DIST);
-            const fastEnough = Math.abs(e.velocityX) >= TRIGGER_VELOCITY;
-            // 方向须明显水平，避免竖滑误判
-            const horizontal =
-                Math.abs(e.velocityX) >= 1.5 * Math.abs(e.velocityY);
-            if ((farEnough || fastEnough) && horizontal) {
-                if (e.translationX < 0) {
-                    scheduleOnRN(skipNext);
-                } else {
-                    scheduleOnRN(skipPrev);
-                }
-            }
-        },
-        onFinalize: () => {
-            'worklet';
-            // 结束 / 取消都回弹：clamp 过冲，settle 回 0 不来回晃
-            translateX.value = withSpring(0, {
-                damping: 30,
-                stiffness: 220,
-                overshootClamping: true,
-            });
-        },
-    });
+    // 点按经 scheduleOnRN 回 JS 进详情；横滑与点按互斥
     const tap = useTapGesture({
         maxDistance: 8,
         onActivate: () => {
@@ -175,11 +169,7 @@ export function MusicBar() {
     });
     const gesture = useExclusiveGestures(pan, tap);
 
-    const mainAnimated = useAnimatedStyle(() => ({
-        transform: [{ translateX: translateX.value }],
-    }));
-
-    if (!current) {
+    if (!current || !panes) {
         return null;
     }
 
@@ -190,14 +180,7 @@ export function MusicBar() {
         state === PlaybackState.Loading;
     const isBuffering =
         state === PlaybackState.Buffering || state === PlaybackState.Loading;
-    // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
-    const title = firstNonBlank(current.title) ?? t('media.unknownTitle');
-    const subtitle = [
-        firstNonBlank(current.artist),
-        firstNonBlank(current.album),
-    ]
-        .filter(Boolean)
-        .join(' · ');
+    const title = titleOf(panes.center) ?? t('media.unknownTitle');
     const playIcon = state === PlaybackState.Playing ? 'pause' : 'play';
     const mainLabel = isBuffering
         ? t('musicBar.a11y.buffering', { title })
@@ -217,11 +200,9 @@ export function MusicBar() {
             <MusicBarProgress />
             <View style={rowLayout ? [rowBase, rowLayout] : rowBase}>
                 <GestureDetector gesture={gesture}>
-                    <Animated.View
-                        style={[styles.main, mainAnimated]}
-                        onLayout={(e: LayoutChangeEvent) => {
-                            mainWidth.value = e.nativeEvent.layout.width;
-                        }}
+                    <View
+                        style={styles.main}
+                        onLayout={onMainLayout}
                         accessible
                         accessibilityRole="button"
                         accessibilityLabel={mainLabel}
@@ -254,27 +235,32 @@ export function MusicBar() {
                             }
                         }}
                     >
-                        <MediaCover
-                            source={current.artwork}
-                            fallbackIcon="disc-3"
-                            round
-                            size={COVER}
-                        />
-                        <View style={styles.textCol}>
-                            <Text size="md" numberOfLines={1}>
-                                {title}
-                            </Text>
-                            {subtitle ? (
-                                <Text
-                                    size="xs"
-                                    color="textSecondary"
-                                    numberOfLines={1}
-                                >
-                                    {subtitle}
-                                </Text>
+                        {/* 邻格在主区之外，滑动时由主区裁切 */}
+                        <Animated.View style={[styles.swipeTrack, trackStyle]}>
+                            {panes.prev ? (
+                                <MusicBarPane
+                                    key={base - 1}
+                                    item={panes.prev}
+                                    slot={base - 1}
+                                    pitch={pitch}
+                                />
                             ) : null}
-                        </View>
-                    </Animated.View>
+                            <MusicBarPane
+                                key={base}
+                                item={panes.center}
+                                slot={base}
+                                pitch={pitch}
+                            />
+                            {panes.next ? (
+                                <MusicBarPane
+                                    key={base + 1}
+                                    item={panes.next}
+                                    slot={base + 1}
+                                    pitch={pitch}
+                                />
+                            ) : null}
+                        </Animated.View>
+                    </View>
                 </GestureDetector>
                 <IconButton
                     icon={playIcon}
@@ -339,9 +325,18 @@ const styles = StyleSheet.create({
     rowCompact: { ...ROW_BASE, height: layout.miniPlayerCompactHeight },
     main: {
         flex: 1,
+        alignSelf: 'stretch',
+        minWidth: 0,
+        overflow: 'hidden',
+    },
+    /** 横滑轨道：与主区同宽，各格叠在原位、按绝对格位平移，平移整条轨道 */
+    swipeTrack: {
+        flex: 1,
+    },
+    pane: {
+        ...StyleSheet.absoluteFill,
         flexDirection: 'row',
         alignItems: 'center',
-        alignSelf: 'stretch',
         gap: space.md,
         minWidth: 0,
     },

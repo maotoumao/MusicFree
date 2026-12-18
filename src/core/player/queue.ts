@@ -1,4 +1,4 @@
-import { mediaKey } from '@/utils/media';
+import { isSameMediaRef, mediaKey } from '@/utils/media';
 
 import type { MediaRef, MusicItem } from '@/types';
 
@@ -60,6 +60,54 @@ function validateOriginalOrder(
 }
 
 /**
+ * 「跳上一首 / 下一首」的落点下标，SlotController.#skipBy 与 UI 预览共用这一条规则
+ * · 环绕；随机模式下队列本身已打乱，规则不变
+ * · index < 0（当前曲已被移出队列）：没有相对位置可走，上 / 下一首都回到队首
+ * · 空队列：null
+ */
+function skipIndexIn(
+    size: number,
+    index: number,
+    delta: 1 | -1,
+): number | null {
+    if (size <= 0) {
+        return null;
+    }
+    if (index < 0) {
+        return 0;
+    }
+    return (index + delta + size) % size;
+}
+
+/** 某首在队列里的上一首 / 下一首（null = 无可切） */
+interface AdjacentMusic {
+    prev: MusicItem | null;
+    next: MusicItem | null;
+}
+
+const NO_ADJACENT: AdjacentMusic = { prev: null, next: null };
+
+/**
+ * pivot 的上一首 / 下一首，供 UI 预览将切到哪首（落点规则见 skipIndexIn）
+ * 队列不足两首视为无可切（与 canSkipInQueue 一致）
+ */
+function adjacentInQueue(
+    items: readonly MusicItem[],
+    pivot: MediaRef | null,
+): AdjacentMusic {
+    const n = items.length;
+    if (!pivot || n < 2) {
+        return NO_ADJACENT;
+    }
+    const idx = items.findIndex(item => isSameMediaRef(item, pivot));
+    const at = (delta: 1 | -1) => {
+        const i = skipIndexIn(n, idx, delta);
+        return i === null ? null : items[i] ?? null;
+    };
+    return { prev: at(-1), next: at(1) };
+}
+
+/**
  * 播放队列模型（纯数据结构：不碰引擎、不管播放、不知道 RepeatMode）
  * · 有序 MusicItem + mediaKey→下标 索引表（O(1) 查找 / 去重）
  * · insertionOrder 单调递增、只增不重编号：随机后按它还原原始顺序，删歌不影响其余
@@ -102,12 +150,6 @@ export class PlayQueue {
     nextIndexOf(index: number): number | null {
         const n = this.#entries.length;
         return this.#isValidIndex(index) ? (index + 1) % n : null;
-    }
-
-    /** 上一个下标（环绕）；仅接受 [0, size) 的整数，其余返 null */
-    prevIndexOf(index: number): number | null {
-        const n = this.#entries.length;
-        return this.#isValidIndex(index) ? (index - 1 + n) % n : null;
     }
 
     /** 追加到队尾（新曲去重、已入队的忽略，超上限收缩） */
@@ -271,3 +313,6 @@ export class PlayQueue {
         this.#entries = this.#entries.slice(start, start + MAX_QUEUE_SIZE);
     }
 }
+
+export { adjacentInQueue, skipIndexIn };
+export type { AdjacentMusic };
