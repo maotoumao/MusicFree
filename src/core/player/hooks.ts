@@ -5,6 +5,7 @@
 import { atom, useAtomValue } from 'jotai';
 import { useMemo } from 'react';
 
+import { adjacentInQueue, type AdjacentMusic } from './queue';
 import {
     currentMusicAtom,
     playbackRateAtom,
@@ -78,6 +79,15 @@ export function useProgress(): Progress {
     return useAtomValue(progressAtom);
 }
 
+/**
+ * pivot 在队列里的上一首 / 下一首（与 skipToPrevious / skipToNext 的落点一致），供 UI 预览
+ * pivot 由调用方给：播放条切歌在途时以「将切到的那首」为准，而不是还没跟上的当前曲
+ */
+function useAdjacentMusic(pivot: MediaRef | null): AdjacentMusic {
+    const queue = useAtomValue(queueAtom);
+    return useMemo(() => adjacentInQueue(queue, pivot), [queue, pivot]);
+}
+
 function useDuration(): number {
     return useAtomValue(durationAtom);
 }
@@ -87,6 +97,7 @@ export function usePlaybackRate(): number {
 }
 
 export {
+    useAdjacentMusic,
     useCanSkipInQueue,
     useDuration,
     useHasCurrentMusic,

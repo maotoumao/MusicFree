@@ -21,6 +21,7 @@
 - 调整了音译歌词按钮的图标
 - 调整 Android 版本号规则，Obtainium 等更新工具能识别新版本了（#749）
 - 调整了 Android 桌面歌词卡的显示时机，只在应用退到后台时显示（#712）
+- 优化了迷你播放条的切歌动画，左右滑动时能看到上一首或下一首的封面和歌名
 
 ### 修复
 
@@ -61,6 +62,7 @@
 - New icon for the romanization lyrics button
 - Obtainium and similar update tools can now detect new Android versions (#749)
 - On Android, the desktop lyrics card now appears only when MusicFree is in the background (#712)
+- Swiping the mini player now reveals the cover and title of the previous or next song
 
 ### Fixed
 
