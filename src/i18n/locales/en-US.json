@@ -1960,5 +1960,49 @@
             "overlay": "Display over other apps",
             "overlayHint": "Needed to show floating lyrics"
         }
+    },
+    "castPanel": {
+        "title": "Cast to device",
+        "experimental": "Experimental",
+        "local": "This phone",
+        "lastUsed": "Last used",
+        "searching": "Searching…",
+        "connecting": "Connecting…",
+        "cancel": "Cancel",
+        "casting": "Casting",
+        "connected": "Connected",
+        "disconnect": "Disconnect",
+        "retry": "Retry",
+        "empty": "No devices found",
+        "rescan": "Search again",
+        "help": "Can't find your device?",
+        "tips": {
+            "sameWifi": "Make sure your phone and device are on the same Wi-Fi network",
+            "apIsolation": "Turn off AP isolation and the guest network on your router",
+            "vpn": "Turn off the VPN on your phone",
+            "enableDlna": "Turn on DLNA or allow casting on your TV or speaker"
+        },
+        "exportDiagnostics": "Export diagnostics",
+        "noLan": "Connect your phone to Wi-Fi to cast to a TV or speaker on the same network.",
+        "a11y": {
+            "volume": "Cast device volume",
+            "deviceRow": "Cast to {name}"
+        }
+    },
+    "cast": {
+        "entry": "Cast to device",
+        "playingOn": "Playing on {name}",
+        "manage": "Playing on {name}. Tap to manage casting",
+        "latencyNotice": "While casting, you'll hear effect changes after about {seconds} s",
+        "failed": "Couldn't cast to “{name}”: {reason}.",
+        "ended": "“{name}” disconnected: {reason}.",
+        "reason": {
+            "NO_FETCH": "the device didn't start playing. It may not support this type of casting, or your phone may be using a VPN",
+            "STOPPED_BY_DEVICE": "the device stopped playback. It may only accept casts from its own app",
+            "UNREACHABLE": "the device isn't responding",
+            "UNSUPPORTED": "the device doesn't support this audio format",
+            "LAN_LOST": "the Wi-Fi connection was lost",
+            "NOT_READY": "the player isn't ready yet. Try again shortly"
+        }
     }
 }

@@ -24,6 +24,7 @@ import { useT } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
 import { effectIconOf } from '@/widgets/audioEffect/effectIcon';
 import { EqMiniCurve } from '@/widgets/audioEffect/EqMiniCurve';
+import { CastLatencyNotice } from '@/widgets/cast/CastLatencyNotice';
 import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
 import { showEffectPickerPanel } from '@/widgets/overlays/EffectPickerPanel';
 import { showEqPresetPanel } from '@/widgets/overlays/EqPresetPanel';
@@ -142,6 +143,8 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
                     {label}
                 </Text>
             </View>
+            {/* 投放时音效要过几秒才听得到：标题下一行小字说明，免得以为没生效 */}
+            <CastLatencyNotice style={styles.castNotice} />
             <QuickRow
                 mark={
                     <EqMiniCurve
@@ -200,6 +203,11 @@ const styles = StyleSheet.create({
     title: {
         flex: 1,
         marginRight: space.sm,
+    },
+    castNotice: {
+        paddingHorizontal: layout.screenGutter,
+        marginTop: -space.sm,
+        marginBottom: space.sm,
     },
     row: {
         minHeight: layout.listRowMinHeight,

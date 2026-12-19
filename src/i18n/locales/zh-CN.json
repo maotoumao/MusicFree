@@ -1819,5 +1819,49 @@
             "overlay": "显示在其他应用上层",
             "overlayHint": "显示悬浮歌词需要此权限"
         }
+    },
+    "castPanel": {
+        "title": "投放到设备",
+        "experimental": "实验性",
+        "local": "本机",
+        "lastUsed": "上次使用",
+        "searching": "正在搜索…",
+        "connecting": "正在连接…",
+        "cancel": "取消",
+        "casting": "正在投放",
+        "connected": "已连接",
+        "disconnect": "断开",
+        "retry": "重试",
+        "empty": "没有找到可投放的设备",
+        "rescan": "重新搜索",
+        "help": "找不到设备？",
+        "tips": {
+            "sameWifi": "确认手机和设备连的是同一个 Wi-Fi",
+            "apIsolation": "关掉路由器的 AP 隔离和访客网络",
+            "vpn": "关掉手机上的 VPN",
+            "enableDlna": "在电视或音箱上打开 DLNA 或投屏接收功能"
+        },
+        "exportDiagnostics": "导出诊断",
+        "noLan": "手机连上 Wi-Fi 后，才能投放到同一网络里的电视或音箱。",
+        "a11y": {
+            "volume": "投放设备音量",
+            "deviceRow": "投放到 {name}"
+        }
+    },
+    "cast": {
+        "entry": "投放到设备",
+        "playingOn": "正在 {name} 上播放",
+        "manage": "正在 {name} 上播放，点按管理投放",
+        "latencyNotice": "投放时，调整音效后约 {seconds} 秒生效",
+        "failed": "没能投放到「{name}」：{reason}。",
+        "ended": "「{name}」已断开：{reason}。",
+        "reason": {
+            "NO_FETCH": "设备没有开始播放。可能不支持这种投放方式，也可能是手机开了 VPN",
+            "STOPPED_BY_DEVICE": "设备主动停止了播放。它可能只接受自家 App 的投放",
+            "UNREACHABLE": "设备没有响应",
+            "UNSUPPORTED": "设备不支持这种音频",
+            "LAN_LOST": "Wi-Fi 已断开",
+            "NOT_READY": "播放器还没准备好，请稍后再试"
+        }
     }
 }

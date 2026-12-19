@@ -34,6 +34,14 @@ jest.mock('@/core/config', () => ({
     },
     useConfig: (key: string) => mockConfig[key],
 }));
+// 投放不在本测范围：按不支持投放的平台处理，菜单里不出现那一项
+jest.mock('@/core/cast', () => ({
+    cast: { available: false },
+    useCastState: () => ({ phase: 'idle', target: null }),
+}));
+jest.mock('@/widgets/overlays/CastDevicePanel', () => ({
+    showCastDevicePanel: jest.fn(),
+}));
 jest.mock('@/core/lyric', () => ({ useLyric: () => mockLyric }));
 jest.mock('@/core/player', () => ({
     player: { getCurrentMusic: () => null },

@@ -8,6 +8,7 @@ import { space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { colord } from '@/utils/color';
 import { formatDuration } from '@/utils/time';
+import { CastTargetLabel } from '@/widgets/cast/CastTargetLabel';
 
 /**
  * seek 后等真实 position 追上乐观值的兜底时长（与歌词页同口径）
@@ -78,6 +79,8 @@ export const Progress = memo(function ProgressBase() {
                 <Text size="xs" color="coverTextSecondary" style={styles.time}>
                     {formatDuration(preview ?? value)}
                 </Text>
+                {/* 投放中在两段时间之间写设备名：不占高度，五个形态一次覆盖 */}
+                <CastTargetLabel />
                 <Text size="xs" color="coverTextSecondary" style={styles.time}>
                     {formatDuration(duration)}
                 </Text>

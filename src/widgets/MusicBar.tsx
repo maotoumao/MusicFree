@@ -29,6 +29,7 @@ import { useLayoutClass, type LayoutClass } from '@/hooks/useLayoutClass';
 import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
 
+import { CastButton } from './cast/CastButton';
 import { useMusicBarSwipe } from './hooks/useMusicBarSwipe';
 import { showPlayQueuePanel } from './overlays/PlayQueuePanel';
 
@@ -262,6 +263,8 @@ export function MusicBar() {
                         </Animated.View>
                     </View>
                 </GestureDetector>
+                {/* 投放中才出现，放在横滑区之外：点它开设备面板，不和切歌手势抢 */}
+                <CastButton tone="text" activeTone="primary" onlyWhenActive />
                 <IconButton
                     icon={playIcon}
                     busy={isBuffering}

@@ -18,16 +18,20 @@ import Animated, {
 
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
 import { Text } from '@/components/ui/Text';
+import { cast } from '@/core/cast';
 import { player } from '@/core/player';
 import { layout, radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
+import { CastButton } from '@/widgets/cast/CastButton';
 import { showSharePosterPanel } from '@/widgets/overlays/SharePosterPanel';
 
 import { PLAYER_COMPACT_NAV_HEIGHT, PLAYER_NAV_HEIGHT } from '../lib/layout';
 import { type NowPlayingMode } from '../lib/mode';
 
 const UNDERLINE_WIDTH = 18;
+/** 默认尾部是「投放 + 分享」两键时，首部补一个等宽空位，中段分段才居中 */
+const CAST_LEADING_SPACER = <View style={{ width: layout.hitTarget }} />;
 const MODES: readonly NowPlayingMode[] = ['cover', 'lyric'];
 
 interface NowPlayingNavProps {
@@ -60,7 +64,7 @@ interface NowPlayingNavProps {
     middle?: ReactNode;
 }
 
-/** 顶栏：返回 · 封面/歌词切换（细分隔线 + 跟手下划线）· 分享 */
+/** 顶栏：返回 · 封面/歌词切换（细分隔线 + 跟手下划线）· 投放 · 分享 */
 export const NowPlayingNav = memo(function NowPlayingNavBase({
     position,
     mode,
@@ -122,7 +126,10 @@ export const NowPlayingNav = memo(function NowPlayingNavBase({
                 accessibilityLabel={t('common.back')}
                 onPress={() => navigation.goBack()}
             />
-            {leading}
+            {leading ??
+                (trailing === undefined && cast.available
+                    ? CAST_LEADING_SPACER
+                    : null)}
             {showModeSwitch ? (
                 <View style={styles.seg} accessibilityRole="tablist">
                     {MODES.map((m, i) => (
@@ -175,26 +182,29 @@ export const NowPlayingNav = memo(function NowPlayingNavBase({
                 <View style={styles.seg}>{middle}</View>
             )}
             {trailing ?? (
-                <IconButton
-                    icon="share-2"
-                    tone="coverText"
-                    accessibilityLabel={t('common.share')}
-                    onPress={() => {
-                        // 按下那一刻才取当前曲：默认尾键这条路上顶栏不展示曲目信息，
-                        // 没必要为它订阅切歌（短窗口传进来的 NowPlayingToolsMenu 自己订阅，
-                        // 那是它要显示收藏态与各项可用性的代价，与本键无关）
-                        const current = player.getCurrentMusic();
-                        if (current) {
-                            showSharePosterPanel({
-                                title:
-                                    firstNonBlank(current.title) ??
-                                    t('media.unknownTitle'),
-                                artist: firstNonBlank(current.artist),
-                                artwork: current.artwork,
-                            });
-                        }
-                    }}
-                />
+                <>
+                    <CastButton tone="coverText" activeTone="coverAccent" />
+                    <IconButton
+                        icon="share-2"
+                        tone="coverText"
+                        accessibilityLabel={t('common.share')}
+                        onPress={() => {
+                            // 按下那一刻才取当前曲：默认尾键这条路上顶栏不展示曲目信息，
+                            // 没必要为它订阅切歌（短窗口传进来的 NowPlayingToolsMenu 自己订阅，
+                            // 那是它要显示收藏态与各项可用性的代价，与本键无关）
+                            const current = player.getCurrentMusic();
+                            if (current) {
+                                showSharePosterPanel({
+                                    title:
+                                        firstNonBlank(current.title) ??
+                                        t('media.unknownTitle'),
+                                    artist: firstNonBlank(current.artist),
+                                    artwork: current.artwork,
+                                });
+                            }
+                        }}
+                    />
+                </>
             )}
         </View>
     );

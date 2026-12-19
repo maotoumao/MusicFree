@@ -38,6 +38,7 @@ class MusicFreeAudioService : MediaLibraryService() {
     // 服务销毁前解除本实例对进程级 session 的托管（移除通知 controller + 清 session listener），
     // 避免已销毁实例迟到的 listener 携旧 UID 重启服务被判 stale；不释放 AudioEngine（进程级单例，销毁不应毁播放内核），重绑时新 service 会再 addSession
     override fun onDestroy() {
+        `fun`.upup.musicfree.cast.CastController.end() // 退出（暂停后划掉任务）即结束投放
         AudioEngine.mediaSession?.let { if (isSessionAdded(it)) removeSession(it) }
         super.onDestroy()
     }

@@ -10,6 +10,7 @@ import `fun`.upup.musicfree.appWidget.NativeAppWidgetPackage
 import `fun`.upup.musicfree.appWidget.PlaybackWidgets
 import `fun`.upup.musicfree.archive.NativeArchivePackage
 import `fun`.upup.musicfree.audio.NativeAudioPackage
+import `fun`.upup.musicfree.cast.NativeCastPackage
 import `fun`.upup.musicfree.download.NativeDownloadPackage
 import `fun`.upup.musicfree.floatingLyric.NativeFloatingLyricPackage
 import `fun`.upup.musicfree.mediaScanner.NativeMediaScannerPackage
@@ -39,6 +40,7 @@ class MainApplication : Application(), ReactApplication {
           add(NativeSharedStoragePackage())
           add(NativeAppWidgetPackage())
           add(NativeArchivePackage())
+          add(NativeCastPackage())
         },
     )
   }

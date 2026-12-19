@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import `fun`.upup.musicfree.audio.output.AudioOutputSwitch
 
 /**
  * 在默认 AudioSink 的处理链里插入音效处理器；其余参数与 DefaultRenderersFactory 默认实现一致
@@ -34,7 +35,7 @@ internal class FxRenderersFactory(context: Context) : DefaultRenderersFactory(co
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
         // 原生音效库缺失时不挂处理器，sink 与默认实现完全一致
         AudioFx.newProcessor()?.let { builder.setAudioProcessors(arrayOf(it)) }
-        return FxAttachTrackingSink(builder.build())
+        return FxAttachTrackingSink(builder.build().also(AudioOutputSwitch::attach))
     }
 
     override fun buildAudioRenderers(

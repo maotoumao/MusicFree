@@ -7,6 +7,10 @@ import { Progress } from './Progress';
 
 const mockProgress = { position: 10, duration: 200, buffered: 0 };
 
+// 投放标签只在投放中出现，不在本测范围
+jest.mock('@/widgets/cast/CastTargetLabel', () => ({
+    CastTargetLabel: () => null,
+}));
 jest.mock('@/components/ui/SeekBar', () => ({ SeekBar: 'SeekBar' }));
 jest.mock('@/components/ui/Text', () => ({ Text: 'Text' }));
 jest.mock('@/core/player', () => ({

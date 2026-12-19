@@ -159,6 +159,8 @@ object AudioEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
+    private var mixWithOthers = false
+    private var castActive = false
     private var session: MediaLibrarySession? = null
 
     /** resolver 在 loader 后台线程读，write 在主线程，需 volatile 保可见性。 */
@@ -680,8 +682,26 @@ object AudioEngine {
     }
 
     fun setMixWithOthers(enabled: Boolean) = runOnMain {
+        mixWithOthers = enabled
         val currentPlayer = player ?: return@runOnMain
-        currentPlayer.setAudioAttributes(currentPlayer.audioAttributes, !enabled)
+        currentPlayer.setAudioAttributes(currentPlayer.audioAttributes, !enabled && !castActive)
+    }
+
+    /** 投放：在主线程拿 ExoPlayer 做输出切换与播放意图监听；播放器还没建时传 null */
+    internal fun withPlayer(block: (ExoPlayer?) -> Unit) = runOnMain { block(player) }
+
+    /** 原生侧替用户暂停（投放音箱失联等），按远程暂停上报，JS 的播放意图跟着同步 */
+    internal fun pauseFromNative() = runOnMain {
+        player?.pause()
+        listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE)
+    }
+
+    /** 投放时让出音频焦点、拔耳机不暂停（来电、别的 App 出声不该让音箱停）；结束后按混音设置还原 */
+    internal fun setCastActive(active: Boolean) = runOnMain {
+        castActive = active
+        val p = player ?: return@runOnMain
+        p.setAudioAttributes(p.audioAttributes, !active && !mixWithOthers)
+        p.setHandleAudioBecomingNoisy(!active)
     }
 
     fun reset() = runOnMain {
@@ -697,6 +717,7 @@ object AudioEngine {
         SessionLyric.refresh()
         MediaLibraryTree.cancelPendingPlayRequests()
         PlaybackWidgets.onQueueCleared()
+        `fun`.upup.musicfree.cast.CastController.end() // 清空队列即结束投放，静默回本机
     }
 
     /** JS resolver 回填；source=null 或 requestId 对不上(stale/已取消)则该次解析失败；首个结果胜出。 */

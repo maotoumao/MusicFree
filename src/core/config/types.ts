@@ -156,6 +156,14 @@ export interface ConfigSchema {
     /** 上次自定义时长（分钟，1–720）；自定义输入的预填值 */
     'sleepTimer.lastCustomMinutes': number;
 
+    // —— 投放（设备绑定，不进备份）——
+    /** 上次稳定投放过的设备与它可用的推流格式；面板只据此标「上次使用」，不自动连接 */
+    'cast.lastDevice': {
+        udn: string;
+        name: string;
+        format: 'flac' | 'wav' | 'l16' | null;
+    } | null;
+
     // —— WebDAV 备份（键名沿用 legacy，升级用户设置直接对上）——
     // 凭据不入备份文件（协议约定），故这三项永不进 core/backup 的 settings 白名单
     /** 服务器地址，含 scheme 与可选子路径 */
@@ -242,7 +250,23 @@ export const configDefaults: Partial<ConfigSchema> = {
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
+    'cast.lastDevice': null,
 };
+
+function isCastLastDevice(
+    value: unknown,
+): value is ConfigSchema['cast.lastDevice'] {
+    return (
+        value === null ||
+        (isRecord(value) &&
+            isNonEmptyString(value.udn) &&
+            isString(value.name) &&
+            (value.format === null ||
+                value.format === 'flac' ||
+                value.format === 'wav' ||
+                value.format === 'l16'))
+    );
+}
 
 /** 音效的 10 段图形均衡曲线：10 个有限数（值域由 core/audioEffect 读回时夹紧） */
 function isGraphicGains(value: unknown): value is number[] {
@@ -361,6 +385,7 @@ export const configRules = {
     ): value is ConfigSchema['audioEffect.packs'] => Array.isArray(value),
     'sleepTimer.waitForCurrentEnd': isBoolean,
     'sleepTimer.lastCustomMinutes': integerInRange(1, 720),
+    'cast.lastDevice': isCastLastDevice,
     // 凭据只求「是字符串」：URL 形态由连接时的真实请求判定，用户名密码本就无从校验
     'webdav.url': isNonEmptyString,
     'webdav.username': isString,
