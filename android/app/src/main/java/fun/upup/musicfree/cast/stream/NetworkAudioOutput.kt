@@ -36,6 +36,7 @@ internal class NetworkAudioOutput(
     private var advancingReported = false
     private var params = PlaybackParameters.DEFAULT
     private var scratch = ShortArray(0)
+    @Volatile private var playerVolume = 1f
 
     override fun play() = Unit
 
@@ -52,6 +53,8 @@ internal class NetworkAudioOutput(
         if (scratch.size < samples) scratch = ShortArray(samples)
         buffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(scratch, 0, samples)
         buffer.position(buffer.position() + frames * frameBytes)
+        // 播放器音量 × 会话推流增益（设备不认 SetVolume 时由它调音量）
+        converter.volume = playerVolume * stream.gain
         val out = converter.convert(scratch, frames)
         stream.push(writer, out.wStart, out.wEnd, out.pcm)
         written += frames
@@ -61,7 +64,7 @@ internal class NetworkAudioOutput(
     override fun flush() {
         stream.releaseWriter(writer)
         writer = stream.newWriter()
-        converter = PcmConverter(config.sampleRate, channels).also { it.volume = converter.volume }
+        converter = PcmConverter(config.sampleRate, channels)
         written = 0
         stopped = false
         advancingReported = false
@@ -79,7 +82,7 @@ internal class NetworkAudioOutput(
     }
 
     override fun setVolume(volume: Float) {
-        converter.volume = volume
+        playerVolume = volume
     }
 
     override fun isOffloadedPlayback(): Boolean = false

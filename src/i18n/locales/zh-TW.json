@@ -1856,7 +1856,7 @@
         "ended": "「{name}」已中斷連線：{reason}。",
         "reason": {
             "NO_FETCH": "裝置沒有開始播放。可能不支援這種投放方式，也可能是手機開啟了 VPN",
-            "STOPPED_BY_DEVICE": "裝置主動停止了播放。它可能只接受自家 App 的投放",
+            "STOPPED_BY_DEVICE": "裝置主動停止了播放",
             "UNREACHABLE": "裝置沒有回應",
             "UNSUPPORTED": "裝置不支援這種音訊",
             "LAN_LOST": "Wi-Fi 連線已中斷",

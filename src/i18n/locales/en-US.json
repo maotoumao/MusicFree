@@ -1997,7 +1997,7 @@
         "ended": "“{name}” disconnected: {reason}.",
         "reason": {
             "NO_FETCH": "the device didn't start playing. It may not support this type of casting, or your phone may be using a VPN",
-            "STOPPED_BY_DEVICE": "the device stopped playback. It may only accept casts from its own app",
+            "STOPPED_BY_DEVICE": "the device stopped playback",
             "UNREACHABLE": "the device isn't responding",
             "UNSUPPORTED": "the device doesn't support this audio format",
             "LAN_LOST": "the Wi-Fi connection was lost",

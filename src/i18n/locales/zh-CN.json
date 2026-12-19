@@ -1856,7 +1856,7 @@
         "ended": "「{name}」已断开：{reason}。",
         "reason": {
             "NO_FETCH": "设备没有开始播放。可能不支持这种投放方式，也可能是手机开了 VPN",
-            "STOPPED_BY_DEVICE": "设备主动停止了播放。它可能只接受自家 App 的投放",
+            "STOPPED_BY_DEVICE": "设备主动停止了播放",
             "UNREACHABLE": "设备没有响应",
             "UNSUPPORTED": "设备不支持这种音频",
             "LAN_LOST": "Wi-Fi 已断开",
