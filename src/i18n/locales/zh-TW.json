@@ -682,10 +682,10 @@
         "commentUnsupported": "目前插件不支援評論",
         "actions": {
             "favorite": "收藏",
-            "favorited": "已收藏",
             "addToPlaylist": "新增至歌單",
             "playNext": "下一首播放",
             "addToQueue": "加入播放佇列",
+            "addToQueueShort": "加入佇列",
             "viewComment": "查看評論",
             "searchLyric": "搜尋歌詞",
             "editLyric": "編輯歌詞",
@@ -725,7 +725,6 @@
             "denied": "需要寫入權限才能刪除檔案"
         },
         "a11y": {
-            "unfavorite": "取消收藏",
             "copyHint": "點兩下即可複製"
         }
     },
@@ -1818,6 +1817,50 @@
             "storageHint": "掃描裝置中本機音樂時需要此權限",
             "overlay": "顯示在其他應用程式上層",
             "overlayHint": "顯示懸浮歌詞需要此權限"
+        }
+    },
+    "castPanel": {
+        "title": "投放到裝置",
+        "experimental": "實驗性",
+        "local": "本機",
+        "lastUsed": "上次使用",
+        "searching": "正在搜尋…",
+        "connecting": "正在連線…",
+        "cancel": "取消",
+        "casting": "正在投放",
+        "connected": "已連線",
+        "disconnect": "中斷連線",
+        "retry": "重試",
+        "empty": "找不到可投放的裝置",
+        "rescan": "重新搜尋",
+        "help": "找不到裝置？",
+        "tips": {
+            "sameWifi": "確認手機和裝置連上同一個 Wi-Fi",
+            "apIsolation": "關閉路由器的 AP 隔離和訪客網路",
+            "vpn": "關閉手機上的 VPN",
+            "enableDlna": "在電視或喇叭上開啟 DLNA 或投放接收功能"
+        },
+        "exportDiagnostics": "匯出診斷資料",
+        "noLan": "手機連上 Wi-Fi 後，才能投放到同一個網路上的電視或喇叭。",
+        "a11y": {
+            "volume": "投放裝置音量",
+            "deviceRow": "投放到 {name}"
+        }
+    },
+    "cast": {
+        "entry": "投放到裝置",
+        "playingOn": "正在 {name} 上播放",
+        "manage": "正在 {name} 上播放，點一下管理投放",
+        "latencyNotice": "投放時，調整音效後約 {seconds} 秒生效",
+        "failed": "無法投放到「{name}」：{reason}。",
+        "ended": "「{name}」已中斷連線：{reason}。",
+        "reason": {
+            "NO_FETCH": "裝置沒有開始播放。可能不支援這種投放方式，也可能是手機開啟了 VPN",
+            "STOPPED_BY_DEVICE": "裝置主動停止了播放。它可能只接受自家 App 的投放",
+            "UNREACHABLE": "裝置沒有回應",
+            "UNSUPPORTED": "裝置不支援這種音訊",
+            "LAN_LOST": "Wi-Fi 連線已中斷",
+            "NOT_READY": "播放器還沒準備好，請稍後再試"
         }
     }
 }

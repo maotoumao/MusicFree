@@ -18,10 +18,12 @@ import Animated, {
 
 import { IconButton, iconButtonEdgeInset } from '@/components/ui/IconButton';
 import { Text } from '@/components/ui/Text';
+import { cast } from '@/core/cast';
 import { player } from '@/core/player';
 import { layout, radius, space, useColors } from '@/design';
 import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
+import { CastButton } from '@/widgets/cast/CastButton';
 import { showSharePosterPanel } from '@/widgets/overlays/SharePosterPanel';
 
 import { PLAYER_COMPACT_NAV_HEIGHT, PLAYER_NAV_HEIGHT } from '../lib/layout';
@@ -43,8 +45,8 @@ interface NowPlayingNavProps {
     /** 短窗口（手机横屏 / 分屏）：行高收一档（默认走 52 的竖屏档） */
     compact?: boolean;
     /**
-     * 替换尾部的分享键（短窗口传「收藏 + 更多」）
-     * 分享在那两种形态里进「更多」面板，不在顶栏单占一个位
+     * 替换默认的单个尾键（短窗口传「收藏 + 更多」）
+     * 默认尾键：支持投放时是投放键，否则是分享键（分享也在「更多」面板的快捷键里）
      */
     trailing?: ReactNode;
     /**
@@ -60,7 +62,10 @@ interface NowPlayingNavProps {
     middle?: ReactNode;
 }
 
-/** 顶栏：返回 · 封面/歌词切换（细分隔线 + 跟手下划线）· 分享 */
+/**
+ * 顶栏：返回 · 封面/歌词切换（细分隔线 + 跟手下划线）· 投放或分享
+ * 默认尾部恒为一个图标键，与首部返回键等宽，中段分段天然居中、不用补占位
+ */
 export const NowPlayingNav = memo(function NowPlayingNavBase({
     position,
     mode,
@@ -174,28 +179,32 @@ export const NowPlayingNav = memo(function NowPlayingNavBase({
             ) : (
                 <View style={styles.seg}>{middle}</View>
             )}
-            {trailing ?? (
-                <IconButton
-                    icon="share-2"
-                    tone="coverText"
-                    accessibilityLabel={t('common.share')}
-                    onPress={() => {
-                        // 按下那一刻才取当前曲：默认尾键这条路上顶栏不展示曲目信息，
-                        // 没必要为它订阅切歌（短窗口传进来的 NowPlayingToolsMenu 自己订阅，
-                        // 那是它要显示收藏态与各项可用性的代价，与本键无关）
-                        const current = player.getCurrentMusic();
-                        if (current) {
-                            showSharePosterPanel({
-                                title:
-                                    firstNonBlank(current.title) ??
-                                    t('media.unknownTitle'),
-                                artist: firstNonBlank(current.artist),
-                                artwork: current.artwork,
-                            });
-                        }
-                    }}
-                />
-            )}
+            {trailing ??
+                (cast.available ? (
+                    <CastButton tone="coverText" activeTone="coverAccent" />
+                ) : (
+                    // 不支持投放（iOS / 设备不支持）时这格放分享，不空着
+                    <IconButton
+                        icon="share-2"
+                        tone="coverText"
+                        accessibilityLabel={t('common.share')}
+                        onPress={() => {
+                            // 按下那一刻才取当前曲：默认尾键这条路上顶栏不展示曲目信息，
+                            // 没必要为它订阅切歌（短窗口传进来的 NowPlayingToolsMenu 自己订阅，
+                            // 那是它要显示收藏态与各项可用性的代价，与本键无关）
+                            const current = player.getCurrentMusic();
+                            if (current) {
+                                showSharePosterPanel({
+                                    title:
+                                        firstNonBlank(current.title) ??
+                                        t('media.unknownTitle'),
+                                    artist: firstNonBlank(current.artist),
+                                    artwork: current.artwork,
+                                });
+                            }
+                        }}
+                    />
+                ))}
         </View>
     );
 });

@@ -40,12 +40,67 @@ class MusicFreeForwardingPlayer(
 ) : ForwardingPlayer(player) {
 
     override fun getAvailableCommands(): Player.Commands =
-        sessionCommands(super.getAvailableCommands())
+        sessionFacingCommands(super.getAvailableCommands())
 
     override fun isCommandAvailable(command: Int): Boolean = when (command) {
         in SKIP_COMMANDS -> true
         in HIDDEN_COMMANDS -> false
+        in REMOTE_VOLUME_COMMANDS -> remoteVolume != null || super.isCommandAvailable(command)
         else -> super.isCommandAvailable(command)
+    }
+
+    private fun sessionFacingCommands(commands: Player.Commands): Player.Commands =
+        sessionCommands(commands).let { c ->
+            if (remoteVolume == null) c else c.buildUpon().addAll(*REMOTE_VOLUME_COMMANDS).build()
+        }
+
+    /** 投放中的远端音量（0～100）：设置后对会话声明远程播放，系统音量键改调它 */
+    interface RemoteVolume {
+        val volume: Int
+        fun setVolume(volume: Int)
+    }
+
+    private var remoteVolume: RemoteVolume? = null
+
+    /** 换掉 / 清掉远端音量，或同一个控制的音量变了时调用；须在主线程调用 */
+    fun setRemoteVolume(control: RemoteVolume?) {
+        val infoChanged = remoteVolume !== control
+        remoteVolume = control
+        if (infoChanged || control != null) republishDevice(infoChanged)
+    }
+
+    override fun getDeviceInfo(): DeviceInfo = if (remoteVolume != null) REMOTE_DEVICE else super.getDeviceInfo()
+    override fun getDeviceVolume(): Int = remoteVolume?.volume?.coerceIn(0, 100) ?: super.getDeviceVolume()
+    override fun isDeviceMuted(): Boolean = remoteVolume == null && super.isDeviceMuted()
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun setDeviceVolume(volume: Int) = remoteVolume?.setVolume(volume) ?: super.setDeviceVolume(volume)
+    override fun setDeviceVolume(volume: Int, flags: Int) = remoteVolume?.setVolume(volume) ?: super.setDeviceVolume(volume, flags)
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun increaseDeviceVolume() = remoteVolume?.let { it.setVolume(it.volume + REMOTE_VOLUME_STEP) } ?: super.increaseDeviceVolume()
+    override fun increaseDeviceVolume(flags: Int) =
+        remoteVolume?.let { it.setVolume(it.volume + REMOTE_VOLUME_STEP) } ?: super.increaseDeviceVolume(flags)
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun decreaseDeviceVolume() = remoteVolume?.let { it.setVolume(it.volume - REMOTE_VOLUME_STEP) } ?: super.decreaseDeviceVolume()
+    override fun decreaseDeviceVolume(flags: Int) =
+        remoteVolume?.let { it.setVolume(it.volume - REMOTE_VOLUME_STEP) } ?: super.decreaseDeviceVolume(flags)
+
+    /** 底层播放器没有对应事件：按当前状态向会话监听者重发设备信息 / 音量（会话据此切换远程音量控制） */
+    private fun republishDevice(infoChanged: Boolean) {
+        val flags = FlagSet.Builder().add(Player.EVENT_DEVICE_VOLUME_CHANGED)
+        if (infoChanged) flags.addAll(Player.EVENT_AVAILABLE_COMMANDS_CHANGED, Player.EVENT_DEVICE_INFO_CHANGED)
+        val events = Player.Events(flags.build())
+        val listeners = synchronized(sessionListeners) { sessionListeners.keys.toList() }
+        for (listener in listeners) {
+            if (infoChanged) {
+                listener.onAvailableCommandsChanged(availableCommands)
+                listener.onDeviceInfoChanged(deviceInfo)
+            }
+            listener.onDeviceVolumeChanged(deviceVolume, false)
+            listener.onEvents(this, events)
+        }
     }
 
     /** 远程的准备 / 播放能否执行；返回 false 时丢弃该命令（外部点播失败后的短暂窗口） */
@@ -81,7 +136,7 @@ class MusicFreeForwardingPlayer(
     // 父类把底层播放器的事件原样转给监听者（MediaSession 据此通知控制器），这里补上与 getter 一致的上下首命令与元数据
     override fun addListener(listener: Player.Listener) {
         val wrapped = synchronized(sessionListeners) {
-            sessionListeners.getOrPut(listener) { SessionFacingListener(listener, ::decorate) }
+            sessionListeners.getOrPut(listener) { SessionFacingListener(listener, ::decorate, ::sessionFacingCommands) }
         }
         super.addListener(wrapped)
     }
@@ -163,9 +218,10 @@ class MusicFreeForwardingPlayer(
     private class SessionFacingListener(
         private val delegate: Player.Listener,
         private val decorate: (MediaMetadata) -> MediaMetadata,
+        private val commands: (Player.Commands) -> Player.Commands,
     ) : Player.Listener {
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) =
-            delegate.onAvailableCommandsChanged(sessionCommands(availableCommands))
+            delegate.onAvailableCommandsChanged(commands(availableCommands))
 
         override fun onEvents(player: Player, events: Player.Events) = delegate.onEvents(player, events)
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = delegate.onTimelineChanged(timeline, reason)
@@ -237,6 +293,16 @@ class MusicFreeForwardingPlayer(
             Player.COMMAND_SEEK_TO_PREVIOUS,
             Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
         )
+
+        private val REMOTE_VOLUME_COMMANDS = intArrayOf(
+            Player.COMMAND_GET_DEVICE_VOLUME,
+            Player.COMMAND_SET_DEVICE_VOLUME,
+            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+            Player.COMMAND_ADJUST_DEVICE_VOLUME,
+            Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+        )
+        private const val REMOTE_VOLUME_STEP = 5
+        private val REMOTE_DEVICE = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMinVolume(0).setMaxVolume(100).build()
 
         private val HIDDEN_COMMANDS = intArrayOf(
             Player.COMMAND_SEEK_TO_MEDIA_ITEM,

@@ -10,9 +10,11 @@ import { Loading } from '@/components/ui/Loading';
 import { Tabs } from '@/components/ui/Tabs';
 import { useAudioEffectAvailable, useEngineStatus } from '@/core/audioEffect';
 import { useHasCurrentMusic } from '@/core/player';
+import { layout, space } from '@/design';
 import { useBackAction } from '@/hooks/useBackAction';
 import { useContentColumn } from '@/hooks/useContentColumn';
 import { useT } from '@/i18n';
+import { CastLatencyNotice } from '@/widgets/cast/CastLatencyNotice';
 import { MusicBar } from '@/widgets/MusicBar';
 
 import { EffectSection } from './components/EffectSection';
@@ -95,6 +97,7 @@ export default function AudioEffectScreen() {
                     <Loading variant="fullscreen" />
                 ) : (
                     <PaperPane width="reading">
+                        <CastLatencyNotice withIcon style={styles.castNotice} />
                         <Tabs
                             items={tabs}
                             value={tab}
@@ -157,6 +160,10 @@ export default function AudioEffectScreen() {
 }
 
 const styles = StyleSheet.create({
+    castNotice: {
+        paddingHorizontal: layout.screenGutter,
+        paddingVertical: space.sm,
+    },
     body: {
         flex: 1,
     },

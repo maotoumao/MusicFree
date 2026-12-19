@@ -12,6 +12,7 @@ import { memo, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/IconButton';
+import { cast, useCastState } from '@/core/cast';
 import { config, useConfig } from '@/core/config';
 import { useLyric } from '@/core/lyric';
 import { player } from '@/core/player';
@@ -22,6 +23,7 @@ import { stash } from '@/infra/stash';
 import { useAudioEffectSummary } from '@/widgets/hooks/useAudioEffectSummary';
 import { useOpenAudioEffect } from '@/widgets/hooks/useOpenAudioEffect';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
+import { showCastDevicePanel } from '@/widgets/overlays/CastDevicePanel';
 import { showLyricFontSizePanel } from '@/widgets/overlays/LyricFontSizePanel';
 import { showLyricOffsetPanel } from '@/widgets/overlays/LyricOffsetPanel';
 import { showLyricSearchPanel } from '@/widgets/overlays/LyricSearchPanel';
@@ -76,6 +78,9 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
     // 音效项：引擎可用时弹快捷面板，行尾带当前摘要（已关闭 / 「均衡 · 音效」）
     const openAudioEffect = useOpenAudioEffect();
     const audioEffectSummary = useAudioEffectSummary();
+    // 投放：竖屏在顶栏单占一键，短窗口顶栏让给「收藏 + 更多」，故进这张表；行尾写正在投放的设备
+    const { phase: castPhase, target: castTarget } = useCastState();
+    const castingTo = castPhase !== 'idle' ? castTarget?.name : undefined;
 
     /**
      * 一张表列完：先歌曲侧（音质 / 倍速或均衡器 / 下载 / 评论），再歌词侧，末尾「更多」转既有单曲面板
@@ -207,6 +212,15 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         }
         // 竖屏这几项藏在歌词工具行的「更多」里；短窗口整条工具行让位，只能在此摊平
         items.push(...lyricMoreItems);
+        if (cast.available) {
+            items.push({
+                separatorBefore: true,
+                icon: 'cast',
+                label: t('cast.entry'),
+                value: castingTo,
+                onPress: () => showCastDevicePanel(),
+            });
+        }
         items.push({
             separatorBefore: true,
             icon: 'ellipsis-vertical',
@@ -218,7 +232,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
                     showMusicItemOptionsPanel({
                         item: live,
                         source: { kind: 'generic' },
-                        showPlaybackRate: eqAvailable,
+                        nowPlaying: true,
                     });
                 }
             },
@@ -246,6 +260,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
         lyricMoreItems,
         openAudioEffect,
         audioEffectSummary,
+        castingTo,
     ]);
 
     return (

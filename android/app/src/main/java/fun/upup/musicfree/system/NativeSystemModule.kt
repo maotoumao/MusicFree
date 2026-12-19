@@ -73,9 +73,13 @@ class NativeSystemModule(private val reactContext: ReactApplicationContext) :
     override fun onHostDestroy() = Unit
 
     override fun exitApp() {
-        reactContext.currentActivity?.finishAndRemoveTask()
-        android.os.Process.killProcess(android.os.Process.myPid())
-        exitProcess(0)
+        // 先结束投放：设备的 Stop 至多等 1 秒发出去再杀进程；等待放后台线程，不卡调用线程（可能是主线程）
+        kotlin.concurrent.thread(name = "MusicFreeExit") {
+            runCatching { `fun`.upup.musicfree.cast.CastController.endBeforeExit(EXIT_CAST_STOP_WAIT_MS) }
+            reactContext.currentActivity?.finishAndRemoveTask()
+            android.os.Process.killProcess(android.os.Process.myPid())
+            exitProcess(0)
+        }
     }
 
     override fun isIgnoringBatteryOptimizations(promise: Promise) {
@@ -309,6 +313,9 @@ class NativeSystemModule(private val reactContext: ReactApplicationContext) :
 
     companion object {
         const val NAME = "NativeSystem"
+
+        /** 退出前等投放 Stop 发出的上限 */
+        private const val EXIT_CAST_STOP_WAIT_MS = 1000L
 
         /** app 私有外部目录里的固定段，用于反推卷根（R 以前的卷枚举路径） */
         private const val ANDROID_DATA_SEGMENT = "/Android/data/"

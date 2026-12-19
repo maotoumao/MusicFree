@@ -50,7 +50,7 @@ export const CoverTools = memo(function CoverToolsBase() {
         navigation.navigate('MusicComments', { ticket: stash(currentMusic) });
     }, [currentMusic, navigation]);
 
-    // 均衡器可用时倍速被收进「更多」（showPlaybackRate），仅正在播放页这一处显示
+    // 播放页场景的「更多」：倍速恒在面板快捷键里；均衡器不可用时本行也有倍速键，两处重复是有意的
     const openMore = useCallback(() => {
         if (!currentMusic) {
             return;
@@ -58,9 +58,9 @@ export const CoverTools = memo(function CoverToolsBase() {
         showMusicItemOptionsPanel({
             item: currentMusic,
             source: { kind: 'generic' },
-            showPlaybackRate: eqAvailable,
+            nowPlaying: true,
         });
-    }, [currentMusic, eqAvailable]);
+    }, [currentMusic]);
 
     const openQualityPicker = useCallback(
         () => showQualityPicker(quality),

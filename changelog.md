@@ -12,6 +12,7 @@
 - 支持 10 段均衡器（12 种预设）和 11 种可调的内置音效
 - 支持导入、导出和分享音效包，可从文件或链接导入，也支持 APO 参数和 WAV
 - 支持在 CarWith、Jovi InCar 车机上滚动显示整首歌词（#742）
+- 支持投放到 DLNA 电视或音箱，保留音效和倍速（仅 Android，实验性）
 
 ### 变更
 
@@ -22,6 +23,7 @@
 - 调整 Android 版本号规则，Obtainium 等更新工具能识别新版本了（#749）
 - 调整了 Android 桌面歌词卡的显示时机，只在应用退到后台时显示（#712）
 - 优化了迷你播放条的切歌动画，左右滑动时能看到上一首或下一首的封面和歌名
+- 调整歌曲「更多」菜单的布局，常用操作排在前面
 
 ### 修复
 
@@ -53,6 +55,7 @@
 - 10-band EQ with 12 presets, plus 11 adjustable built-in effects
 - Import, export, and share effect packs from files or links, including Equalizer APO files and WAVs
 - Full scrolling lyrics on CarWith and Jovi InCar car displays (#742)
+- Cast to DLNA TVs or speakers on the same Wi-Fi, keeping effects and speed (Android, experimental)
 
 ### Changed
 
@@ -63,6 +66,7 @@
 - Obtainium and similar update tools can now detect new Android versions (#749)
 - On Android, the desktop lyrics card now appears only when MusicFree is in the background (#712)
 - Swiping the mini player now reveals the cover and title of the previous or next song
+- Reorganized the song "More" menu so common actions come first
 
 ### Fixed
 

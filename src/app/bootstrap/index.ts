@@ -5,6 +5,7 @@
 import { showToast } from '@/components/overlay';
 import { appWidget } from '@/core/appWidget';
 import { audioEffect } from '@/core/audioEffect';
+import { cast } from '@/core/cast';
 import { download, downloadFileNameOf } from '@/core/download';
 import { floatingLyric } from '@/core/floatingLyric';
 import { history } from '@/core/history';
@@ -22,6 +23,7 @@ import { isLocalPlatform } from '@/utils/media';
 
 import { assembleContainer } from '../container';
 
+import { subscribeCastNotices } from './castNotices';
 import { syncCustomNotificationButtons } from './customNotificationButtons';
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
 import { installErrorHandlers } from './errorHandlers';
@@ -112,10 +114,14 @@ export async function bootstrap(): Promise<void> {
         }
     }
     // 车机与蓝牙：歌词放在歌词管理器之后（切歌时要晚于它清掉旧内容）；浏览树放在会话恢复之后，
-    // 首份快照即是恢复后的队列。均 Android-only，内部按平台守卫；两者互不牵连
+    // 首份快照即是恢复后的队列。投放只镜像原生状态，不依赖播放器。均 Android-only，内部按平台守卫；互不牵连
     for (const start of [
         () => sessionLyric.setup(),
         () => mediaLibrary.setup(),
+        () => {
+            cast.setup();
+            subscribeCastNotices();
+        },
     ]) {
         try {
             start();

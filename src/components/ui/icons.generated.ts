@@ -12,6 +12,7 @@ import BrandWechatIcon from '@/assets/icons/brand-wechat.svg';
 import BrandXiaohongshuIcon from '@/assets/icons/brand-xiaohongshu.svg';
 import CaptionsIcon from '@/assets/icons/captions.svg';
 import CarIcon from '@/assets/icons/car.svg';
+import CastIcon from '@/assets/icons/cast.svg';
 import CheckIcon from '@/assets/icons/check.svg';
 import ChevronDownIcon from '@/assets/icons/chevron-down.svg';
 import ChevronLeftIcon from '@/assets/icons/chevron-left.svg';
@@ -61,15 +62,16 @@ import LanguagesIcon from '@/assets/icons/languages.svg';
 import LayoutGridIcon from '@/assets/icons/layout-grid.svg';
 import LinkIcon from '@/assets/icons/link.svg';
 import ListChecksIcon from '@/assets/icons/list-checks.svg';
-import ListEndIcon from '@/assets/icons/list-end.svg';
 import ListMusicIcon from '@/assets/icons/list-music.svg';
-import ListStartIcon from '@/assets/icons/list-start.svg';
+import ListPlusIcon from '@/assets/icons/list-plus.svg';
+import ListXIcon from '@/assets/icons/list-x.svg';
 import LoaderCircleIcon from '@/assets/icons/loader-circle.svg';
 import LocateFixedIcon from '@/assets/icons/locate-fixed.svg';
 import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
 import LogOutIcon from '@/assets/icons/log-out.svg';
 import MenuIcon from '@/assets/icons/menu.svg';
 import MessageCircleIcon from '@/assets/icons/message-circle.svg';
+import MonitorSpeakerIcon from '@/assets/icons/monitor-speaker.svg';
 import MoonIcon from '@/assets/icons/moon.svg';
 import PackageIcon from '@/assets/icons/package.svg';
 import PackageOpenIcon from '@/assets/icons/package-open.svg';
@@ -77,6 +79,7 @@ import PaletteIcon from '@/assets/icons/palette.svg';
 import PauseIcon from '@/assets/icons/pause.svg';
 import PencilIcon from '@/assets/icons/pencil.svg';
 import PlayIcon from '@/assets/icons/play.svg';
+import PlayNextIcon from '@/assets/icons/play-next.svg';
 import PlusIcon from '@/assets/icons/plus.svg';
 import PowerIcon from '@/assets/icons/power.svg';
 import PuzzleIcon from '@/assets/icons/puzzle.svg';
@@ -95,13 +98,18 @@ import ShuffleIcon from '@/assets/icons/shuffle.svg';
 import SkipBackIcon from '@/assets/icons/skip-back.svg';
 import SkipForwardIcon from '@/assets/icons/skip-forward.svg';
 import SlidersVerticalIcon from '@/assets/icons/sliders-vertical.svg';
+import SmartphoneIcon from '@/assets/icons/smartphone.svg';
 import SunIcon from '@/assets/icons/sun.svg';
 import SunMoonIcon from '@/assets/icons/sun-moon.svg';
+import TimerIcon from '@/assets/icons/timer.svg';
 import Trash2Icon from '@/assets/icons/trash-2.svg';
 import TriangleAlertIcon from '@/assets/icons/triangle-alert.svg';
 import TrophyIcon from '@/assets/icons/trophy.svg';
 import UserRoundIcon from '@/assets/icons/user-round.svg';
 import VariableIcon from '@/assets/icons/variable.svg';
+import Volume1Icon from '@/assets/icons/volume-1.svg';
+import Volume2Icon from '@/assets/icons/volume-2.svg';
+import WifiOffIcon from '@/assets/icons/wifi-off.svg';
 import XIcon from '@/assets/icons/x.svg';
 
 export type IconName =
@@ -115,6 +123,7 @@ export type IconName =
     | 'brand-xiaohongshu'
     | 'captions'
     | 'car'
+    | 'cast'
     | 'check'
     | 'chevron-down'
     | 'chevron-left'
@@ -164,15 +173,16 @@ export type IconName =
     | 'layout-grid'
     | 'link'
     | 'list-checks'
-    | 'list-end'
     | 'list-music'
-    | 'list-start'
+    | 'list-plus'
+    | 'list-x'
     | 'loader-circle'
     | 'locate-fixed'
     | 'lock-keyhole'
     | 'log-out'
     | 'menu'
     | 'message-circle'
+    | 'monitor-speaker'
     | 'moon'
     | 'package'
     | 'package-open'
@@ -180,6 +190,7 @@ export type IconName =
     | 'pause'
     | 'pencil'
     | 'play'
+    | 'play-next'
     | 'plus'
     | 'power'
     | 'puzzle'
@@ -198,13 +209,18 @@ export type IconName =
     | 'skip-back'
     | 'skip-forward'
     | 'sliders-vertical'
+    | 'smartphone'
     | 'sun'
     | 'sun-moon'
+    | 'timer'
     | 'trash-2'
     | 'triangle-alert'
     | 'trophy'
     | 'user-round'
     | 'variable'
+    | 'volume-1'
+    | 'volume-2'
+    | 'wifi-off'
     | 'x';
 
 export const iconMap: Record<IconName, FC<SvgProps>> = {
@@ -218,6 +234,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'brand-xiaohongshu': BrandXiaohongshuIcon,
     captions: CaptionsIcon,
     car: CarIcon,
+    cast: CastIcon,
     check: CheckIcon,
     'chevron-down': ChevronDownIcon,
     'chevron-left': ChevronLeftIcon,
@@ -267,15 +284,16 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'layout-grid': LayoutGridIcon,
     link: LinkIcon,
     'list-checks': ListChecksIcon,
-    'list-end': ListEndIcon,
     'list-music': ListMusicIcon,
-    'list-start': ListStartIcon,
+    'list-plus': ListPlusIcon,
+    'list-x': ListXIcon,
     'loader-circle': LoaderCircleIcon,
     'locate-fixed': LocateFixedIcon,
     'lock-keyhole': LockKeyholeIcon,
     'log-out': LogOutIcon,
     menu: MenuIcon,
     'message-circle': MessageCircleIcon,
+    'monitor-speaker': MonitorSpeakerIcon,
     moon: MoonIcon,
     package: PackageIcon,
     'package-open': PackageOpenIcon,
@@ -283,6 +301,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     pause: PauseIcon,
     pencil: PencilIcon,
     play: PlayIcon,
+    'play-next': PlayNextIcon,
     plus: PlusIcon,
     power: PowerIcon,
     puzzle: PuzzleIcon,
@@ -301,12 +320,17 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'skip-back': SkipBackIcon,
     'skip-forward': SkipForwardIcon,
     'sliders-vertical': SlidersVerticalIcon,
+    smartphone: SmartphoneIcon,
     sun: SunIcon,
     'sun-moon': SunMoonIcon,
+    timer: TimerIcon,
     'trash-2': Trash2Icon,
     'triangle-alert': TriangleAlertIcon,
     trophy: TrophyIcon,
     'user-round': UserRoundIcon,
     variable: VariableIcon,
+    'volume-1': Volume1Icon,
+    'volume-2': Volume2Icon,
+    'wifi-off': WifiOffIcon,
     x: XIcon,
 };

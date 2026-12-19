@@ -126,7 +126,7 @@ function SleepTimerDrawerRow() {
     const summary = useSleepTimerSummary();
     return (
         <DrawerRow
-            icon="clock"
+            icon="timer"
             label={tr('sleepTimerPanel.title')}
             value={summary}
             onPress={() => showSleepTimerPanel()}

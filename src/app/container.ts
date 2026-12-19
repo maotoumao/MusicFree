@@ -7,6 +7,7 @@ import { AppUpdate, provideAppUpdate } from '@/core/appUpdate';
 import { AppWidget, provideAppWidget } from '@/core/appWidget';
 import { AudioEffect, provideAudioEffect } from '@/core/audioEffect';
 import { Backup, provideBackup } from '@/core/backup';
+import { Cast, provideCast } from '@/core/cast';
 import { Config, provideConfig } from '@/core/config';
 import { Download, provideDownload } from '@/core/download';
 import { ErrorLog, provideErrorLog } from '@/core/errorLog';
@@ -110,6 +111,9 @@ export function assembleContainer(): void {
     // —— 音效：仅依赖 config（持久化选择与音效包索引）；setup() 由 bootstrap 于 player.setup 后调 ——
     const audioEffect = new AudioEffect({ config });
     provideAudioEffect(audioEffect);
+
+    // —— 投放：config 记上次设备；播放链路在原生，不依赖 player ——
+    provideCast(new Cast({ config }));
 
     // —— 定时关闭：到点调 player 停止；config 存两项偏好（倒计时本身不持久化）——
     const sleepTimer = new SleepTimer({ player, config });
