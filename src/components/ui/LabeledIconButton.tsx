@@ -20,15 +20,9 @@ interface LabeledIconButtonProps {
     onPress: () => void;
     /** 图标与标签着色；缺省中性 */
     tone?: LabeledIconTone;
-    /** 单独指定标签着色；缺省跟随 tone（如收藏态只想高亮图标、标签保持中性） */
-    labelTone?: LabeledIconTone;
     disabled?: boolean;
     /** 执行中：内容留位隐形、居中 spinner（宽度零跳动） */
     busy?: boolean;
-    /** 给出即为 toggle 语义（读屏报选中态） */
-    selected?: boolean;
-    /** 覆盖读屏名（如收藏态下报「取消收藏」） */
-    accessibilityLabel?: string;
 }
 
 /**
@@ -40,11 +34,8 @@ export function LabeledIconButton({
     label,
     onPress,
     tone = 'text',
-    labelTone,
     disabled = false,
     busy = false,
-    selected,
-    accessibilityLabel,
 }: LabeledIconButtonProps) {
     const colors = useColors();
     const { overlayStyle, onPressIn, onPressOut } = usePressFade();
@@ -54,11 +45,9 @@ export function LabeledIconButton({
             onPressIn={disabled ? undefined : onPressIn}
             onPressOut={disabled ? undefined : onPressOut}
             disabled={disabled}
-            accessibilityRole={
-                selected === undefined ? 'button' : 'togglebutton'
-            }
-            accessibilityLabel={accessibilityLabel ?? label}
-            accessibilityState={{ disabled, busy, selected }}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled, busy }}
             style={[
                 styles.button,
                 // 忙碌不降透明度：由 spinner 表达，避免与禁用态混淆
@@ -85,7 +74,7 @@ export function LabeledIconButton({
                 <Text
                     size="xs"
                     numberOfLines={2}
-                    color={labelTone ?? tone}
+                    color={tone}
                     android_hyphenationFrequency="normal"
                     style={styles.label}
                 >

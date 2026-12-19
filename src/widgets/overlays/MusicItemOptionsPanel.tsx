@@ -1,16 +1,17 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { definePanel, showToast } from '@/components/overlay';
-import { LabeledIconButton } from '@/components/ui/LabeledIconButton';
 import { MediaCover } from '@/components/ui/MediaCover';
 import { PanelRow } from '@/components/ui/PanelRow';
+import { QuickAction, QuickActionRow } from '@/components/ui/QuickAction';
 import { Text } from '@/components/ui/Text';
+import { cast, useCastState } from '@/core/cast';
 import { download, isDownloadSupported } from '@/core/download';
 import { history } from '@/core/history';
 import { localMusic } from '@/core/localMusic';
 import { mediaMeta } from '@/core/mediaMeta';
-import { player, usePlaybackRate } from '@/core/player';
-import { playlist, useIsFavorite } from '@/core/playlist';
+import { player } from '@/core/player';
+import { playlist } from '@/core/playlist';
 import { usePlugin } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useT } from '@/i18n';
@@ -20,17 +21,17 @@ import { stash } from '@/infra/stash';
 import { isLocalPlatform } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 import { useRequestDownload } from '@/widgets/hooks/useRequestDownload';
-import { useSleepTimerSummary } from '@/widgets/hooks/useSleepTimerSummary';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
 
 import { showAddToPlaylistPanel } from './AddToPlaylistPanel';
+import { showCastDevicePanel } from './CastDevicePanel';
 import { showLyricSearchPanel } from './LyricSearchPanel';
 import {
-    formatPlaybackRate,
-    showPlaybackRatePicker,
-} from './playbackRatePicker';
+    FavoriteQuickAction,
+    PlaybackRateQuickAction,
+    SleepTimerQuickAction,
+} from './MusicItemQuickActions';
 import { showSharePosterPanel } from './SharePosterPanel';
-import { showSleepTimerPanel } from './SleepTimerPanel';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { MusicItem } from '@/types';
@@ -50,25 +51,28 @@ export type MusicItemOptionsSource =
 export interface MusicItemOptionsInput {
     item: MusicItem;
     source: MusicItemOptionsSource;
-    /** 显示倍速行：仅正在播放页打开时开启（均衡器占了封面栏、倍速降级到此） */
-    showPlaybackRate?: boolean;
+    /**
+     * 从播放页打开：快捷键后两格换成「定时关闭 / 倍速」，支持投放时加「投放到设备」行；
+     * 不出现「下一首播放 / 加入播放队列」——这首歌就是正在放的那首
+     */
+    nowPlaying?: boolean;
 }
 
 /**
- * 定时关闭行：尾部值在倒计时期间每秒变，单独成组件把重渲关在这一行内
- * 先收面板再开定时面板，避免两张面板叠着
+ * 投放到设备：只在支持投放时出现（调用方判断 cast.available）；正在投放时行尾显示设备名
+ * 投放状态单独订阅，不让整张面板跟着重渲；先收面板再开投放面板
  */
-function SleepTimerRow({ close }: { close: () => void }) {
+function CastRow({ close }: { close: () => void }) {
     const t = useT();
-    const summary = useSleepTimerSummary();
+    const { phase, target } = useCastState();
     return (
         <PanelRow
-            icon="clock"
-            label={t('sleepTimerPanel.title')}
-            value={summary}
+            icon="cast"
+            label={t('cast.entry')}
+            value={phase !== 'idle' ? target?.name : undefined}
             onPress={() => {
                 close();
-                showSleepTimerPanel();
+                showCastDevicePanel();
             }}
         />
     );
@@ -78,10 +82,8 @@ function MusicItemOptionsPanelView({
     payload,
     close,
 }: OverlayProps<MusicItemOptionsInput, void>) {
-    const { item, source, showPlaybackRate } = payload;
+    const { item, source, nowPlaying = false } = payload;
     const t = useT();
-    const isFavorited = useIsFavorite(item);
-    const rate = usePlaybackRate();
     // 两根轴，别混：身份字段是不是本地平台 vs 设备上此刻有没有这个文件
     const isLocal = isLocalPlatform(item.platform);
     const localFile = mediaMeta.getLocalFiles({
@@ -126,11 +128,6 @@ function MusicItemOptionsPanelView({
     const failed = () =>
         showToast(t('feedback.operationFailed'), { type: 'error' });
 
-    // 收藏是唯一 toggle：切换后不关闭面板，让状态翻转可见
-    // 命令式读当前收藏态，避免双击时用到过期的 render 值
-    const toggleFavorite = () => {
-        playlist.toggleFavorite(item).catch(failed);
-    };
     const addToPlaylist = () => {
         // options → picker 直接替换：先关自己、再开 picker（同一事件合批进一帧）。
         // 顺序要紧：close() 会级联关掉自己「上方」的子面板，必须在 picker 入栈前先关，
@@ -303,6 +300,32 @@ function MusicItemOptionsPanelView({
         }
     };
 
+    const showDownload = !isLocal && isDownloadSupported;
+    const showCast = nowPlaying && cast.available;
+    // 「移除」段：按来源出现的移除行打头，没有移除行时由「删除文件」打头
+    const removeRow =
+        source.kind === 'history'
+            ? {
+                  label: t('musicItemOptionsPanel.actions.removeFromHistory'),
+                  onPress: removeFromHistory,
+              }
+            : source.kind === 'localPlaylist'
+            ? {
+                  label: t('musicItemOptionsPanel.actions.removeFromPlaylist'),
+                  onPress: removeFromPlaylist,
+              }
+            : source.kind === 'localLibrary'
+            ? {
+                  label: t('musicItemOptionsPanel.actions.removeFromLibrary'),
+                  onPress: removeFromLibrary,
+              }
+            : source.kind === 'downloaded'
+            ? {
+                  label: t('musicItemOptionsPanel.actions.forgetDownload'),
+                  onPress: forgetDownload,
+              }
+            : undefined;
+
     return (
         <View style={styles.root}>
             <View style={styles.header}>
@@ -333,111 +356,72 @@ function MusicItemOptionsPanelView({
                 </View>
             </View>
 
-            <View style={styles.quickbar}>
-                <LabeledIconButton
-                    icon={isFavorited ? 'heart-filled' : 'heart'}
-                    tone={isFavorited ? 'primary' : 'text'}
-                    // 收藏态只高亮图标，标签保持中性（与快捷条其余项一致）
-                    labelTone="text"
-                    label={
-                        isFavorited
-                            ? t('musicItemOptionsPanel.actions.favorited')
-                            : t('musicItemOptionsPanel.actions.favorite')
-                    }
-                    accessibilityLabel={
-                        isFavorited
-                            ? t('musicItemOptionsPanel.a11y.unfavorite')
-                            : t('musicItemOptionsPanel.actions.favorite')
-                    }
-                    selected={isFavorited}
-                    onPress={toggleFavorite}
-                />
-                <LabeledIconButton
-                    icon="folder-plus"
-                    label={t('musicItemOptionsPanel.actions.addToPlaylist')}
-                    onPress={addToPlaylist}
-                />
-                <LabeledIconButton
-                    icon="corner-down-right"
-                    label={t('musicItemOptionsPanel.actions.playNext')}
-                    onPress={enqueueNext}
-                />
-                <LabeledIconButton
-                    icon="share-2"
-                    label={t('common.share')}
-                    onPress={share}
-                />
-            </View>
-
+            {/*
+             * 只固定歌曲头部，快捷键随列表一起滚：矮窗口（最低 220dp）里列表不会被挤成零高度
+             * 分段：段与段之间一条分隔线，不加小标题
+             */}
             <ScrollView style={styles.body}>
-                {/* 信息行：标签自带值，点按复制该值，不离开面板 */}
-                <PanelRow
-                    icon="puzzle"
-                    label={t('musicItemOptionsPanel.info.source', {
-                        value: item.platform,
-                    })}
-                    accessibilityHint={copyHint}
-                    onPress={() => copy(item.platform)}
-                />
-                <PanelRow
-                    icon="id-card"
-                    label={t('musicItemOptionsPanel.info.id', {
-                        value: item.id,
-                    })}
-                    accessibilityHint={copyHint}
-                    onPress={() => copy(item.id)}
-                />
-                {artist ? (
-                    <PanelRow
-                        icon="user-round"
-                        label={t('musicItemOptionsPanel.info.artist', {
-                            value: artist,
-                        })}
-                        accessibilityHint={copyHint}
-                        onPress={() => copy(artist)}
+                {/*
+                 * 快捷键固定 5 格，前三格两个场景一样；
+                 * 播放页这首歌就是正在放的，队列两格换成定时关闭与倍速
+                 */}
+                <QuickActionRow>
+                    <FavoriteQuickAction item={item} />
+                    <QuickAction
+                        icon="folder-plus"
+                        label={t('musicItemOptionsPanel.actions.addToPlaylist')}
+                        onPress={addToPlaylist}
                     />
-                ) : null}
-                {album ? (
-                    <PanelRow
-                        icon="disc-3"
-                        label={t('musicItemOptionsPanel.info.album', {
-                            value: album,
-                        })}
-                        accessibilityHint={copyHint}
-                        onPress={() => copy(album)}
+                    <QuickAction
+                        icon="share-2"
+                        label={t('common.share')}
+                        onPress={share}
                     />
-                ) : null}
+                    {nowPlaying ? (
+                        <>
+                            <SleepTimerQuickAction close={close} />
+                            <PlaybackRateQuickAction close={close} />
+                        </>
+                    ) : (
+                        <>
+                            <QuickAction
+                                icon="play-next"
+                                label={t(
+                                    'musicItemOptionsPanel.actions.playNext',
+                                )}
+                                onPress={enqueueNext}
+                            />
+                            {/* 全称 6 个字约 72dp，放不进 68dp 的格子：格上用短标签，读屏仍报全称 */}
+                            <QuickAction
+                                icon="list-plus"
+                                label={t(
+                                    'musicItemOptionsPanel.actions.addToQueueShort',
+                                )}
+                                accessibilityLabel={t(
+                                    'musicItemOptionsPanel.actions.addToQueue',
+                                )}
+                                onPress={addToQueue}
+                            />
+                        </>
+                    )}
+                </QuickActionRow>
+                {showCast ? <CastRow close={close} /> : null}
                 {/*
                  * 下载行：已下载时是只读展示，其余一律是可点的「下载」（不表达中间态）
                  * 音质是全局设置、不逐首选，故这一行永远不打开选择器
                  * 本地来源的歌与不支持下载的平台整行隐藏——那两种不可用是恒真的，
                  * 灰着没有信息量（与「查看评论·该插件不支持」不同，后者换首歌就能用）
                  */}
-                {isLocal || !isDownloadSupported ? null : (
+                {showDownload ? (
                     <PanelRow
                         icon="cloud-download"
                         label={downloadRow.label}
                         value={downloadRow.value}
                         disabled={isDownloaded}
                         onPress={isDownloaded ? undefined : startDownload}
-                    />
-                )}
-                {/*
-                 * 播放控制收在动作列表末尾（紧邻删除组之前）：它们是全局播放态、
-                 * 不属于这首歌，排在信息与单曲动作之后才不打断逐曲的扫读动线
-                 */}
-                {showPlaybackRate ? (
-                    <PanelRow
-                        icon="gauge"
-                        label={t('media.playbackRate')}
-                        value={formatPlaybackRate(rate)}
-                        onPress={() => {
-                            close();
-                            showPlaybackRatePicker(rate);
-                        }}
+                        separatorBefore={showCast}
                     />
                 ) : null}
-                <SleepTimerRow close={close} />
                 {/* 恒显示：插件不支持评论时置灰，让能力差异可见而非入口忽隐忽现 */}
                 <PanelRow
                     icon="message-circle"
@@ -449,63 +433,72 @@ function MusicItemOptionsPanelView({
                             ? undefined
                             : t('musicItemOptionsPanel.commentUnsupported')
                     }
+                    separatorBefore={showCast && !showDownload}
                 />
-                {/* 与评论同族：都是「这首歌的内容」，故紧邻成组，排在队列动作之前 */}
+
                 <PanelRow
                     icon="search"
                     label={t('musicItemOptionsPanel.actions.searchLyric')}
                     onPress={searchLyric}
+                    separatorBefore
                 />
                 <PanelRow
                     icon="pencil"
                     label={t('musicItemOptionsPanel.actions.editLyric')}
                     onPress={editLyric}
                 />
+
+                {/* 信息行：放在操作之后（查得少）；标签自带值，点按复制该值，不离开面板 */}
+                {artist ? (
+                    <PanelRow
+                        icon="user-round"
+                        label={t('musicItemOptionsPanel.info.artist', {
+                            value: artist,
+                        })}
+                        trailingIcon="copy"
+                        accessibilityHint={copyHint}
+                        onPress={() => copy(artist)}
+                        separatorBefore
+                    />
+                ) : null}
+                {album ? (
+                    <PanelRow
+                        icon="disc-3"
+                        label={t('musicItemOptionsPanel.info.album', {
+                            value: album,
+                        })}
+                        trailingIcon="copy"
+                        accessibilityHint={copyHint}
+                        onPress={() => copy(album)}
+                        separatorBefore={!artist}
+                    />
+                ) : null}
                 <PanelRow
-                    icon="list-end"
-                    label={t('musicItemOptionsPanel.actions.addToQueue')}
-                    onPress={addToQueue}
+                    icon="puzzle"
+                    label={t('musicItemOptionsPanel.info.source', {
+                        value: item.platform,
+                    })}
+                    trailingIcon="copy"
+                    accessibilityHint={copyHint}
+                    onPress={() => copy(item.platform)}
+                    separatorBefore={!artist && !album}
                 />
-                {source.kind === 'history' ? (
+                <PanelRow
+                    icon="id-card"
+                    label={t('musicItemOptionsPanel.info.id', {
+                        value: item.id,
+                    })}
+                    trailingIcon="copy"
+                    accessibilityHint={copyHint}
+                    onPress={() => copy(item.id)}
+                />
+
+                {/* 移除只动集合成员资格（list-x）；垃圾桶只留给真删文件 */}
+                {removeRow ? (
                     <PanelRow
-                        icon="trash-2"
-                        label={t(
-                            'musicItemOptionsPanel.actions.removeFromHistory',
-                        )}
-                        onPress={removeFromHistory}
-                        danger
-                        separatorBefore
-                    />
-                ) : null}
-                {source.kind === 'localPlaylist' ? (
-                    <PanelRow
-                        icon="trash-2"
-                        label={t(
-                            'musicItemOptionsPanel.actions.removeFromPlaylist',
-                        )}
-                        onPress={removeFromPlaylist}
-                        danger
-                        separatorBefore
-                    />
-                ) : null}
-                {source.kind === 'localLibrary' ? (
-                    <PanelRow
-                        icon="circle-x"
-                        label={t(
-                            'musicItemOptionsPanel.actions.removeFromLibrary',
-                        )}
-                        onPress={removeFromLibrary}
-                        danger
-                        separatorBefore
-                    />
-                ) : null}
-                {source.kind === 'downloaded' ? (
-                    <PanelRow
-                        icon="circle-x"
-                        label={t(
-                            'musicItemOptionsPanel.actions.forgetDownload',
-                        )}
-                        onPress={forgetDownload}
+                        icon="list-x"
+                        label={removeRow.label}
+                        onPress={removeRow.onPress}
                         danger
                         separatorBefore
                     />
@@ -516,7 +509,7 @@ function MusicItemOptionsPanelView({
                         label={t('musicItemOptionsPanel.actions.deleteFile')}
                         onPress={deleteFile}
                         danger
-                        separatorBefore={source.kind === 'generic'}
+                        separatorBefore={!removeRow}
                     />
                 ) : null}
             </ScrollView>
@@ -524,7 +517,10 @@ function MusicItemOptionsPanelView({
     );
 }
 
-/** 单曲「更多」面板：歌曲头（纯展示）+ 无底快捷条 + 动作列表；source 决定删除动作 */
+/**
+ * 单曲「更多」面板：歌曲头（固定）+ 5 格快捷键 + 分段动作列表（快捷键随列表滚动）；
+ * source 决定移除动作，nowPlaying 决定快捷键与投放行
+ */
 export const showMusicItemOptionsPanel = definePanel(MusicItemOptionsPanelView);
 
 const styles = StyleSheet.create({
@@ -544,10 +540,6 @@ const styles = StyleSheet.create({
     },
     headerSub: {
         marginTop: space.xs,
-    },
-    quickbar: {
-        flexDirection: 'row',
-        paddingHorizontal: space.md,
     },
     body: {
         flexGrow: 1,

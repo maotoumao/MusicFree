@@ -721,10 +721,10 @@
         "commentUnsupported": "Comments not supported by this plugin",
         "actions": {
             "favorite": "Favorite",
-            "favorited": "Favorited",
             "addToPlaylist": "Add to playlist",
             "playNext": "Play next",
             "addToQueue": "Add to queue",
+            "addToQueueShort": "Add to queue",
             "viewComment": "View comments",
             "searchLyric": "Search lyrics",
             "editLyric": "Edit lyrics",
@@ -764,7 +764,6 @@
             "denied": "Write permission is needed to delete files."
         },
         "a11y": {
-            "unfavorite": "Unfavorite",
             "copyHint": "Double tap to copy"
         }
     },

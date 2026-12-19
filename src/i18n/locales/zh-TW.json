@@ -682,10 +682,10 @@
         "commentUnsupported": "目前插件不支援評論",
         "actions": {
             "favorite": "收藏",
-            "favorited": "已收藏",
             "addToPlaylist": "新增至歌單",
             "playNext": "下一首播放",
             "addToQueue": "加入播放佇列",
+            "addToQueueShort": "加入佇列",
             "viewComment": "查看評論",
             "searchLyric": "搜尋歌詞",
             "editLyric": "編輯歌詞",
@@ -725,7 +725,6 @@
             "denied": "需要寫入權限才能刪除檔案"
         },
         "a11y": {
-            "unfavorite": "取消收藏",
             "copyHint": "點兩下即可複製"
         }
     },

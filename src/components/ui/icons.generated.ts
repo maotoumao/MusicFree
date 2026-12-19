@@ -62,9 +62,9 @@ import LanguagesIcon from '@/assets/icons/languages.svg';
 import LayoutGridIcon from '@/assets/icons/layout-grid.svg';
 import LinkIcon from '@/assets/icons/link.svg';
 import ListChecksIcon from '@/assets/icons/list-checks.svg';
-import ListEndIcon from '@/assets/icons/list-end.svg';
 import ListMusicIcon from '@/assets/icons/list-music.svg';
-import ListStartIcon from '@/assets/icons/list-start.svg';
+import ListPlusIcon from '@/assets/icons/list-plus.svg';
+import ListXIcon from '@/assets/icons/list-x.svg';
 import LoaderCircleIcon from '@/assets/icons/loader-circle.svg';
 import LocateFixedIcon from '@/assets/icons/locate-fixed.svg';
 import LockKeyholeIcon from '@/assets/icons/lock-keyhole.svg';
@@ -79,6 +79,7 @@ import PaletteIcon from '@/assets/icons/palette.svg';
 import PauseIcon from '@/assets/icons/pause.svg';
 import PencilIcon from '@/assets/icons/pencil.svg';
 import PlayIcon from '@/assets/icons/play.svg';
+import PlayNextIcon from '@/assets/icons/play-next.svg';
 import PlusIcon from '@/assets/icons/plus.svg';
 import PowerIcon from '@/assets/icons/power.svg';
 import PuzzleIcon from '@/assets/icons/puzzle.svg';
@@ -100,6 +101,7 @@ import SlidersVerticalIcon from '@/assets/icons/sliders-vertical.svg';
 import SmartphoneIcon from '@/assets/icons/smartphone.svg';
 import SunIcon from '@/assets/icons/sun.svg';
 import SunMoonIcon from '@/assets/icons/sun-moon.svg';
+import TimerIcon from '@/assets/icons/timer.svg';
 import Trash2Icon from '@/assets/icons/trash-2.svg';
 import TriangleAlertIcon from '@/assets/icons/triangle-alert.svg';
 import TrophyIcon from '@/assets/icons/trophy.svg';
@@ -171,9 +173,9 @@ export type IconName =
     | 'layout-grid'
     | 'link'
     | 'list-checks'
-    | 'list-end'
     | 'list-music'
-    | 'list-start'
+    | 'list-plus'
+    | 'list-x'
     | 'loader-circle'
     | 'locate-fixed'
     | 'lock-keyhole'
@@ -188,6 +190,7 @@ export type IconName =
     | 'pause'
     | 'pencil'
     | 'play'
+    | 'play-next'
     | 'plus'
     | 'power'
     | 'puzzle'
@@ -209,6 +212,7 @@ export type IconName =
     | 'smartphone'
     | 'sun'
     | 'sun-moon'
+    | 'timer'
     | 'trash-2'
     | 'triangle-alert'
     | 'trophy'
@@ -280,9 +284,9 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     'layout-grid': LayoutGridIcon,
     link: LinkIcon,
     'list-checks': ListChecksIcon,
-    'list-end': ListEndIcon,
     'list-music': ListMusicIcon,
-    'list-start': ListStartIcon,
+    'list-plus': ListPlusIcon,
+    'list-x': ListXIcon,
     'loader-circle': LoaderCircleIcon,
     'locate-fixed': LocateFixedIcon,
     'lock-keyhole': LockKeyholeIcon,
@@ -297,6 +301,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     pause: PauseIcon,
     pencil: PencilIcon,
     play: PlayIcon,
+    'play-next': PlayNextIcon,
     plus: PlusIcon,
     power: PowerIcon,
     puzzle: PuzzleIcon,
@@ -318,6 +323,7 @@ export const iconMap: Record<IconName, FC<SvgProps>> = {
     smartphone: SmartphoneIcon,
     sun: SunIcon,
     'sun-moon': SunMoonIcon,
+    timer: TimerIcon,
     'trash-2': Trash2Icon,
     'triangle-alert': TriangleAlertIcon,
     trophy: TrophyIcon,

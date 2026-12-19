@@ -232,7 +232,7 @@ export const NowPlayingToolsMenu = memo(function NowPlayingToolsMenuBase() {
                     showMusicItemOptionsPanel({
                         item: live,
                         source: { kind: 'generic' },
-                        showPlaybackRate: eqAvailable,
+                        nowPlaying: true,
                     });
                 }
             },
