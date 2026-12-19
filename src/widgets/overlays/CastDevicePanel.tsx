@@ -471,6 +471,8 @@ const styles = StyleSheet.create({
     },
     volumeSlider: {
         flex: 1,
+        // 拇指圆心落在轨道端点、半个拇指伸出轨道：两侧再让出一点，拖到头时不贴图标
+        marginHorizontal: space.sm,
     },
     banner: {
         marginHorizontal: space.lg,

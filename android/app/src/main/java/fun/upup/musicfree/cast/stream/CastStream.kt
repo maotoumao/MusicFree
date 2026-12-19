@@ -35,6 +35,9 @@ internal class CastStream(
     /** 一段已发出的写入方数据：会话帧 [sStart, sEnd) 对应写入帧 [wStart, wEnd) */
     private class Segment(val sStart: Long, var sEnd: Long, val wStart: Double, var wEnd: Double)
 
+    /** 推流增益（0..1）：设备不认 SetVolume 时由会话设，写入方在转换时乘上 */
+    @Volatile var gain = 1f
+
     private val lock = Any()
     private val queue = ArrayDeque<Chunk>()
     private var queuedFrames = 0L

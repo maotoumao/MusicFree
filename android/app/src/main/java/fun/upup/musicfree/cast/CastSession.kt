@@ -113,8 +113,8 @@ internal class CastSession(
     private var transportState = ""
     private val latencySamples = ArrayDeque<Long>()
 
-    @Volatile var remoteVolume = -1
-        private set
+    private val volume = CastVolume({ stream.gain = it }, diag::log)
+    val remoteVolume: Int get() = volume.value
 
     /** 上报给 JS 的总延迟（提前量 + 实测设备延迟），-1 = 还没测出；一个会话里只从 -1 变一次 */
     @Volatile var reportedLatencyMs = -1
@@ -125,9 +125,6 @@ internal class CastSession(
     private var soapFailSince = 0L
     @Volatile private var watchTask: ScheduledFuture<*>? = null
     @Volatile private var deadlineTask: ScheduledFuture<*>? = null
-
-    /** 最近一次 setVolume 的时刻（nanoTime，0 = 没设过）：之后一小段时间里轮询读到的音量不回写 */
-    @Volatile private var volumeSetAt = 0L
 
     /** 暂停后恢复时记下的流 token（null = 不在核对）；另三个是恢复那一刻的取流次数、已发位置与断开起点，见 [checkResume] */
     @Volatile private var resumeToken: String? = null
@@ -421,16 +418,13 @@ internal class CastSession(
                 .also { reachable = true }
         }
         sampleLatency(rel, clockMs, wallMs)
-        device.renderingControl?.let { rc ->
+        device.renderingControl?.takeIf { !volume.usingStreamGain }?.let { rc ->
             // 每轮都读：设备实体按键也会改音量
             val issued = System.nanoTime()
-            val v = soapOrNull {
+            soapOrNull {
                 UpnpSoap.call(rc, UpnpDevice.RENDERING_CONTROL, "GetVolume", listOf("InstanceID" to "0", "Channel" to "Master"))["CurrentVolume"]
                     .also { reachable = true }?.toIntOrNull()
-            }
-            // setVolume 之后一小段时间里读到的多半是旧值（请求在途或设备还没生效），不回写，免得滑条回弹、连按丢步
-            val setAt = volumeSetAt
-            if (v != null && (setAt == 0L || issued - setAt > VOLUME_HOLD_MS * 1_000_000)) remoteVolume = v.coerceIn(0, 100)
+            }?.let { volume.onRead(it, issued) }
         }
         if (reachable) soapFailSince = 0
         if (soapFailSince != 0L && System.nanoTime() - soapFailSince >= LOST_MS * 1_000_000) {
@@ -484,29 +478,33 @@ internal class CastSession(
         null
     }
 
-    /** io 线程：设远端音量（先记下目标值，连续按音量键时以它为基准） */
-    fun setVolume(volume: Int, done: (Throwable?) -> Unit) {
+    /** 调用方线程（JS / 音量键）：设远端音量，SOAP 排到 io 线程发（先记下目标值，连续按音量键时以它为基准） */
+    fun setVolume(target: Int, done: (Throwable?) -> Unit) {
         val rc = device.renderingControl
         if (rc == null || !remoteStarted) return done(CastFailure(CastCode.NOT_READY, "volume not available"))
-        val v = volume.coerceIn(0, 100)
-        remoteVolume = v
-        volumeSetAt = System.nanoTime()
+        val v = volume.set(target)
         host.onChanged(this)
+        // 设备不认 SetVolume：已改推流增益，不再发
+        if (v == null) return done(null)
         val task = Runnable {
-            // 会话已释放：排着的请求直接结算，不发 SOAP、不让 Promise 悬着
-            if (!alive()) return@Runnable done(CastFailure(CastCode.NOT_READY, "session ended"))
-            done(
-                runCatching {
+            val error = when {
+                // 会话已释放：排着的请求直接结算，不发 SOAP、不让 Promise 悬着
+                !alive() -> CastFailure(CastCode.NOT_READY, "session ended")
+                else -> runCatching {
                     UpnpSoap.call(rc, UpnpDevice.RENDERING_CONTROL, "SetVolume", listOf(
                         "InstanceID" to "0", "Channel" to "Master", "DesiredVolume" to v.toString(),
                     ))
                     Unit
-                }.exceptionOrNull()?.also { diag.log("SetVolume failed: $it") },
-            )
+                }.exceptionOrNull()?.also { diag.log("SetVolume failed: $it") }
+            }
+            // 设备应答了（成功或明确拒绝）才核对；网络失败、会话已释放不算
+            volume.sent(checkable = error == null || CastRules.isDeviceRejection(error))
+            done(error)
         }
         try {
             io.execute(task)
         } catch (e: RejectedExecutionException) {
+            volume.sent(checkable = false)
             done(CastFailure(CastCode.NOT_READY, "session ended"))
         }
     }
@@ -588,8 +586,5 @@ internal class CastSession(
 
         /** 恢复后原连接断开、等设备自己重新来取的宽限 */
         const val RESUME_REGET_GRACE_MS = 2000L
-
-        /** setVolume 之后忽略轮询音量的时长 */
-        const val VOLUME_HOLD_MS = 1500L
     }
 }
