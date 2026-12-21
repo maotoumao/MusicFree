@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 变更
+
+- 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
+
+### Changed
+
+- Clearer message when mobile data playback is off, with a button to open Settings (#784)
+
 ## [1.0.2] - 2026-12-20
 
 ### 新增

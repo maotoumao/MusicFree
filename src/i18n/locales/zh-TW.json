@@ -25,6 +25,7 @@
         "retry": "重試",
         "back": "返回",
         "managePlugins": "管理插件",
+        "openSettings": "去設定",
         "countUnit": {
             "thousand": "{value}千",
             "tenThousand": "{value}萬",
@@ -158,7 +159,7 @@
         "operationFailed": "操作失敗",
         "playback": {
             "invalidItem": "無法播放此歌曲",
-            "cellularBlocked": "已關閉行動網路播放",
+            "cellularBlocked": "已關閉行動網路播放，可在設定中開啟",
             "localFileUnavailable": "無法播放。若找不到檔案，可在「本機音樂」重新掃描。也可能是格式不支援或檔案損毀。"
         },
         "download": {
