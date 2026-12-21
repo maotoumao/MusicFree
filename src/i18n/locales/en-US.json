@@ -25,6 +25,7 @@
         "retry": "Retry",
         "back": "Back",
         "managePlugins": "Manage Plugins",
+        "openSettings": "Open settings",
         "countUnit": {
             "thousand": "{value}K",
             "tenThousand": "{value}0K",
@@ -159,7 +160,7 @@
         "operationFailed": "Operation failed",
         "playback": {
             "invalidItem": "This song can’t be played",
-            "cellularBlocked": "Playback over mobile data is turned off",
+            "cellularBlocked": "Mobile data playback is off",
             "localFileUnavailable": "Can't play. If the file is missing, rescan in Local Music. It may also be damaged or in an unsupported format."
         },
         "download": {

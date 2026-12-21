@@ -2,7 +2,7 @@
  * 启动序列：装配 container，再执行 pluginManager 和 player 的 setup
  * 同步装配与主题恢复在首次渲染前完成；异步 setup 不阻塞首屏，插件列表由 pluginsAtom 反应式更新
  */
-import { showToast } from '@/components/overlay';
+import { dismissToast, showToast } from '@/components/overlay';
 import { appWidget } from '@/core/appWidget';
 import { audioEffect } from '@/core/audioEffect';
 import { cast } from '@/core/cast';
@@ -19,6 +19,7 @@ import { pluginManager } from '@/core/plugin';
 import { sessionLyric } from '@/core/sessionLyric';
 import { sleepTimer } from '@/core/sleepTimer';
 import { t } from '@/i18n';
+import { navigationRef } from '@/infra/navigation';
 import { isLocalPlatform } from '@/utils/media';
 
 import { assembleContainer } from '../container';
@@ -40,9 +41,21 @@ import type { PlainKey } from '@/i18n';
 /** 需要向用户 toast 的播放错误码 → 文案 key；未列入的 code 不弹（内部 / 非用户可感知） */
 const PLAYBACK_ERROR_TOAST: Partial<Record<PlayerErrorCode, PlainKey>> = {
     invalidItem: 'feedback.playback.invalidItem',
-    cellularBlocked: 'feedback.playback.cellularBlocked',
+    // 流量闸 cellularBlocked 带「去设置」按钮，单独弹，见 subscribeError
     // 拉源失败 sourceUnavailable：在线平台暂不提示（渠道仍上报，待合适 UI 再定）；本地平台见 subscribeError
 };
+
+/** 带「去设置」按钮的流量闸提示要多留一会儿，给用户读完再点的时间 */
+const CELLULAR_TOAST_DURATION = 4000;
+/** 当前那条流量闸提示：带按钮的 toast 不去重，连续切歌被拦时先关旧的，屏上只留一条 */
+let cellularToastId: string | undefined;
+
+/** 打开 App 设置页（手机 / 平板竖屏上「使用移动网络播放」在首个分区）；导航树还没就绪就不跳 */
+function openSettings(): void {
+    if (navigationRef.isReady()) {
+        navigationRef.navigate('Settings');
+    }
+}
 
 /** 启动首步：由 index.js 调；同步装配 + 异步启动，不 await 于渲染 */
 export async function bootstrap(): Promise<void> {
@@ -69,7 +82,23 @@ export async function bootstrap(): Promise<void> {
             isLocalPlatform(error.item.platform)
                 ? 'feedback.playback.localFileUnavailable'
                 : PLAYBACK_ERROR_TOAST[error.code];
-        if (messageKey) {
+        if (error.code === 'cellularBlocked') {
+            // 流量闸是用户自己能改的设置：直接给个去设置页的入口
+            if (cellularToastId) {
+                dismissToast(cellularToastId);
+            }
+            cellularToastId = showToast(
+                t('feedback.playback.cellularBlocked'),
+                {
+                    type: 'error',
+                    duration: CELLULAR_TOAST_DURATION,
+                    action: {
+                        label: t('common.openSettings'),
+                        onPress: openSettings,
+                    },
+                },
+            );
+        } else if (messageKey) {
             showToast(t(messageKey), { type: 'error' });
         }
     });
