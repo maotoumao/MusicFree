@@ -144,6 +144,8 @@ export interface ConfigSchema {
         presetId?: string;
         knobs?: Record<string, Record<string, number>>;
     };
+    /** 音量提升（dB，0 = 关闭）；不进备份：合适的值取决于设备和耳机，恢复到别的设备上可能突然变响 */
+    'audioEffect.boost': number;
     /**
      * 已安装音效包索引（缓存，可由 fx/packs/ 原文件重建）；形状见 core/audioEffect 的 InstalledPack
      * 不进备份：包的 IR 原文件不随设置走（设计 §6.4 知情欠账）
@@ -246,7 +248,7 @@ export const configDefaults: Partial<ConfigSchema> = {
     'sessionLyric.enabled': false,
     // audioEffect.eqEnabled 默认关；eqGains/eqPreset 不列默认 → 读回 undefined，setup 按设备段数拉平并落库
     'audioEffect.eqEnabled': false,
-    // audioEffect.eq / effect / packs 不列默认：读回 undefined 时由 core/audioEffect 回落平直 / 无 / 重建
+    // audioEffect.eq / effect / boost / packs 不列默认：读回 undefined 时由 core/audioEffect 回落平直 / 无 / 0 / 重建
     // 睡眠场景里几分钟误差无代价、被切醒有，故默认不中断歌曲
     // lastCustomMinutes 不列默认 → 未用过自定义时读回 undefined，面板不显示「上次」
     'sleepTimer.waitForCurrentEnd': true,
@@ -380,6 +382,7 @@ export const configRules = {
                         isRecord(knobs) &&
                         Object.values(knobs).every(isFiniteNumber),
                 ))),
+    'audioEffect.boost': isFiniteNumber,
     'audioEffect.packs': (
         value: unknown,
     ): value is ConfigSchema['audioEffect.packs'] => Array.isArray(value),

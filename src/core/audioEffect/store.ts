@@ -1,6 +1,6 @@
 /**
  * 音效模块运行时反应式态（jotai atoms，AudioEffect 类是唯一 writer）
- * eq / effect / packs 是持久化选择的反应式镜像；拖动中（preview）只改 atom、松手才落库
+ * eq / effect / volumeBoost / packs 是持久化选择的反应式镜像；拖动中（preview）只改 atom、松手才落库
  * catalog 由已安装包派生（内置预设 + 包内预设）；chain 由选择与目录派生（发给原生的整链）
  */
 import { atom } from 'jotai';
@@ -36,6 +36,9 @@ const eqBandGainAtoms = GRAPHIC_EQ.freqs.map((_, i) =>
 /** 音效槽选择 */
 const effectStateAtom = atom<EffectState>({ knobs: {} });
 
+/** 音量提升（dB）；与均衡、音效无关，切预设不变 */
+const volumeBoostAtom = atom(0);
+
 const currentEffectIdAtom = atom(get => get(effectStateAtom).presetId ?? null);
 
 /** 已安装音效包 */
@@ -50,7 +53,7 @@ const catalogAtom = atom(get =>
 );
 
 /**
- * 当前选择组出来的整链（派生）：均衡与音效都不做实际处理（如「原声」+「无」）时是关态链
+ * 当前选择组出来的整链（派生）：均衡与音效都不做实际处理（如「原声」+「无」）、音量提升为 0 时是关态链
  * （只有共用余量 _sharedHeadroom）= 音效关闭；拖动中跟着 atom 变；原生同步与界面的「是否生效」（isEffectActive）共用这一份
  */
 const chainAtom = atom(get => {
@@ -59,7 +62,11 @@ const chainAtom = atom(get => {
         get(builtinEffectsAtom).map(e => [e.id, builtinPeakGainDb(e)]),
     );
     return composeChain(
-        { eq: get(eqStateAtom), effect: get(effectStateAtom) },
+        {
+            eq: get(eqStateAtom),
+            effect: get(effectStateAtom),
+            volumeBoostDb: get(volumeBoostAtom),
+        },
         id => catalog.presets.get(id),
         builtinId => peaks.get(builtinId) ?? 0,
     );
@@ -84,4 +91,5 @@ export {
     eqStateAtom,
     installedPacksAtom,
     pendingImportAtom,
+    volumeBoostAtom,
 };

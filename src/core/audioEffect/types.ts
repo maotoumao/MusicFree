@@ -224,6 +224,11 @@ interface IAudioEffect {
     /** 当前音效的旋钮恢复默认 */
     resetKnobs(): void;
 
+    /** 拖动音量提升（dB，夹到 VOLUME_BOOST、取整）：实时生效、不落库 */
+    previewVolumeBoost(db: number): void;
+    /** 拖动结束：落库 */
+    commitVolumeBoost(db: number): void;
+
     /**
      * 导入第一步：解析文件（.mfeffect，或 Equalizer APO 参数文本），返回待确认的摘要；不改动已安装的包
      * @param uri file:// / content:// / 裸路径

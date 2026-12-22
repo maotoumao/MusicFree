@@ -483,8 +483,12 @@
     },
     "currentEffectBar": {
         "noneTitle": "无附加音效",
-        "noneHint": "仅应用均衡器设置。",
         "adjust": "调节"
+    },
+    "volumeBoostRow": {
+        "title": "音量提升",
+        "hint": "音量小的歌更响，原本就响的变化不大",
+        "summary": "音量 {value}"
     },
     "audioEffectQuickPanel": {
         "equalizer": "均衡器",
