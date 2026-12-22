@@ -337,10 +337,12 @@
             "middle": "Middle",
             "bottom": "Bottom"
         },
-        "positionFine": "Fine tune",
+        "positionFine": "Vertical adjustment",
+        "positionX": "Horizontal position",
         "fontSize": "Font size",
         "textColor": "Text color",
-        "backgroundOpacity": "Background opacity"
+        "backgroundOpacity": "Background opacity",
+        "textShadow": "Text shadow"
     },
     "playbackNotification": {
         "favorite": "Add to favorites",

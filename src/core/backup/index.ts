@@ -229,6 +229,7 @@ const SETTINGS_WHITELIST: readonly Exclude<
     'floatingLyric.desktop.locked',
     'floatingLyric.statusBar.fontSize',
     'floatingLyric.statusBar.backgroundOpacity',
+    'floatingLyric.statusBar.textShadow',
     'audioEffect.eq',
     'audioEffect.effect',
 ];
