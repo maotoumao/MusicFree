@@ -27,6 +27,34 @@ NSString *declaredCharset(NSString *contentType) {
     return match ? [contentType substringWithRange:[match rangeAtIndex:1]] : nil;
 }
 
+/// 换成与浏览器一致的实际编码
+std::string canonicalCharset(NSString *declared) {
+    static NSDictionary<NSString *, NSString *> *aliases = @{
+        // 标 gb2312 的内容常含 GBK 才有的字
+        @"gb2312" : @"GB18030",
+        // iconv 的 Shift_JIS 把反斜杠和波浪号换成别的字
+        @"shift_jis" : @"CP932",
+        @"sjis" : @"CP932",
+    };
+    return (aliases[declared.lowercaseString] ?: declared).UTF8String;
+}
+
+/// iconv 放过了超出 Unicode 范围的序列，JS 引擎会从那里截断整段文本：换成 U+FFFD
+void replaceOutOfRange(Bytes &text) {
+    size_t to = 0;
+    for (size_t i = 0; i < text.size();) {
+        uint8_t lead = text[i];
+        bool isBad = lead > 0xF4 || (lead == 0xF4 && i + 1 < text.size() && text[i + 1] > 0x8F);
+        if (!isBad) {
+            text[to++] = text[i++];
+            continue;
+        }
+        for (i++; i < text.size() && (text[i] & 0xC0) == 0x80; i++) {}
+        for (uint8_t byte : {0xEF, 0xBF, 0xBD}) text[to++] = byte;
+    }
+    text.resize(to);
+}
+
 } // namespace
 
 BytesPtr decodeAsUtf8(BytesPtr bytes, NSString *contentType) {
@@ -46,12 +74,13 @@ BytesPtr decodeAsUtf8(BytesPtr bytes, NSString *contentType) {
         skip = 2;
         charset = "UTF-16LE";
     } else if (NSString *declared = declaredCharset(contentType)) {
-        // 标 gb2312 的内容常含 GBK 才有的字，浏览器也按 GBK 解
-        BOOL isGb = [declared caseInsensitiveCompare:@"gb2312"] == NSOrderedSame;
-        charset = isGb ? "GB18030" : declared.UTF8String;
+        charset = canonicalCharset(declared);
     }
     iconv_t converter = charset.empty() ? (iconv_t)-1 : iconv_open("UTF-8", charset.c_str());
-    if (converter == (iconv_t)-1) converter = iconv_open("UTF-8", "UTF-8");
+    if (converter == (iconv_t)-1) {
+        charset = "UTF-8";
+        converter = iconv_open("UTF-8", "UTF-8");
+    }
     if (converter == (iconv_t)-1) return bytes;
     // 遇到坏字节跳过多少：UTF-16 要按两个字节对齐，否则后面全错
     const size_t unit = strncasecmp(charset.c_str(), "utf-16", 6) == 0 ? 2 : 1;
@@ -77,5 +106,6 @@ BytesPtr decodeAsUtf8(BytesPtr bytes, NSString *contentType) {
         left -= bad;
     }
     iconv_close(converter);
+    replaceOutOfRange(*output);
     return output;
 }

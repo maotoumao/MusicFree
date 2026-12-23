@@ -13,7 +13,7 @@ constexpr NSInteger kMaxRedirects = 20;
 NSString *encodeIllegal(NSString *text) {
     static NSCharacterSet *legal = [NSCharacterSet
         characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#@!$&'()*+,;=%"];
-    NSString *encoded = [text stringByAddingPercentEncodingWithAllowedCharacters:legal];
+    NSString *encoded = [text stringByAddingPercentEncodingWithAllowedCharacters:legal] ?: text;
     static NSRegularExpression *strayPercent =
         [NSRegularExpression regularExpressionWithPattern:@"%(?![0-9A-Fa-f]{2})" options:0 error:nil];
     return [strayPercent stringByReplacingMatchesInString:encoded
@@ -24,10 +24,14 @@ NSString *encodeIllegal(NSString *text) {
 
 NSURL *parseHttpUrl(NSString *text, NSURL *base) {
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    // 中文域名、IPv6 交给系统解析；不行再把不合法的字符编码后重试
-    NSURL *url = [NSURL URLWithString:trimmed relativeToURL:base]
-        ?: [NSURL URLWithString:encodeIllegal(trimmed) relativeToURL:base];
-    url = url.absoluteURL;
+    // 主机部分（中文域名、IPv6）交给系统；后面的自己编码：系统遇到不合法的字符会把已有的 %XX 再编码一遍
+    static NSRegularExpression *origin = [NSRegularExpression regularExpressionWithPattern:@"^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^/?#]*"
+                                                                                   options:0
+                                                                                     error:nil];
+    NSRange head = [origin rangeOfFirstMatchInString:trimmed options:0 range:NSMakeRange(0, trimmed.length)];
+    NSUInteger split = head.location == NSNotFound ? 0 : NSMaxRange(head);
+    NSString *encoded = [[trimmed substringToIndex:split] stringByAppendingString:encodeIllegal([trimmed substringFromIndex:split])];
+    NSURL *url = [NSURL URLWithString:encoded relativeToURL:base].absoluteURL;
     NSString *scheme = url.scheme.lowercaseString;
     BOOL isHttp = [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
     return isHttp && url.host.length ? url : nil;
@@ -52,6 +56,12 @@ BOOL isSameSite(NSURL *a, NSURL *b) {
 NSString *headerText(NSString *value) {
     NSData *raw = [value dataUsingEncoding:NSISOLatin1StringEncoding];
     return (raw ? [[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding] : nil) ?: value;
+}
+
+/// headerText 的反向：系统按 Latin-1 发请求头，遇到别的字符就从那里截断
+static NSString *utf8Header(NSString *text) {
+    NSData *raw = [text dataUsingEncoding:NSUTF8StringEncoding];
+    return (raw ? [[NSString alloc] initWithData:raw encoding:NSISOLatin1StringEncoding] : nil) ?: text;
 }
 
 @implementation PluginRequestHops {
@@ -87,7 +97,7 @@ NSString *headerText(NSString *value) {
         // 压缩和长度由系统定
         BOOL isOurs = [key caseInsensitiveCompare:@"accept-encoding"] == NSOrderedSame ||
             [key caseInsensitiveCompare:@"content-length"] == NSOrderedSame;
-        if (key.length && !isOurs) [_next setValue:text forHTTPHeaderField:key];
+        if (key.length && !isOurs) [_next setValue:utf8Header(text) forHTTPHeaderField:key];
     }
     if (![_next valueForHTTPHeaderField:@"User-Agent"]) {
         NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];

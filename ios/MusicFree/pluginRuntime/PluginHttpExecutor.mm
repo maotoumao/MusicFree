@@ -70,13 +70,15 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
     NSURLSessionDataTask *task;
     NSHTTPURLResponse *response;
     BytesPtr body;
+    /// 下一跳的主机，排队时反复比对，先算好
+    NSString *nextHost;
     /// 正占着这个主机的一个并发名额
     NSString *host;
     BOOL begun;
     BOOL redirecting;
     BOOL finished;
     BOOL wantsLarge;
-    /// 等小额度时先不答复系统，任务就停在响应头这一步
+    /// 等额度时先不答复系统，任务就停在响应头这一步
     void (^answer)(NSURLSessionResponseDisposition);
     BOOL holdsSmall;
     BOOL holdsLarge;
@@ -160,6 +162,7 @@ struct Quota {
 - (void)invalidate {
     dispatch_async(_queue, ^{
         self->_deliver = nullptr;
+        self->_grants.clear();
         [self dropWhere:^BOOL(PluginRequestTask *) {
             return YES;
         }];
@@ -244,6 +247,7 @@ struct Quota {
 }
 
 - (void)enqueue:(PluginRequestTask *)task {
+    task->nextHost = task->hops.current.URL.host.lowercaseString;
     [_waiting addObject:task];
     [self promote];
 }
@@ -252,7 +256,7 @@ struct Quota {
 - (void)promote {
     for (PluginRequestTask *task in _waiting.copy) {
         if (_running.count >= kMaxRequests) return;
-        NSString *host = task->hops.current.URL.host.lowercaseString;
+        NSString *host = task->nextHost;
         if ([_hosts countForObject:host] >= kMaxPerHost) continue;
         [_waiting removeObject:task];
         [_hosts addObject:host];
@@ -322,6 +326,16 @@ struct Quota {
 - (void)holdSmall:(PluginRequestTask *)task {
     if (!task) return;
     task->holdsSmall = YES;
+    // 已知会超过基础额度的先拿到大额度再开始收：收到一半再停，已到的数据拦不住
+    if (!task->isHead && task->response.expectedContentLength > (long long)kSmallBytes) {
+        task->wantsLarge = YES;
+        if (!_large.acquire(task)) return;
+        task->holdsLarge = YES;
+    }
+    [self proceed:task];
+}
+
+- (void)proceed:(PluginRequestTask *)task {
     task->answer(NSURLSessionResponseAllow);
     task->answer = nil;
 }
@@ -329,7 +343,9 @@ struct Quota {
 - (void)holdLarge:(PluginRequestTask *)task {
     if (!task) return;
     task->holdsLarge = YES;
-    if (task->finished)
+    if (task->answer)
+        [self proceed:task];
+    else if (task->finished)
         [self deliver:task];
     else
         [task->task resume];
@@ -339,8 +355,10 @@ struct Quota {
     NSMutableArray<PluginRequestTask *> *dropped = [NSMutableArray array];
     for (PluginRequestTask *task in _tasks.allValues)
         if (matches(task)) [dropped addObject:task];
-    // 先全部撤下来，不然取消前一个让出的名额会被它们用掉
+    // 先全部撤下来，不然取消前一个让出的名额和额度会被它们用掉
     [_waiting removeObjectsInArray:dropped];
+    [_small.waiters removeObjectsInArray:dropped];
+    [_large.waiters removeObjectsInArray:dropped];
     for (PluginRequestTask *task in dropped) [self drop:task];
 }
 
@@ -430,6 +448,8 @@ struct Quota {
     PluginRequestTask *task = _running[@(dataTask.taskIdentifier)];
     NSHTTPURLResponse *http = cast<NSHTTPURLResponse>(response);
     if (!task || !http) return completionHandler(NSURLSessionResponseCancel);
+    // multipart/x-mixed-replace 每一段都会再来一次：只认第一次，不能重复占额度
+    if (task->response) return completionHandler(NSURLSessionResponseAllow);
     task->response = http;
     switch ([task->hops advance:http]) {
         case PluginHopTooMany:
