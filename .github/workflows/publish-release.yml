@@ -291,9 +291,12 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG#v}"
-          # 兼容 Keep a Changelog 的 "## [1.0.0-beta.4] - YYYY-MM-DD" 与无括号的 "## 1.0.0-beta.4"
+          # 预发布不归档 changelog，说明取 Unreleased 的全部内容
+          heading=$version
+          if [ "$PRERELEASE" = "true" ]; then heading=Unreleased; fi
+          # 兼容 Keep a Changelog 的 "## [1.0.0] - YYYY-MM-DD" 与无括号的 "## 1.0.0"
           # 使用字面量前缀匹配，避免版本中的 "-" / "." / "+" 触发正则元字符问题
-          notes=$(awk -v h1="## [${version}]" -v h2="## ${version}" '
+          notes=$(awk -v h1="## [${heading}]" -v h2="## ${heading}" '
             # CRLF 的 CHANGELOG 先去掉行尾 \r，否则标题与围栏都匹配不上
             { sub(/\r$/, "") }
             # 代码块内的行不当作标题：同字符、不短于开围栏的围栏才闭合
@@ -323,7 +326,7 @@ jobs:
             echo "----"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No changelog.md section found for ${version}; will fall back to auto-generated notes."
+            echo "No changelog.md section found for ${heading}; will fall back to auto-generated notes."
           fi
 
       - name: Require changelog section for stable releases

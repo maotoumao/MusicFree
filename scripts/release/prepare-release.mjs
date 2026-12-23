@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// 发布新版本：校验版本号，把 changelog 里 Unreleased 的内容归到新版本标题下。版本号由工作流用 npm version 改。
+// 发布新版本：校验版本号，正式版把 changelog 里 Unreleased 的内容归到新版本标题下，预发布不改 changelog。版本号由工作流用 npm version 改。
 // 用法：node scripts/release/prepare-release.mjs --version 1.0.2 --changelog changelog.md --package package.json --date 2026-12-05
 // 正式版的 Unreleased 缺英文条目、没有面向用户的条目、条目过长时只输出 ::warning::，不拦。
-// 退出码：0 已改写 changelog；4 package.json 已是这个版本（上次已准备好，直接沿用）；1 输入不合法。
+// 退出码：0 已准备好（正式版已改写 changelog）；4 package.json 已是这个版本（上次已准备好，直接沿用）；1 输入不合法。
 // 两种标题写法都认，按仓库原有习惯改写：
 //   "## [Unreleased]"（手机版）：保留空的 Unreleased，在它下面插入 "## [1.0.2] - 日期"；
 //   "## Unreleased"（桌面版）：把标题原地改成 "## 1.0.2 - 日期"。
@@ -73,27 +73,24 @@ export function releaseWarnings(text) {
 }
 
 /**
- * 把 Unreleased 的内容归到新版本下，返回新的 changelog 文本。
+ * 正式版：把 Unreleased 的内容归到新版本下，返回新的 changelog 文本。
  * 正式版要求 Unreleased 至少有一条条目（面向用户的或「开发者」小节的，与 build-version-manifest.mjs 同一口径）；
- * 预发布允许没有条目、甚至没有 Unreleased 标题，这时原样返回（发布时用 GitHub 自动生成的说明）。
+ * 预发布原样返回：条目一直留在 Unreleased，正式版才包含各个预发布的全部改动。
  */
 export function releaseChangelog(text, version, date) {
     if (hasSection(text, version)) {
         throw new InputError(`changelog 已有 ${version} 的小节`);
     }
+    if (isPrereleaseVersion(version)) {
+        return text;
+    }
     const lines = text.split('\n');
     const { start, end } = unreleasedRange(lines);
     if (start === -1) {
-        if (isPrereleaseVersion(version)) {
-            return text;
-        }
         throw new InputError('changelog 里没有 "## [Unreleased]" 或 "## Unreleased" 标题');
     }
     const notes = lines.slice(start + 1, end).join('\n');
     if (changeLogFromNotes(notes).length === 0 && changeLogFromNotes(notes, 'dev').length === 0) {
-        if (isPrereleaseVersion(version)) {
-            return text;
-        }
         throw new InputError('changelog 的 Unreleased 里没有条目，正式版需要先写更新内容');
     }
     const eol = lines[start].endsWith('\r') ? '\r' : '';

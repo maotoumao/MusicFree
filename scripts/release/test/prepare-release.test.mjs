@@ -62,14 +62,19 @@ test('keeps CRLF line endings', () => {
 test('stable release needs an entry under Unreleased; headings and separators do not count', () => {
     const headingOnly = PLAIN.replace('- 新功能。\n', '');
     assert.throws(() => releaseChangelog(headingOnly, '1.0.2', DATE), /没有条目/);
-    // 预发布允许没有条目，原样返回
-    assert.equal(releaseChangelog(headingOnly, '1.1.0-beta.1', DATE), headingOnly);
 });
 
-test('prerelease without an Unreleased heading leaves the changelog as is', () => {
-    const released = releaseChangelog(PLAIN, '1.1.0-beta.1', DATE);
-    assert.equal(releaseChangelog(released, '1.1.0-beta.2', DATE), released);
-    assert.throws(() => releaseChangelog(released, '1.1.0', DATE), /没有/);
+test('预发布不改 changelog，正式版归档全部条目', () => {
+    for (const text of [BRACKETED, PLAIN]) {
+        const beta1 = releaseChangelog(text, '1.1.0-beta.1', DATE);
+        assert.equal(beta1, text);
+        const beta2 = releaseChangelog(beta1.replace(/^- .*$/m, '$&\n- beta 之后新加的。'), '1.1.0-beta.2', DATE);
+        const section = releaseChangelog(beta2, '1.1.0', DATE).split(/^## /m).find(s => /^\[?1\.1\.0\]? /.test(s));
+        assert.match(section, /修了一个问题|新功能/);
+        assert.match(section, /beta 之后新加的/);
+    }
+    // 没有条目、没有 Unreleased 标题也能发预发布
+    assert.equal(releaseChangelog('# x\n', '1.1.0-beta.1', DATE), '# x\n');
 });
 
 test('rejects a version that already has a section, or a missing Unreleased heading', () => {
@@ -112,6 +117,7 @@ test('cli: newer version rewrites the changelog', () => {
 
 test('cli: same version with a section is already prepared (exit 4), without a section fails', () => {
     assert.equal(runCli('1.0.1', '1.0.1', BRACKETED).status, 4);
+    assert.equal(runCli('1.1.0-beta.1', '1.1.0-beta.1', BRACKETED).status, 4);
     assert.equal(runCli('1.0.2', '1.0.2', BRACKETED).status, 1);
 });
 
