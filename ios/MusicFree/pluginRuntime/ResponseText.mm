@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <iconv.h>
+#include <strings.h>
 
 using musicfree::pluginrt::Bytes;
 using musicfree::pluginrt::BytesPtr;
@@ -51,6 +52,9 @@ BytesPtr decodeAsUtf8(BytesPtr bytes, NSString *contentType) {
     }
     iconv_t converter = charset.empty() ? (iconv_t)-1 : iconv_open("UTF-8", charset.c_str());
     if (converter == (iconv_t)-1) converter = iconv_open("UTF-8", "UTF-8");
+    if (converter == (iconv_t)-1) return bytes;
+    // 遇到坏字节跳过多少：UTF-16 要按两个字节对齐，否则后面全错
+    const size_t unit = strncasecmp(charset.c_str(), "utf-16", 6) == 0 ? 2 : 1;
 
     auto output = std::make_shared<Bytes>();
     output->reserve(input.size() - skip);
@@ -64,11 +68,11 @@ BytesPtr decodeAsUtf8(BytesPtr bytes, NSString *contentType) {
         // 后面 insert 会覆盖 errno
         int error = result == (size_t)-1 ? errno : 0;
         output->insert(output->end(), buffer, reinterpret_cast<uint8_t *>(to));
-        if (error != EILSEQ && error != EINVAL) continue;
+        if (!error || error == E2BIG) continue;
         const uint8_t replacement[] = {0xEF, 0xBF, 0xBD};
         output->insert(output->end(), replacement, replacement + sizeof(replacement));
         // 末尾不完整的字符整个算一个
-        size_t bad = error == EINVAL ? left : 1;
+        size_t bad = error == EILSEQ ? std::min(unit, left) : left;
         from += bad;
         left -= bad;
     }

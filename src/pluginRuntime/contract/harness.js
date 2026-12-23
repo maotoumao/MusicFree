@@ -10,6 +10,8 @@ var contractHost = (function () {
     var deliver = null;
     var cid = 0;
     var igen = 0;
+    // 有的用例会改写 JSON
+    var { parse } = JSON;
 
     // 等微任务排空：用例里的 Promise 链都不长
     async function flush() {
@@ -34,7 +36,7 @@ var contractHost = (function () {
     /** 给手机入口用的原生函数 */
     function installNative() {
         var emit = (pid, gen, json, binary) =>
-            receive(pid, gen, Object.assign(JSON.parse(json), { binary }));
+            receive(pid, gen, Object.assign(parse(json), { binary }));
         globalThis.__mfNative = {
             send: emit,
             sendNetwork: emit,
@@ -74,7 +76,7 @@ var contractHost = (function () {
                 receive(
                     copy.pid,
                     copy.igen,
-                    Object.assign(JSON.parse(copy.json), {
+                    Object.assign(parse(copy.json), {
                         binary: copy.binary,
                     }),
                 );

@@ -27,6 +27,8 @@ const scope = globalThis as unknown as {
     __mfPreludeExport: object;
 };
 const native = scope.__mfNative;
+/** 插件改写 JSON 不影响接收宿主消息 */
+const { parse } = JSON;
 trimGlobals(globalThis);
 
 const NETWORK = new Set<RuntimeMessage['t']>([
@@ -66,7 +68,7 @@ const runtime = createRuntime(port, {
 scope.__mfPreludeExport = {
     /** 响应体单独传：长文本不必再经一次 JSON 转义和解析 */
     onMessage: (json: string, body?: string | ArrayBuffer) => {
-        const message = JSON.parse(json) as HostMessage;
+        const message = parse(json) as HostMessage;
         if (message.t === 'response') message.body = body ?? '';
         runtime.onMessage(message);
     },

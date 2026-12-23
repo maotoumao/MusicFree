@@ -57,6 +57,27 @@
             await h.tick(1);
             t.equal(h.result().value, 'abc');
         },
+        '[健壮] 改写 JSON.parse 不影响接收宿主消息': async t => {
+            const m = load(
+                "search(){var p=JSON.parse;JSON.parse=()=>({t:'none'});return fetch('http://a').then(r=>r.text()).finally(()=>{JSON.parse=p})}",
+                '',
+            );
+            const [r] = await h.request(m, 'search');
+            await h.reply(r, { body: 'ok' });
+            t.equal(h.result().value, 'ok');
+        },
+        '[健壮] 在途请求体合计有上限，结束后让出': async t => {
+            const m = load(
+                "search(n){var body='x'.repeat(16<<20);return Promise.all(Array.from({length:n},()=>fetch('http://a',{method:'POST',body}).then(()=>'ok',e=>e.message)))}",
+                '',
+            );
+            const first = await h.request(m, 'search', [3], 2);
+            for (const r of first) await h.reply(r);
+            t.equal(h.result().value, ['ok', 'ok', 'Network request failed']);
+            const again = await h.request(m, 'search', [2], 2);
+            for (const r of again) await h.reply(r);
+            t.equal(h.result().value, ['ok', 'ok']);
+        },
         '[健壮] 加载失败后不再发请求、起定时器': async t => {
             const [requests, logs] = [count('request'), count('log')];
             const m = h.load(

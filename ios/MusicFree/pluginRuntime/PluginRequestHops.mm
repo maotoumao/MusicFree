@@ -67,7 +67,10 @@ NSString *headerText(NSString *value) {
                maxRedirects:(NSNumber *)maxRedirects {
     if (!(self = [super init])) return nil;
     NSURL *parsed = parseHttpUrl(url, nil);
-    if (!parsed) return nil;
+    static NSRegularExpression *methodName =
+        [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$" options:0 error:nil];
+    NSRange all = NSMakeRange(0, method.length);
+    if (!parsed || ![methodName numberOfMatchesInString:method options:0 range:all]) return nil;
     _maxRedirects = maxRedirects;
     _next = [NSMutableURLRequest requestWithURL:parsed];
     _next.HTTPMethod = method;

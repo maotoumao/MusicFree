@@ -38,6 +38,8 @@ const importScript = scope.importScripts.bind(scope);
 const startTimer = scope.setTimeout.bind(scope);
 const stopTimer = scope.clearTimeout.bind(scope);
 const { crypto, performance } = scope;
+/** 插件改写 JSON 不影响接收宿主消息 */
+const { parse } = JSON;
 const timerHandles = new Map<number, number>();
 
 const port: HostPort = {
@@ -71,7 +73,7 @@ function loadLib<T>(name: string): T {
 
 // onmessage 是 WorkerGlobalScope 上的存取器，裁剪会去掉它：先挂好监听
 scope.onmessage = ({ data: { json, body, charset } }) => {
-    const message = JSON.parse(json) as HostMessage;
+    const message = parse(json) as HostMessage;
     if (message.t === 'response')
         message.body =
             charset === undefined ? body! : decodeText(body!, charset);

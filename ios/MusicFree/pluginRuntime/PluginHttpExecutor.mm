@@ -12,7 +12,6 @@
 
 #import <QuartzCore/QuartzCore.h>
 
-#include <list>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -52,29 +51,6 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
     return cookies;
 }
 
-struct Quota {
-    int left;
-    std::list<dispatch_block_t> waiters;
-
-    void acquire(dispatch_block_t granted) {
-        if (left > 0) {
-            left--;
-            granted();
-        } else {
-            waiters.push_back(granted);
-        }
-    }
-    void release() {
-        if (waiters.empty()) {
-            left++;
-            return;
-        }
-        auto next = waiters.front();
-        waiters.pop_front();
-        next();
-    }
-};
-
 } // namespace
 
 @interface PluginRequestTask : NSObject {
@@ -100,6 +76,8 @@ struct Quota {
     BOOL redirecting;
     BOOL finished;
     BOOL wantsLarge;
+    /// 等小额度时先不答复系统，任务就停在响应头这一步
+    void (^answer)(NSURLSessionResponseDisposition);
     BOOL holdsSmall;
     BOOL holdsLarge;
     /// 已给过回应，或插件已不要了
@@ -110,6 +88,34 @@ struct Quota {
 
 @implementation PluginRequestTask
 @end
+
+namespace {
+
+struct Quota {
+    int left;
+    NSMutableArray<PluginRequestTask *> *waiters = [NSMutableArray array];
+
+    /// 没有余量时排队，返回 NO
+    BOOL acquire(PluginRequestTask *task) {
+        if (left > 0) {
+            left--;
+            return YES;
+        }
+        [waiters addObject:task];
+        return NO;
+    }
+    /// 还一份；有人在等就直接转给他，返回这个人
+    PluginRequestTask *release() {
+        PluginRequestTask *next = waiters.firstObject;
+        if (next)
+            [waiters removeObjectAtIndex:0];
+        else
+            left++;
+        return next;
+    }
+};
+
+} // namespace
 
 @implementation PluginHttpExecutor {
     dispatch_queue_t _queue;
@@ -154,7 +160,9 @@ struct Quota {
 - (void)invalidate {
     dispatch_async(_queue, ^{
         self->_deliver = nullptr;
-        for (PluginRequestTask *task in self->_tasks.allValues) [self drop:task];
+        [self dropWhere:^BOOL(PluginRequestTask *) {
+            return YES;
+        }];
         [self->_session invalidateAndCancel];
     });
 }
@@ -168,16 +176,18 @@ struct Quota {
 - (void)revokeRuntime:(int)rt instance:(Instance)instance {
     dispatch_async(_queue, ^{
         self->_grants.erase({rt, instance.pid, instance.igen});
-        for (PluginRequestTask *task in self->_tasks.allValues)
-            if (task->rt == rt && task->from.pid == instance.pid && task->from.igen == instance.igen) [self drop:task];
+        [self dropWhere:^BOOL(PluginRequestTask *task) {
+            return task->rt == rt && task->from.pid == instance.pid && task->from.igen == instance.igen;
+        }];
     });
 }
 
 - (void)revokeRuntime:(int)rt {
     dispatch_async(_queue, ^{
         std::erase_if(self->_grants, [&](auto &grant) { return std::get<0>(grant) == rt; });
-        for (PluginRequestTask *task in self->_tasks.allValues)
-            if (task->rt == rt) [self drop:task];
+        [self dropWhere:^BOOL(PluginRequestTask *task) {
+            return task->rt == rt;
+        }];
     });
 }
 
@@ -189,12 +199,14 @@ struct Quota {
     if ([type isEqualToString:@"request"]) {
         NSData *data = body ? [NSData dataWithBytes:body->data() length:body->size()]
                             : [cast<NSString>(message[@"body"]) dataUsingEncoding:NSUTF8StringEncoding];
+        CFTimeInterval submittedAt = CACurrentMediaTime();
         dispatch_async(_queue, ^{
             if (!self->_grants.contains({rt, from.pid, from.igen}) || self->_tasks[key]) return;
             PluginRequestTask *task = [PluginRequestTask new];
             task->rt = rt;
             task->from = from;
             task->rid = rid;
+            task->submittedAt = submittedAt;
             self->_tasks[key] = task;
             [self start:task message:message body:data];
         });
@@ -217,18 +229,17 @@ struct Quota {
 - (void)start:(PluginRequestTask *)task message:(NSDictionary *)message body:(NSData *)body {
     NSNumber *maxLength = cast<NSNumber>(message[@"maxContentLength"]);
     NSString *method = cast<NSString>(message[@"method"]) ?: @"GET";
-    task->submittedAt = CACurrentMediaTime();
     task->timeoutMs = cast<NSNumber>(message[@"timeout"]).doubleValue;
     task->limit = maxLength ? (size_t)MIN(MAX(maxLength.doubleValue, 0), (double)kLargeBytes) : kLargeBytes;
     task->isText = [cast<NSString>(message[@"responseType"]) isEqualToString:@"text"];
     task->isHead = [method isEqualToString:@"HEAD"];
-    [self expire:task after:kHardLimitMs];
+    [self expire:task after:[self hardLimitLeft:task]];
     task->hops = [[PluginRequestHops alloc] initWithURL:cast<NSString>(message[@"url"]) ?: @""
                                                  method:method
                                                 headers:cast<NSDictionary>(message[@"headers"]) ?: @{}
                                                    body:body
                                            maxRedirects:cast<NSNumber>(message[@"maxRedirects"])];
-    if (!task->hops) return [self fail:task cause:@"unsupported URL"];
+    if (!task->hops) return [self fail:task cause:@"unsupported URL or method"];
     [self enqueue:task];
 }
 
@@ -297,11 +308,40 @@ struct Quota {
     task->released = YES;
     [_tasks removeObjectForKey:[NSString stringWithFormat:@"%d/%@", task->rt, task->rid]];
     [_waiting removeObject:task];
+    [_small.waiters removeObject:task];
+    [_large.waiters removeObject:task];
+    if (task->answer) task->answer(NSURLSessionResponseCancel);
+    task->answer = nil;
     [task->task cancel];
     task->body = nullptr;
     [self leave:task];
-    if (task->holdsSmall) _small.release();
-    if (task->holdsLarge) _large.release();
+    if (task->holdsSmall) [self holdSmall:_small.release()];
+    if (task->holdsLarge) [self holdLarge:_large.release()];
+}
+
+- (void)holdSmall:(PluginRequestTask *)task {
+    if (!task) return;
+    task->holdsSmall = YES;
+    task->answer(NSURLSessionResponseAllow);
+    task->answer = nil;
+}
+
+- (void)holdLarge:(PluginRequestTask *)task {
+    if (!task) return;
+    task->holdsLarge = YES;
+    if (task->finished)
+        [self deliver:task];
+    else
+        [task->task resume];
+}
+
+- (void)dropWhere:(BOOL (^)(PluginRequestTask *))matches {
+    NSMutableArray<PluginRequestTask *> *dropped = [NSMutableArray array];
+    for (PluginRequestTask *task in _tasks.allValues)
+        if (matches(task)) [dropped addObject:task];
+    // 先全部撤下来，不然取消前一个让出的名额会被它们用掉
+    [_waiting removeObjectsInArray:dropped];
+    for (PluginRequestTask *task in dropped) [self drop:task];
 }
 
 /// 取消，或实例没了：不管到哪一步都收回，不再回应
@@ -337,7 +377,7 @@ struct Quota {
     [response.allHeaderFields enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *) {
         NSString *key = name.lowercaseString;
         // 系统已经解压，这两个头就不对了
-        if (encoding && ([key isEqualToString:@"content-encoding"] || [key isEqualToString:@"content-length"])) return;
+        if (encoding && !task->isHead && ([key isEqualToString:@"content-encoding"] || [key isEqualToString:@"content-length"])) return;
         NSString *text = headerText(value);
         headers[key] = [key isEqualToString:@"set-cookie"] ? splitSetCookie(text) : text;
     }];
@@ -409,17 +449,8 @@ struct Quota {
         completionHandler(NSURLSessionResponseCancel);
         return [self failTooLarge:task];
     }
-    __weak __typeof(self) weakSelf = self;
-    _small.acquire(^{
-        // 等的时候已经取消：额度转给下一个
-        if (task->released) {
-            completionHandler(NSURLSessionResponseCancel);
-            if (auto strongSelf = weakSelf) strongSelf->_small.release();
-            return;
-        }
-        task->holdsSmall = YES;
-        completionHandler(NSURLSessionResponseAllow);
-    });
+    task->answer = completionHandler;
+    if (_small.acquire(task)) [self holdSmall:task];
 }
 
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data {
@@ -433,16 +464,10 @@ struct Quota {
     }];
     if (body.size() > kSmallBytes && !task->wantsLarge) {
         task->wantsLarge = YES;
-        [dataTask suspend];
-        __weak __typeof(self) weakSelf = self;
-        _large.acquire(^{
-            auto strongSelf = weakSelf;
-            if (!strongSelf) return;
-            if (task->released) return strongSelf->_large.release();
+        if (_large.acquire(task))
             task->holdsLarge = YES;
-            [dataTask resume];
-            if (task->finished) [strongSelf deliver:task];
-        });
+        else
+            [dataTask suspend];
     }
 }
 
