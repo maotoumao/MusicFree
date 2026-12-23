@@ -4,6 +4,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.SequenceInputStream
 import java.nio.charset.Charset
+import okhttp3.MediaType
 
 /** 按 BOM、响应头里的编码（缺省 UTF-8）解码，边读边转成合法的 UTF-8；解不了的字节换成 U+FFFD */
 internal fun InputStream.copyAsUtf8(output: OutputStream, declared: Charset?) {
@@ -21,6 +22,10 @@ internal fun InputStream.copyAsUtf8(output: OutputStream, declared: Charset?) {
     text.reader(bom?.second ?: declared ?: Charsets.UTF_8).copyTo(writer)
     writer.flush()
 }
+
+/** 标 gb2312 的内容常含 GBK 才有的字，浏览器也按 GBK 解 */
+internal fun charsetOf(type: MediaType): Charset? =
+    if (type.parameter("charset").equals("gb2312", true)) charset("GB18030") else type.charset()
 
 private val BOMS = listOf(
     byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) to Charsets.UTF_8,

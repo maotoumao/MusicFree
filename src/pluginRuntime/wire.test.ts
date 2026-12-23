@@ -1,5 +1,5 @@
 import { LIMITS } from './protocol';
-import { decode } from './wire';
+import { decode, encode } from './wire';
 
 const binary = Uint8Array.from([1, 2, 3, 4, 5]).buffer;
 const result = (value: unknown, binaries: unknown[]) =>
@@ -76,5 +76,23 @@ describe('decode', () => {
         expect(
             decode(result(null, []), new ArrayBuffer(LIMITS.resultBytes * 2)),
         ).toEqual({ t: 'resultInvalid', cid: 1, reason: 'size' });
+    });
+});
+
+describe('encode', () => {
+    it('插件改写 JSON 或 Object.prototype.toJSON 换不掉消息', () => {
+        const { stringify } = JSON;
+        const pong = { t: 'pong', seq: -1 };
+        const target = Object.prototype as { toJSON?: unknown };
+        JSON.stringify = () => stringify(pong);
+        target.toJSON = () => pong;
+        try {
+            expect(encode({ t: 'log', level: 'log', args: [] })[0]).toContain(
+                '"t":"log"',
+            );
+        } finally {
+            JSON.stringify = stringify;
+            delete target.toJSON;
+        }
     });
 });

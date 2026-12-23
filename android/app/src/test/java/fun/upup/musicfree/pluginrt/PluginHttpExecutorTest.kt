@@ -116,6 +116,7 @@ class PluginHttpExecutorTest {
         TestServer { q, out ->
             when (q.path) {
                 "/gbk" -> out.reply(200, "Content-Type: text/html; charset=gbk", body = "你好".toByteArray(charset("GBK")))
+                "/gb2312" -> out.reply(200, "Content-Type: text/html; charset=GB2312", body = "镕".toByteArray(charset("GBK")))
                 "/bom" -> out.reply(body = bom + "好".toByteArray())
                 "/utf16" -> out.reply(body = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "好".toByteArray(Charsets.UTF_16LE))
                 "/bad" -> out.reply(200, "Content-Type: text/plain; charset=nope", body = byteArrayOf(65, 0xFF.toByte(), 66))
@@ -125,8 +126,8 @@ class PluginHttpExecutorTest {
             }
         }.use { server ->
             val http = executor()
-            val texts = listOf("gbk", "bom", "utf16", "bad", "gzip").map { http.send("${server.url}/$it"); response().text }
-            assertEquals(listOf("你好", "好", "好", "A\uFFFDB", "压缩"), texts)
+            val texts = listOf("gbk", "gb2312", "bom", "utf16", "bad", "gzip").map { http.send("${server.url}/$it"); response().text }
+            assertEquals(listOf("你好", "镕", "好", "好", "A\uFFFDB", "压缩"), texts)
             http.send("${server.url}/long"); assertEquals("a" + "😀中".repeat(20000), response().text)
             http.send("${server.url}/empty"); assertEquals("", response().text)
             http.send("${server.url}/bom", asText = false)

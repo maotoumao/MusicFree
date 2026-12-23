@@ -3,7 +3,7 @@
 //   build/pluginRuntime/hermes/  手机用：单文件 JS + 预编译字节码
 //   build/pluginRuntime/worker/  桌面用：核心 + 各大库的单独脚本
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -161,6 +161,8 @@ async function buildHermes(hbc = join(outDir, 'hermes/pluginRuntime.hbc')) {
 
 async function buildWorker() {
     const dir = join(outDir, 'worker');
+    // 去掉已经不再生成的旧脚本，免得被同步到桌面
+    rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     await build({
         ...workerOptions,

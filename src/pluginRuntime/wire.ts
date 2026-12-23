@@ -3,6 +3,9 @@ import { LIMITS } from './protocol';
 
 import type { RuntimeMessage } from './protocol';
 
+/** 加载时就取下来：插件改写 JSON 不影响消息收发 */
+const { parse, stringify } = JSON;
+
 interface EncodedSlot {
     path: string[];
     type: string;
@@ -10,12 +13,15 @@ interface EncodedSlot {
     length: number;
 }
 
+/** 去掉原型：插件往 Object.prototype 上加 toJSON 也换不掉整条消息 */
+const toJson = (message: object) => stringify({ __proto__: null, ...message });
+
 /** 二进制拼成一块随 JSON 一起传，JSON 里记路径、类型和区间 */
 function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
     if (message.t === 'request' && message.body instanceof ArrayBuffer)
-        return [JSON.stringify({ ...message, body: null }), message.body];
+        return [toJson({ ...message, body: null }), message.body];
     if (message.t !== 'result' || !message.binaries.length)
-        return [JSON.stringify(message)];
+        return [toJson(message)];
     let length = 0;
     const slots = message.binaries.map(({ path, data }) => {
         const slot = {
@@ -35,7 +41,7 @@ function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
             slots[i]!.offset,
         ),
     );
-    return [JSON.stringify({ ...message, binaries: slots }), binary.buffer];
+    return [toJson({ ...message, binaries: slots }), binary.buffer];
 }
 
 const hasOwn = (target: unknown, key: string): target is object =>
@@ -78,7 +84,7 @@ function restoreBinaries(
 function decode(json: string, binary?: ArrayBuffer): RuntimeMessage | null {
     let message: RuntimeMessage | null;
     try {
-        message = JSON.parse(json);
+        message = parse(json);
     } catch {
         return null;
     }

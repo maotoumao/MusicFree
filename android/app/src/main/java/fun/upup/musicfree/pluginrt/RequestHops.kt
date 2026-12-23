@@ -28,8 +28,8 @@ internal class RequestHops(private val source: PluginRequest, private val jar: P
             when {
                 key.isEmpty() -> Unit
                 key.equals("cookie", true) -> ownCookie = text
-                // 交给 OkHttp：它自己加 gzip 并解压
-                key.equals("accept-encoding", true) -> Unit
+                // 交给 OkHttp：它自己加 gzip 并解压，长度按实际的写
+                key.equals("accept-encoding", true) || key.equals("content-length", true) -> Unit
                 else -> headers.addUnsafeNonAscii(key, text)
             }
         }
@@ -62,7 +62,7 @@ internal class RequestHops(private val source: PluginRequest, private val jar: P
         val builder = next.newBuilder().url(to)
         // 307 / 308 原样重发，其余的除这几个方法外都改成 GET，与 OkHttp 一致
         if (response.code != 307 && response.code != 308 && next.method !in KEEPS_METHOD)
-            builder.method("GET", null).removeHeader("Content-Type").removeHeader("Content-Length")
+            builder.method("GET", null).removeHeader("Content-Type")
         // 插件手写的 Host 只属于第一跳的地址
         if (from.host != to.host || from.port != to.port) builder.removeHeader("Host")
         val sameSite = isSameSite(from, to)

@@ -161,9 +161,11 @@ internal class PluginHttpExecutor(
         /** 轮到执行时才开始算插件自己的时限，同主机排队的时间不算 */
         fun begin() {
             if (!begun.compareAndSet(false, true)) return
-            val left = hardLimitMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - submittedAt)
-            if (request.timeoutMs in 1 until left) expireAfter(request.timeoutMs)
+            if (request.timeoutMs in 1 until hardLimitLeft()) expireAfter(request.timeoutMs)
         }
+
+        /** 硬顶从提交算起，包括响应送出后等确认的时间 */
+        private fun hardLimitLeft() = hardLimitMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - submittedAt)
 
         fun cancel() {
             if (settled.compareAndSet(false, true)) release()
@@ -245,7 +247,7 @@ internal class PluginHttpExecutor(
                 read(response, body)
                 if (!settled.compareAndSet(false, true)) return
                 // 之后只等插件侧确认，插件自己的时限不再适用
-                expireAfter(hardLimitMs)
+                expireAfter(hardLimitLeft())
                 delivered = true
                 sink.onResponse(
                     from,
@@ -262,7 +264,7 @@ internal class PluginHttpExecutor(
             if (request.method != "HEAD" && body.contentLength() > limit) throw TooLarge()
             acquired(lease.acquireSmall())
             Metered(body.byteStream()).run {
-                if (request.asText) copyAsUtf8(output, body.contentType()?.charset()) else copyTo(output)
+                if (request.asText) copyAsUtf8(output, body.contentType()?.let(::charsetOf)) else copyTo(output)
             }
         }
 
