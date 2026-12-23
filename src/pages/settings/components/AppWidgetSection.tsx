@@ -5,19 +5,22 @@ import { Section } from '@/components/ui/Section';
 import {
     appWidget,
     isAppWidgetSupported,
+    useAppWidgetBackgroundOpacity,
     useAppWidgetBackgroundStyle,
+    WIDGET_BACKGROUND_OPACITY,
 } from '@/core/appWidget';
 import { useT } from '@/i18n';
 
-import { ControlledChoiceRow } from './SettingRows';
+import { ControlledChoiceRow, ControlledSliderRow } from './SettingRows';
 
 import type { AppWidgetBackgroundStyle } from '@/core/appWidget';
 import type { ReactElement } from 'react';
 
-/** 桌面小部件分区（仅 Android）：全部小部件共用的背景风格 */
+/** 桌面小部件分区（仅 Android）：全部小部件共用的背景风格与不透明度 */
 export function AppWidgetSection(): ReactElement | null {
     const t = useT();
     const style = useAppWidgetBackgroundStyle();
+    const opacity = useAppWidgetBackgroundOpacity();
     useEffect(() => {
         if (!isAppWidgetSupported) {
             return;
@@ -54,6 +57,25 @@ export function AppWidgetSection(): ReactElement | null {
                             type: 'error',
                         });
                     });
+                }}
+            />
+            <ControlledSliderRow
+                label={t('settings.appWidget.backgroundOpacity')}
+                description={t('settings.appWidget.backgroundOpacityHint')}
+                value={opacity}
+                min={WIDGET_BACKGROUND_OPACITY.min}
+                max={WIDGET_BACKGROUND_OPACITY.max}
+                step={WIDGET_BACKGROUND_OPACITY.step}
+                format={value => `${Math.round(value)}%`}
+                onChangeEnd={next => {
+                    appWidget
+                        .setBackgroundOpacity(Math.round(next))
+                        .catch(() => {
+                            showToast(
+                                t('settings.appWidget.opacitySaveFailed'),
+                                { type: 'error' },
+                            );
+                        });
                 }}
             />
         </Section>

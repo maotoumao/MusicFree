@@ -4,8 +4,16 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_system"
+    android:background="@drawable/widget_bg_outline"
     android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/bg_system"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_system" />
 
     <ImageView
         android:id="@+id/bg_tinted"

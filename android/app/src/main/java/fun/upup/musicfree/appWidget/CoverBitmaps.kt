@@ -14,10 +14,10 @@ import android.os.Build
  * 在后台线程调用；只读源位图（可能与通知栏共用同一实例）
  */
 internal object CoverBitmaps {
-    /** 2×2 封面铺满用 */
+    /** 2×2 封面铺满、4×2 左侧大封面用 */
     const val SQUARE_PX = 256
 
-    /** 其余三种的小封面：最大显示 64dp，480dpi 下约 192px */
+    /** 其余的小封面：常规显示 64dp，480dpi 下约 192px */
     const val THUMB_PX = 192
 
     /** 小封面圆角 = 边长的 17%（64dp 时约 10.9dp，与 20dp 外圆角 + 12dp 内边距形成同心比例） */

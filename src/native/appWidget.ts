@@ -40,6 +40,14 @@ export const appWidget = {
         supported
             ? requireNative().setBackgroundStyle(style)
             : Promise.resolve(),
+    getBackgroundOpacity: (): Promise<number> =>
+        supported
+            ? requireNative().getBackgroundOpacity()
+            : Promise.resolve(100),
+    setBackgroundOpacity: (percent: number): Promise<void> =>
+        supported
+            ? requireNative().setBackgroundOpacity(percent)
+            : Promise.resolve(),
     setFavorite: (platform: string, id: string, favorited: boolean): void => {
         if (supported) {
             requireNative().setFavorite(platform, id, favorited);

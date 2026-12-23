@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4×2 标准：上排（顶对齐）封面 + 标题 / 副标题 + 进度，标题行右侧收藏；下排 上一首 / 播放 / 下一首；余量放在两排之间。默认内容即选择器预览 -->
+<!-- 4×2 标准（宽度不够放大封面、或 Android 12 以下时用；大封面版见 widget_standard_wide）：上排（顶对齐）封面 + 标题 / 副标题 + 进度，标题行右侧收藏；下排 上一首 / 播放 / 下一首；余量放在两排之间 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_system"
+    android:background="@drawable/widget_bg_outline"
     android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/bg_system"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_system" />
 
     <ImageView
         android:id="@+id/bg_tinted"

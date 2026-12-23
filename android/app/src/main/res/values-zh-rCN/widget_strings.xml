@@ -12,8 +12,8 @@
     <string name="app_widget_empty_title">没有歌曲在播</string>
     <string name="app_widget_empty_hint">点按打开 MusicFree</string>
     <string name="app_widget_preview_title">纸月慢半拍</string>
-    <string name="app_widget_preview_artist">云钮乐队</string>
-    <string name="app_widget_preview_subtitle">云钮乐队 · 纽扣星图</string>
+    <string name="app_widget_preview_artist">猫头猫乐队</string>
+    <string name="app_widget_preview_subtitle">猫头猫乐队 · 纽扣星图</string>
     <string name="app_widget_preview_lyric">这里显示当前这句歌词</string>
     <string name="app_widget_play">播放</string>
     <string name="app_widget_pause">暂停</string>

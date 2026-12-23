@@ -1,7 +1,7 @@
 /**
- * 桌面小部件（Android）：全局设置「背景风格」+ 把当前曲的收藏态与歌词卡两行推给原生
+ * 桌面小部件（Android）：全局设置（背景风格与不透明度）+ 把当前曲的收藏态与歌词卡两行推给原生
  * 推送都带曲目身份，原生只采用与播放器当前曲一致的那份，切歌途中不会把旧歌的状态画到新歌上
- * 背景风格的真相源在原生（小部件在进程被杀后也要读），这里持一份 UI 镜像供设置页订阅
+ * 这两项设置的真相源在原生（小部件在进程被杀后也要读），这里持一份 UI 镜像供设置页订阅
  */
 import { atom, useAtomValue } from 'jotai';
 
@@ -26,6 +26,8 @@ export interface IAppWidget {
     load(): Promise<void>;
     /** 写入原生并重画全部小部件；失败时镜像回到写入前的值并把错误抛给调用方 */
     setBackgroundStyle(style: AppWidgetBackgroundStyle): Promise<void>;
+    /** 背景不透明度（百分比，见 WIDGET_BACKGROUND_OPACITY）；写入与失败回滚同 setBackgroundStyle */
+    setBackgroundOpacity(percent: number): Promise<void>;
 }
 
 export interface AppWidgetDeps {
@@ -37,7 +39,11 @@ export interface AppWidgetDeps {
     playlist: IPlaylist;
 }
 
+/** 背景不透明度的取值（百分比）：再低文字在部分壁纸上看不清；范围与原生 WidgetBackgroundOpacity 一致 */
+export const WIDGET_BACKGROUND_OPACITY = { min: 40, max: 100, step: 5 };
+
 const backgroundStyleAtom = atom<AppWidgetBackgroundStyle>('system');
+const backgroundOpacityAtom = atom<number>(WIDGET_BACKGROUND_OPACITY.max);
 
 /** 无词时两行都空：歌词卡自己决定回退显示什么 */
 function linesOf(content: LyricContent): [string, string] {
@@ -98,8 +104,12 @@ export class AppWidget implements IAppWidget {
     }
 
     async load(): Promise<void> {
-        const style = await nativeAppWidget.getBackgroundStyle();
+        const [style, opacity] = await Promise.all([
+            nativeAppWidget.getBackgroundStyle(),
+            nativeAppWidget.getBackgroundOpacity(),
+        ]);
         atomStore.set(backgroundStyleAtom, style);
+        atomStore.set(backgroundOpacityAtom, opacity);
     }
 
     async setBackgroundStyle(style: AppWidgetBackgroundStyle): Promise<void> {
@@ -110,6 +120,17 @@ export class AppWidget implements IAppWidget {
             await nativeAppWidget.setBackgroundStyle(style);
         } catch (e) {
             atomStore.set(backgroundStyleAtom, previous);
+            throw e;
+        }
+    }
+
+    async setBackgroundOpacity(percent: number): Promise<void> {
+        const previous = atomStore.get(backgroundOpacityAtom);
+        atomStore.set(backgroundOpacityAtom, percent);
+        try {
+            await nativeAppWidget.setBackgroundOpacity(percent);
+        } catch (e) {
+            atomStore.set(backgroundOpacityAtom, previous);
             throw e;
         }
     }
@@ -193,4 +214,9 @@ export function provideAppWidget(instance: IAppWidget): void {
 /** 当前背景风格（设置页回显） */
 export function useAppWidgetBackgroundStyle(): AppWidgetBackgroundStyle {
     return useAtomValue(backgroundStyleAtom);
+}
+
+/** 当前背景不透明度（百分比，设置页回显） */
+export function useAppWidgetBackgroundOpacity(): number {
+    return useAtomValue(backgroundOpacityAtom);
 }

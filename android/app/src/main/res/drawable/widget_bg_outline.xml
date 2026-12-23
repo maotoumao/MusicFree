@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 根视图只提供圆角轮廓（桌面与 clipToOutline 按它裁切），底色画在单独的图层里，才能只调底色的透明度 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <corners android:radius="@dimen/widget_radius" />
+</shape>

@@ -12,8 +12,8 @@
     <string name="app_widget_empty_title">Nothing playing</string>
     <string name="app_widget_empty_hint">Tap to open MusicFree</string>
     <string name="app_widget_preview_title">Moonlag</string>
-    <string name="app_widget_preview_artist">Cloudbuttons</string>
-    <string name="app_widget_preview_subtitle">Cloudbuttons · Button Star Atlas</string>
+    <string name="app_widget_preview_artist">Maotoumao</string>
+    <string name="app_widget_preview_subtitle">Maotoumao · Button Star Atlas</string>
     <string name="app_widget_preview_lyric">The current lyric line appears here</string>
     <string name="app_widget_play">Play</string>
     <string name="app_widget_pause">Pause</string>

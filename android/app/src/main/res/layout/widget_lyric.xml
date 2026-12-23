@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4×3 歌词卡：顶部小封面 + 标题 / 歌手 + 收藏；中部当前句（两行盒子、贴底）+ 下一句，位置固定；底部 上一首 / 播放 / 下一首。默认内容即选择器预览 -->
+<!-- 4×3 歌词卡：顶部小封面 + 标题 / 歌手 + 收藏；中部当前句（最多两行）+ 下一句，左对齐；底部 上一首 / 播放 / 下一首。默认内容即选择器预览 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_system"
+    android:background="@drawable/widget_bg_outline"
     android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/bg_system"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg_system" />
 
     <ImageView
         android:id="@+id/bg_tinted"
@@ -115,7 +123,7 @@
             android:layout_marginTop="6dp"
             android:layout_marginBottom="6dp"
             android:layout_weight="1"
-            android:gravity="center"
+            android:gravity="center_vertical"
             android:orientation="vertical">
 
             <TextView
@@ -125,11 +133,11 @@
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
                 android:fontFamily="sans-serif-medium"
-                android:gravity="center_horizontal"
+                android:gravity="start"
                 android:maxLines="2"
                 android:text="@string/app_widget_preview_lyric"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="18sp" />
+                android:textSize="22sp" />
 
             <!-- 无词时的回退行（歌手 · 专辑）：次要色写在布局里，低版本跟随系统配色时不必远程设色 -->
             <TextView
@@ -139,7 +147,7 @@
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
                 android:fontFamily="sans-serif-medium"
-                android:gravity="center_horizontal"
+                android:gravity="start"
                 android:maxLines="2"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="17sp"
@@ -152,11 +160,11 @@
                 android:layout_marginTop="5dp"
                 android:ellipsize="end"
                 android:fallbackLineSpacing="false"
-                android:gravity="center_horizontal"
+                android:gravity="start"
                 android:singleLine="true"
                 android:text="@string/app_widget_preview_lyric_next"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="13.5sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <LinearLayout
