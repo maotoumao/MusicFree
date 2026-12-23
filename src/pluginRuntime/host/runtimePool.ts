@@ -309,7 +309,7 @@ class RuntimePool {
             loading = { resolve, reject };
         });
         // 没人在等时加载失败不算未处理的异常
-        loaded.catch(() => undefined);
+        loaded.catch((): void => undefined);
         const instance: Instance = {
             id: { pid: n, igen: n },
             tenant,

@@ -16,11 +16,8 @@ interface PluginDataStore {
     clear(platform: string): void;
 }
 
-const NO_SINK = {
-    set: () => undefined,
-    remove: () => undefined,
-    overflow: () => undefined,
-};
+/** 会话存储只在内存里，不用落盘 */
+const ignore = (): void => undefined;
 
 class PluginData {
     readonly #store: PluginDataStore;
@@ -101,7 +98,8 @@ class PluginData {
             session = {
                 items,
                 scope: createScope('session', items, LIMITS.sessionBytes, {
-                    ...NO_SINK,
+                    set: ignore,
+                    remove: ignore,
                     overflow: scope => this.#onOverflow(platform, scope),
                 }),
             };
