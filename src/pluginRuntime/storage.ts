@@ -1,5 +1,5 @@
 /**
- * 插件存储的运行时侧镜像：同步读写内存，变更逐条发给宿主
+ * 插件存储的运行时侧镜像：同步读写内存，变更逐条发给宿主（宿主复核上限也用这里的 createScope）
  * 只发 set / remove，从不整体写回，删掉的键不会被旧快照复活
  */
 import { jsonStringBytes } from './jsonBytes';
@@ -23,13 +23,13 @@ interface StorageSink {
 const entryBytes = (key: string, value: string) =>
     jsonStringBytes(key) + 1 + jsonStringBytes(value);
 
+/** items 就地修改 */
 function createScope(
     scope: StorageScope,
-    snapshot: StringMap,
+    items: Map<string, string>,
     maxBytes: number,
     sink: StorageSink,
 ): PluginStorage {
-    const items = new Map(Object.entries(snapshot));
     // 命名空间 JSON 的字节数 = 花括号 + 各项 + 逗号，与宿主复核口径一致
     // 首次写入才数：快照可能有几 MB，多数加载只读不写
     let entries: number | undefined;
@@ -78,11 +78,17 @@ function createStorage(
     session: StringMap,
     sink: StorageSink,
 ): PluginStorage & { readonly session: PluginStorage } {
+    const load = (snapshot: StringMap) => new Map(Object.entries(snapshot));
     return {
-        ...createScope('local', local, LIMITS.storageBytes, sink),
-        session: createScope('session', session, LIMITS.sessionBytes, sink),
+        ...createScope('local', load(local), LIMITS.storageBytes, sink),
+        session: createScope(
+            'session',
+            load(session),
+            LIMITS.sessionBytes,
+            sink,
+        ),
     };
 }
 
-export { createStorage };
+export { createScope, createStorage };
 export type { PluginStorage, StorageSink };

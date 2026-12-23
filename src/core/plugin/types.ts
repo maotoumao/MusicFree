@@ -315,4 +315,7 @@ export interface PluginManagerDeps {
     config: IConfig;
     /** 惰性读取（Player 后构造）；新插件避开正在取源的插件所在的坑位 */
     getCurrentMusic(): MusicItem | null;
+    /** 界面语言，插件从 env.lang 读 */
+    getLocale(): string;
+    subscribeLocale(onChange: () => void): void;
 }

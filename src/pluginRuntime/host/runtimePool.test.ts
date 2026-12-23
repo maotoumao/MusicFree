@@ -1,7 +1,9 @@
+import { RUNTIME_ID } from '../protocol';
+
 import { RuntimePool } from './runtimePool';
 
 import type { HostMessage, InstanceId, RuntimeMessage } from '../protocol';
-import type { RuntimeFault, RuntimeListener } from './runtimePool';
+import type { RuntimeFault, RuntimeListener } from './runtimeBridge';
 
 type Load = Extract<HostMessage, { t: 'load' }>;
 type Call = Extract<HostMessage, { t: 'call' }>;
@@ -15,12 +17,19 @@ function setup() {
     const closed: number[] = [];
     const granted = new Map<string, string>();
     const vars: Record<string, Record<string, string>> = {};
+    /** 假的持久存储，按插件 */
+    const disk: Record<string, Record<string, string>> = {};
+    const clearedCookies: string[] = [];
+    const host = { lang: 'zh-CN', broken: false };
     const key = (rt: number, { pid, igen }: InstanceId) =>
         `${rt}/${pid}/${igen}`;
     const pool = new RuntimePool({
         bridge: {
             setListener: it => (listener = it),
-            open: rt => opened.push(rt),
+            open: rt => {
+                if (host.broken) throw new Error('打不开');
+                opened.push(rt);
+            },
             post: (rt, message) =>
                 posted.push({
                     rt,
@@ -29,11 +38,18 @@ function setup() {
             close: rt => closed.push(rt),
             grantNetwork: (rt, id, jar) => granted.set(key(rt, id), jar),
             revokeNetwork: (rt, id) => granted.delete(key(rt, id)),
+            clearCookies: jar => clearedCookies.push(jar),
+        },
+        store: {
+            read: platform => ({ ...disk[platform] }),
+            set: (platform, k, value) => ((disk[platform] ??= {})[k] = value),
+            remove: (platform, k) => delete disk[platform]?.[k],
+            clear: platform => delete disk[platform],
         },
         getHostInfo: () => ({
             appVersion: '1.0.0',
             os: 'android',
-            lang: 'zh-CN',
+            lang: host.lang,
             capabilities: {},
             verbose: false,
         }),
@@ -70,6 +86,12 @@ function setup() {
         { rt, message }: { rt: number; message: Load | Call },
         kind: RuntimeFault,
     ) => listener.onFault(rt, kind, message, kind);
+    const pong = () => {
+        const { rt, message } = find<Extract<HostMessage, { t: 'ping' }>>(
+            m => m.t === 'ping',
+        );
+        listener.onMessage(rt, RUNTIME_ID, { t: 'pong', seq: message.seq });
+    };
     const finish = async (platform: string) => {
         await flush();
         reply(lastLoad(platform), {
@@ -107,11 +129,16 @@ function setup() {
         closed,
         granted,
         vars,
+        disk,
+        clearedCookies,
+        host,
         flush,
         register,
         lastLoad,
+        lastCall,
         reply,
         fault,
+        pong,
         finish,
         start,
         call,
@@ -133,9 +160,9 @@ test('首次调用才加载，并发调用只加载一次', async () => {
     await t.finish('a');
     expect(t.count('load')).toBe(1);
     expect(t.posted.map(it => it.message.t)).toEqual(['init', 'load', 'call']);
-    t.reply(await t.call('a').then(it => it.sent), {
+    t.reply(t.lastCall(), {
         t: 'result',
-        cid: 1,
+        cid: t.lastCall().message.cid,
         value: [1],
         binaries: [],
     });
@@ -258,8 +285,10 @@ test('第二次卡死后停用，更新后恢复；设备繁忙不计次', async
     expect(t.lastLoad('a').message.code).toBe('code:a:v2');
 });
 
-test('加载超时：本次启动不再加载，室友不受牵连', async () => {
+test('加载超时：本次启动不再加载，室友照常重新加载', async () => {
     const t = setup();
+    await t.start('b', 'c', 'd', 'e');
+    const roommate = t.lastLoad('b');
     t.register('a');
     const loading = t.pool.load('a', 'v1');
     loading.catch(() => undefined);
@@ -267,7 +296,10 @@ test('加载超时：本次启动不再加载，室友不受牵连', async () =>
     t.fault(t.lastLoad('a'), 'load');
     await expect(loading).rejects.toEqual(code('LOAD_TIMEOUT'));
     await expect(t.pool.load('a', 'v1')).rejects.toEqual(code('LOAD_TIMEOUT'));
-    expect(t.count('load')).toBe(1);
+    expect(t.lastLoad('a').rt).toBe(roommate.rt);
+    const again = t.pool.load('b', 'v1');
+    await t.finish('b');
+    await expect(again).resolves.toMatchObject({ meta: { platform: 'b' } });
 });
 
 test('源码错误：不再重试，坑位让出来', async () => {
@@ -434,4 +466,132 @@ test('宿主崩溃：全部报故障，可以重新加载', async () => {
     t.pool.load('a', 'v1').catch(() => undefined);
     await t.flush();
     expect(t.count('load')).toBe(3);
+});
+
+const write = (
+    key: string,
+    value: string,
+    scope: 'local' | 'session' = 'local',
+): RuntimeMessage => ({ t: 'storage', scope, op: 'set', key, value });
+
+test('存储：写了就落盘，重建后带回；session 重建后还在，更新后清空，都不落盘', async () => {
+    const t = setup();
+    await t.start('a');
+    t.reply(t.lastLoad('a'), write('k', '1'));
+    t.reply(t.lastLoad('a'), write('gone', '1'));
+    t.reply(t.lastLoad('a'), {
+        t: 'storage',
+        scope: 'local',
+        op: 'remove',
+        key: 'gone',
+    });
+    t.reply(t.lastLoad('a'), write('s', '2', 'session'));
+    expect(t.disk).toEqual({ a: { k: '1' } });
+
+    t.fault(t.lastLoad('a'), 'cpu');
+    t.pool.load('a', 'v1').catch(() => undefined);
+    await t.finish('a');
+    expect(t.lastLoad('a').message).toMatchObject({
+        storage: { k: '1' },
+        session: { s: '2' },
+    });
+
+    t.register('a', 'v2');
+    t.pool.load('a', 'v2').catch(() => undefined);
+    await t.finish('a');
+    expect(t.lastLoad('a').message).toMatchObject({
+        storage: { k: '1' },
+        session: {},
+    });
+});
+
+test('存储：作废的实例、探测中的插件写的不算，超过上限和字段类型不对的也不算', async () => {
+    const t = setup();
+    await t.start('a');
+    const old = t.lastLoad('a');
+    t.pool.disable('a');
+    t.reply(old, write('late', '1'));
+
+    t.pool.probe('code:p:').catch(() => undefined);
+    await t.flush();
+    t.reply(t.lastLoad('p'), write('k', '1'));
+
+    t.pool.load('a', 'v1').catch(() => undefined);
+    await t.finish('a');
+    t.reply(t.lastLoad('a'), write('big', 'x'.repeat(10 * 1024 * 1024)));
+    t.reply(t.lastLoad('a'), write('k', 1 as never));
+    t.reply(t.lastLoad('a'), write(null as never, '1'));
+    expect(t.disk).toEqual({});
+});
+
+test('卸载时删掉存储、session 和 Cookie', async () => {
+    const t = setup();
+    await t.start('a');
+    t.reply(t.lastLoad('a'), write('k', '1'));
+    t.reply(t.lastLoad('a'), write('s', '2', 'session'));
+    t.pool.remove('a');
+    expect(t.disk).toEqual({});
+    expect(t.clearedCookies).toEqual(['a']);
+    await t.start('a');
+    expect(t.lastLoad('a').message).toMatchObject({ storage: {}, session: {} });
+});
+
+test('更新前排空：等到 pong；运行时没了或 1 秒没反应也往下走；没加载时不等', async () => {
+    const t = setup();
+    await t.pool.drain('a');
+    t.register('a');
+    await t.pool.drain('a');
+    expect(t.count('ping')).toBe(0);
+
+    await t.start('a');
+    let drained = false;
+    const first = t.pool.drain('a').then(() => (drained = true));
+    await t.flush();
+    expect(drained).toBe(false);
+    t.reply(t.lastLoad('a'), write('last', '1'));
+    t.pong();
+    await first;
+    expect(t.disk).toEqual({ a: { last: '1' } });
+
+    const dead = t.pool.drain('a');
+    t.fault(t.lastLoad('a'), 'cpu');
+    await dead;
+
+    t.pool.load('a', 'v1').catch(() => undefined);
+    await t.finish('a');
+    jest.useFakeTimers();
+    const silent = t.pool.drain('a');
+    jest.advanceTimersByTime(1000);
+    await silent;
+    jest.useRealTimers();
+});
+
+test('界面语言变了：每个运行时通知一次，之后新建的直接用新语言', async () => {
+    const t = setup();
+    await t.start('a', 'b', 'c', 'd', 'e');
+    t.host.lang = 'en-US';
+    t.pool.pushLang();
+    expect(t.posted.slice(-4).map(it => it.message)).toEqual(
+        Array(4).fill({ t: 'env', lang: 'en-US' }),
+    );
+    expect(new Set(t.posted.slice(-4).map(it => it.rt)).size).toBe(4);
+});
+
+test('运行时建不起来：每个等待者都收到 RUNTIME_FAULT，名额归还，好了之后照常加载', async () => {
+    const t = setup();
+    t.host.broken = true;
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    names.forEach(name => t.register(name));
+    const failed = await Promise.allSettled([
+        ...names.map(name => t.pool.load(name, 'v1')),
+        ...names.map(name => t.pool.probe(`code:${name}:`)),
+    ]);
+    expect(failed).toHaveLength(12);
+    for (const it of failed)
+        expect(it).toMatchObject({ reason: { code: 'RUNTIME_FAULT' } });
+
+    t.host.broken = false;
+    const loaded = t.pool.load('a', 'v1');
+    await t.finish('a');
+    await expect(loaded).resolves.toMatchObject({ meta: { platform: 'a' } });
 });

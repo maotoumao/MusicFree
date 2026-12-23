@@ -168,13 +168,13 @@ module.exports = {
         {
             name: 'plugin-runtime-protocol-only',
             comment:
-                '外部只可引用 pluginRuntime 的协议定义、消息编解码和运行时池，不碰前导实现',
+                '外部只可引用 pluginRuntime 的协议定义、消息编解码和宿主侧 host/，不碰前导实现',
             severity: 'error',
             from: { pathNot: '^src/pluginRuntime/' },
             to: {
                 path: '^src/pluginRuntime/',
                 pathNot:
-                    '^src/pluginRuntime/(protocol|wire|host/runtimePool)\\.ts$',
+                    '^src/pluginRuntime/(protocol|wire|host/[^/]+)\\.ts$',
             },
         },
         {

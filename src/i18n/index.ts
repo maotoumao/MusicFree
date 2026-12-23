@@ -7,6 +7,7 @@ export {
     localeAtom,
     LOCALE_NAMES,
     setLocale,
+    subscribeLocale,
     SUPPORTED_LOCALES,
 } from './store';
 export type { Locale, TranslationKey, PlainKey, PluralKey } from './types';

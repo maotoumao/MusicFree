@@ -23,7 +23,7 @@ import { PluginManager, providePluginManager } from '@/core/plugin';
 import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
 import { SleepTimer, provideSleepTimer } from '@/core/sleepTimer';
 import { provideTheme, Theme } from '@/core/theme';
-import { getLocale } from '@/i18n';
+import { getLocale, subscribeLocale } from '@/i18n';
 import {
     appVersion,
     buildNumber,
@@ -46,6 +46,8 @@ export function assembleContainer(): void {
     const pluginManager: PluginManager = new PluginManager({
         config,
         getCurrentMusic: () => player.getCurrentMusic(),
+        getLocale,
+        subscribeLocale,
     });
     providePluginManager(pluginManager);
 

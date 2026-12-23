@@ -8,10 +8,6 @@ import CryptoJS from 'crypto-js';
 
 import { appVersion } from '@/infra/device';
 import { delay } from '@/infra/timer';
-import {
-    PluginRuntimeError,
-    type RuntimePool,
-} from '@/pluginRuntime/host/runtimePool';
 import { safeParse } from '@/utils/json';
 import { isLocalPlatform } from '@/utils/media';
 import { clamp } from '@/utils/number';
@@ -22,11 +18,20 @@ import { localPlugin } from './localPlugin';
 import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
 import { PluginImpl } from './plugin';
+import {
+    buildRecord,
+    firstHttpUrl,
+    probePlugin,
+    probeStranger,
+    sourceMetaOf,
+    withoutUndefined,
+} from './pluginRecord';
 import { createRuntimePool } from './runtime';
 import { sourcePluginOf } from './sourcePlugin';
 import { PluginSourceStore } from './sourceStore';
 import { getPlugins, setPlugins } from './store';
 
+import type { SourceMeta } from './pluginRecord';
 import type {
     InstallResult,
     InstalledPluginTransfer,
@@ -43,7 +48,8 @@ import type {
     NetworkFailureDetail,
 } from './types';
 import type { IConfig } from '@/core/config';
-import type { MediaBase, MediaType, PluginDefinition } from '@/types';
+import type { RuntimePool } from '@/pluginRuntime/host/runtimePool';
+import type { MediaBase, MediaType } from '@/types';
 
 /** 待删清单保留期：编译失败的陌生文件超此时长才删（宽限自身 bug 修复发版的周期） */
 const QUARANTINE_RETENTION_MS = 20 * 24 * 60 * 60 * 1000;
@@ -104,20 +110,6 @@ type InstallJob = { url: string; updateTarget?: string };
 /** 一个待更新插件与它的候选来源（按优先级、已去重） */
 type UpdateJob = { platform: string; urls: string[] };
 
-/** 来源元数据：注册记录里与「从哪来、往哪更新」有关的字段 */
-type SourceMeta = Pick<
-    PluginMetaRecord,
-    'srcUrl' | 'installUrl' | 'declaredSrcUrl' | 'lastFetchedUrl'
->;
-
-/** 取值里第一个 http(s) 地址 */
-function firstHttpUrl(...values: unknown[]): string | undefined {
-    return values.find(
-        (value): value is string =>
-            typeof value === 'string' && looksLikeHttpUrl(value),
-    );
-}
-
 /** 按输入顺序返回结果的有界并发 map；最多启动 limit 个 worker，fn 必须自行处理异常 */
 async function mapConcurrent<T, R>(
     items: readonly T[],
@@ -171,43 +163,6 @@ async function* prefetchInOrder<T, R>(
     }
 }
 
-/**
- * 一次安装 / 更新 / 收养后的来源元数据
- * - srcUrl：安装地址（1.0 语义）；更新沿用原值，本地文件装的取插件声明值
- * - installUrl：最初的网络安装地址，更新沿用（旧记录没有该字段，其 srcUrl 就是安装地址）
- * - declaredSrcUrl：本次编译读到的声明值（未声明记 null）
- * - lastFetchedUrl：本次取到源码的地址
- */
-function sourceMetaOf(
-    definition: PluginDefinition,
-    fetchUrl: string | undefined,
-    existing: PluginMetaRecord | undefined,
-    isUpdate: boolean,
-): SourceMeta {
-    return {
-        srcUrl: isUpdate
-            ? existing?.srcUrl ?? fetchUrl
-            : fetchUrl ?? definition.srcUrl,
-        installUrl: isUpdate
-            ? existing?.installUrl ?? existing?.srcUrl ?? fetchUrl
-            : fetchUrl,
-        declaredSrcUrl: firstHttpUrl(definition.srcUrl) ?? null,
-        lastFetchedUrl: fetchUrl,
-    };
-}
-
-/** 插件没加载成，但不是源码的错 */
-function isRuntimeFailure(e: unknown): boolean {
-    return e instanceof PluginRuntimeError && e.code !== 'SOURCE_ERROR';
-}
-
-/** 去掉值为 undefined 的键：展开覆盖时不把已有字段抹成 undefined */
-function withoutUndefined<T extends object>(value: T): Partial<T> {
-    return Object.fromEntries(
-        Object.entries(value).filter(([, field]) => field !== undefined),
-    ) as Partial<T>;
-}
-
 export class PluginManager implements IPluginManager, IPluginTransfer {
     readonly #config: IConfig;
     readonly #store = new PluginSourceStore();
@@ -224,7 +179,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
-        this.#runtime = createRuntimePool(() => {
+        this.#runtime = createRuntimePool(deps, () => {
             const item = deps.getCurrentMusic();
             return item ? this.pickSourcePlugin(item)?.platform : undefined;
         });
@@ -332,7 +287,10 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         let definition;
         let supportedMethods: string[];
         try {
-            ({ definition, supportedMethods } = await this.#probe(source));
+            ({ definition, supportedMethods } = await probePlugin(
+                this.#runtime,
+                source,
+            ));
         } catch {
             return { ok: false, reason: 'parseError' };
         }
@@ -401,13 +359,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // （文件在、注册表未写、无待删标记 → 启动对账收养恢复；若留着标记会被误当未完成的卸载删掉）
         this.#clearTombstone([file]);
 
-        const record = this.#buildRecord(
+        const record = buildRecord(
             file,
             hash,
             definition,
             supportedMethods,
             sourceMeta,
         );
+        await this.#runtime.drain(platform);
         if (!this.#persistRecord(platform, record)) {
             // 写注册表失败：恢复删除意图再删文件，别留下会被收养的孤儿
             this.#addTombstone([file]);
@@ -699,37 +658,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const strangers = [...files].filter(
             file => !referenced.has(file) && !tombstone.has(file),
         );
-        // 从 0.x 升上来时可能有几十个，一起探测；下面按顺序处理冲突
-        const probed = strangers.map(async file => {
-            const source = await this.#store.read(file);
-            const hash = CryptoJS.SHA256(source).toString();
-            return { hash, ...(await this.#probe(source)) };
-        });
-        probed.forEach(it => it.catch(() => undefined));
-        for (const [index, file] of strangers.entries()) {
-            let platform: string;
-            let record: PluginMetaRecord;
-            try {
-                const { hash, definition, supportedMethods } = await probed[
-                    index
-                ]!;
-                platform = definition.platform;
-                if (isLocalPlatform(platform)) {
-                    quarantineFiles.push(file);
-                    continue;
-                }
-                record = this.#buildRecord(
-                    file,
-                    hash,
-                    definition,
-                    supportedMethods,
-                    sourceMetaOf(definition, undefined, undefined, false),
-                );
-            } catch (e) {
-                // 超时、运行时故障与源码无关：留着下次启动再试
-                if (!isRuntimeFailure(e)) quarantineFiles.push(file);
+        for await (const [file, probed] of prefetchInOrder(strangers, 4, it =>
+            probeStranger(this.#runtime, this.#store, it),
+        )) {
+            if (!probed.ok) {
+                if (probed.isBroken) quarantineFiles.push(file);
                 continue;
             }
+            const { platform, record } = probed;
             const existing = registry.get(platform);
             if (!existing) {
                 if (this.#persistRecord(platform, record)) {
@@ -1156,38 +1092,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     // —— 内部 ——
 
-    /** 执行一遍源码取元数据，不给用户变量；安装、收养、补字段共用 */
-    async #probe(source: string) {
-        const { meta, supportedMethods } = await this.#runtime.probe(source);
-        return {
-            definition: meta as unknown as PluginDefinition,
-            supportedMethods: [...supportedMethods],
-        };
-    }
-
-    #buildRecord(
-        file: string,
-        hash: string,
-        definition: PluginDefinition,
-        supportedMethods: string[],
-        sourceMeta: SourceMeta,
-    ): PluginMetaRecord {
-        return {
-            file,
-            hash,
-            version: definition.version,
-            author: definition.author,
-            description: definition.description,
-            ...withoutUndefined(sourceMeta),
-            appVersion: definition.appVersion,
-            supportedMethods,
-            // raw 存（可含 legacy 'sheet'），在方法调用边界归一化
-            defaultSearchType: definition.defaultSearchType,
-            supportedSearchTypes: definition.supportedSearchType,
-            userVariables: definition.userVariables,
-        };
-    }
-
     /** 写注册表 + 读回校验：序列化静默跳过（不可信插件数据）/ 写入抛错都返 false */
     #persistRecord(platform: string, record: PluginMetaRecord): boolean {
         try {
@@ -1245,7 +1149,8 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             }
             let declaredSrcUrl: string | null;
             try {
-                const { definition } = await this.#probe(
+                const { definition } = await probePlugin(
+                    this.#runtime,
                     await this.#store.read(record.file),
                 );
                 declaredSrcUrl = firstHttpUrl(definition.srcUrl) ?? null;

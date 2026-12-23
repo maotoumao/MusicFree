@@ -34,6 +34,7 @@ const mockRuntime = {
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
+    drain: jest.fn(),
     probe: jest.fn(),
 };
 jest.mock('./runtime', () => ({ createRuntimePool: () => mockRuntime }));
@@ -52,6 +53,7 @@ const config = {
 
 /** 源码约定：`平台@版本`，或 `!错误码` */
 const probe = async (source: string) => {
+    if (source === '?') throw new Error('意料之外的错');
     if (source.startsWith('!'))
         throw new PluginRuntimeError(source.slice(1) as never, source);
     const [platform, version] = source.split('@');
@@ -61,7 +63,12 @@ const probe = async (source: string) => {
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 async function start() {
-    const manager = new PluginManager({ config, getCurrentMusic: () => null });
+    const manager = new PluginManager({
+        config,
+        getCurrentMusic: () => null,
+        getLocale: () => 'zh-CN',
+        subscribeLocale: () => undefined,
+    });
     await manager.setup();
     return manager;
 }
@@ -79,13 +86,14 @@ test('启动收养陌生文件：运行时故障的留着下次再试，只有�
     mockFiles.set('timeout.js', '!LOAD_TIMEOUT');
     mockFiles.set('fault.js', '!RUNTIME_FAULT');
     mockFiles.set('bad.js', '!SOURCE_ERROR');
+    mockFiles.set('odd.js', '?');
     const manager = await start();
     await flush();
     expect(manager.getAll().map(it => it.platform)).toEqual(['a']);
     expect(Object.keys(mockStore.get('_quarantine') as object)).toEqual([
         'bad.js',
     ]);
-    expect(mockFiles.size).toBe(4);
+    expect(mockFiles.size).toBe(5);
 });
 
 test('启动收养时同一插件有两份：留版本高的，与探测先后无关', async () => {
@@ -129,4 +137,22 @@ test('安装时加载失败：已装的不受影响', async () => {
         { ok: false, reason: 'parseError' },
     ]);
     expect(manager.getByPlatform('a')?.version).toBe('1.0.0');
+});
+
+test('更新时先等旧实例写过的存储收齐，再切换到新版本', async () => {
+    const manager = await start();
+    await manager.installFromFile('a@1.0.0');
+    let finish = () => {};
+    mockRuntime.drain.mockReturnValueOnce(
+        new Promise<void>(resolve => (finish = resolve)),
+    );
+    const updating = manager.installFromFile('a@1.1.0');
+    await flush();
+    await flush();
+    expect(manager.getByPlatform('a')?.version).toBe('1.0.0');
+    expect(mockRuntime.register).toHaveBeenCalledTimes(1);
+    finish();
+    await updating;
+    expect(manager.getByPlatform('a')?.version).toBe('1.1.0');
+    expect(mockRuntime.register).toHaveBeenCalledTimes(2);
 });

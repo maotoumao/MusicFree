@@ -97,6 +97,7 @@ const mockRuntime = {
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
+    drain: async () => undefined,
     probe: jest.fn(async (source: string) => ({
         meta: JSON.parse(source),
         supportedMethods: [],
@@ -175,7 +176,12 @@ const config = {
 } as unknown as IConfig;
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config, getCurrentMusic: () => null });
+    const manager = new PluginManager({
+        config,
+        getCurrentMusic: () => null,
+        getLocale: () => 'zh-CN',
+        subscribeLocale: () => undefined,
+    });
     await manager.setup();
     return manager;
 }
@@ -286,6 +292,8 @@ describe('两道版本闸互相独立', () => {
         const restarted = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
         await restarted.setup();
 

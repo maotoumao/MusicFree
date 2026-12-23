@@ -12,7 +12,9 @@ import { build } from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'src/pluginRuntime');
-const outDir = join(root, 'build/pluginRuntime');
+// 并行跑的测试各自指定目录，免得读到写了一半的文件
+const outDir =
+    process.env.PLUGIN_RUNTIME_OUT ?? join(root, 'build/pluginRuntime');
 
 /** 对库和入口统一的打包选项；目标 es2017：Hermes 运行时编译不了更新的语法 */
 const common = {

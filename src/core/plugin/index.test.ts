@@ -101,6 +101,7 @@ const mockRuntime = {
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
+    drain: async () => undefined,
     probe: jest.fn(async (source: string) => ({
         meta: JSON.parse(source),
         supportedMethods: [],
@@ -201,7 +202,12 @@ function seedPlugins(plugins: Plugin[]): void {
 }
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config, getCurrentMusic: () => null });
+    const manager = new PluginManager({
+        config,
+        getCurrentMusic: () => null,
+        getLocale: () => 'zh-CN',
+        subscribeLocale: () => undefined,
+    });
     await manager.setup();
     return manager;
 }
@@ -306,6 +312,8 @@ describe('snapshotPlugins', () => {
         const manager = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
         await manager.setup().catch(() => undefined);
 
@@ -535,6 +543,8 @@ describe('更新源', () => {
         const restarted = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
         await restarted.setup();
         expect(restarted.getAll()[0]?.definition).toBeUndefined();
@@ -1267,6 +1277,8 @@ describe('restorePlugins', () => {
         const manager = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
         await manager.setup().catch(() => undefined);
         routeHttp({ 'https://ex/n.js': pluginSource('newp') });
@@ -1394,6 +1406,8 @@ describe('autoUpdate', () => {
         const manager = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
 
         await expect(manager.autoUpdate()).resolves.toBeUndefined();
@@ -1414,6 +1428,8 @@ describe('autoUpdate', () => {
         const manager = new PluginManager({
             config,
             getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
         });
         await manager.setup().catch(() => undefined);
         seedPlugins([fakePlugin('a', { srcUrl: 'https://ex/a.js' })]);

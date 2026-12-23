@@ -92,7 +92,10 @@ function decode(json: string, binary?: ArrayBuffer): RuntimeMessage | null {
     if (message.t !== 'result') return message;
     const { cid, value, binaries } = message;
     // 前导只是粗算，插件也能绕过，这里再核一次
-    if (json.length + (binary?.byteLength ?? 0) > LIMITS.resultBytes * 2)
+    if (
+        json.length > LIMITS.resultBytes * 2 ||
+        (binary && binary.byteLength > LIMITS.resultBinaryBytes)
+    )
         return { t: 'resultInvalid', cid, reason: 'size' };
     if (!binary) return message;
     try {

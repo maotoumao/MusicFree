@@ -4,6 +4,7 @@
  * 运行时发来的消息内容都由插件控制，只有随消息给出的 rt / pid / igen 可信
  */
 import { pickSlot, SLOT_COUNT } from './placement';
+import { PluginData } from './pluginData';
 
 import type {
     HostMessage,
@@ -12,11 +13,15 @@ import type {
     RuntimeMessage,
     StringMap,
 } from '../protocol';
+import type { PluginDataStore } from './pluginData';
+import type { RuntimeBridge, RuntimeFault } from './runtimeBridge';
 
 /** 同时进行的加载数，含探测 */
 const MAX_LOADING = 4;
 /** 同一个插件本次启动内卡死 / 弄崩这么多次就停用，免得反复连累同坑位的插件 */
 const MAX_STRIKES = 2;
+/** 更新前最多等这么久，让旧实例写过的存储都落下来 */
+const DRAIN_MS = 1000;
 
 /**
  * SOURCE_ERROR 是源码本身的问题，重试也一样；其余都与源码无关，不能当成插件损坏
@@ -42,34 +47,6 @@ class PluginRuntimeError extends Error {
     }
 }
 
-/**
- * start：运行时起不来；crash：宿主进程崩溃；load：加载超时；cpu：卡死
- * stalled：拖过硬顶而 CPU 没超，多半是设备繁忙，不算插件的错
- */
-type RuntimeFault = 'start' | 'crash' | 'load' | 'cpu' | 'stalled';
-
-interface RuntimeListener {
-    onMessage(rt: number, from: InstanceId, message: RuntimeMessage): void;
-    onFault(
-        rt: number,
-        kind: RuntimeFault,
-        by: InstanceId,
-        detail: string,
-    ): void;
-}
-
-/** 各端的插件运行时；rt 每次新建都用新号，不存在的 rt 一律忽略 */
-interface RuntimeBridge {
-    setListener(listener: RuntimeListener): void;
-    open(rt: number): void;
-    post(rt: number, message: HostMessage): void;
-    /** 立即打断正在跑的代码、取消全部在途请求 */
-    close(rt: number): void;
-    /** 允许实例发请求；cookieJar 为空串表示不用 Cookie 罐 */
-    grantNetwork(rt: number, id: InstanceId, cookieJar: string): void;
-    revokeNetwork(rt: number, id: InstanceId): void;
-}
-
 /** 已登记的插件；platform 是插件身份，hash 是源码身份 */
 interface PluginSource {
     readonly platform: string;
@@ -86,6 +63,7 @@ interface LoadedPlugin {
 
 interface RuntimePoolOptions {
     bridge: RuntimeBridge;
+    store: PluginDataStore;
     getHostInfo(): Omit<Extract<HostMessage, { t: 'init' }>, 't'>;
     /** 正在给当前歌曲取源的插件 */
     getPlayingPlatform(): string | undefined;
@@ -130,6 +108,7 @@ interface Slot {
 
 class RuntimePool {
     readonly #options: RuntimePoolOptions;
+    readonly #data: PluginData;
     readonly #slots: Slot[] = Array.from(
         { length: SLOT_COUNT },
         (_, index) => ({
@@ -145,9 +124,16 @@ class RuntimePool {
     #lastRt = 0;
     #lastId = 0;
     #lastCall = 0;
+    readonly #pings = new Map<number, { rt: number; done: () => void }>();
+    #lastPing = 0;
 
     constructor(options: RuntimePoolOptions) {
         this.#options = options;
+        this.#data = new PluginData(options.store, (platform, scope) =>
+            options.onLog(platform, 'error', [
+                `存储（${scope}）超过上限，未保存`,
+            ]),
+        );
         options.bridge.setListener({
             onMessage: (rt, from, message) =>
                 this.#onMessage(rt, from, message),
@@ -173,15 +159,18 @@ class RuntimePool {
         tenant.strikes = 0;
         tenant.refusal = undefined;
         this.#evict(tenant, '插件已更新');
+        this.#data.clearSession(source.platform);
     }
 
-    /** 卸载 */
+    /** 卸载：存储和 Cookie 一起删 */
     remove(platform: string): void {
         const tenant = this.#tenants.get(platform);
         if (!tenant) return;
         this.#tenants.delete(platform);
         this.#evict(tenant, '插件已卸载');
         this.#leave(tenant);
+        this.#data.clear(platform);
+        this.#options.bridge.clearCookies(platform);
     }
 
     /** 用户停用：坑位留着，再用到时回原处 */
@@ -235,6 +224,34 @@ class RuntimePool {
         });
     }
 
+    /** 界面语言变了，推给所有运行时 */
+    pushLang(): void {
+        const { bridge, getHostInfo } = this.#options;
+        const { lang } = getHostInfo();
+        const rts = [...this.#slots, ...this.#instances.values()].map(
+            it => it.rt,
+        );
+        for (const rt of new Set(rts))
+            if (rt !== undefined) bridge.post(rt, { t: 'env', lang });
+    }
+
+    /** 更新插件前调用：等它已经写过的存储都收到；没加载时立即返回 */
+    async drain(platform: string): Promise<void> {
+        const rt = this.#tenants.get(platform)?.instance?.rt;
+        if (rt === undefined) return;
+        const seq = ++this.#lastPing;
+        await new Promise<void>(resolve => {
+            const timer = setTimeout(resolve, DRAIN_MS);
+            const done = () => {
+                clearTimeout(timer);
+                resolve();
+            };
+            this.#pings.set(seq, { rt, done });
+            this.#options.bridge.post(rt, { t: 'ping', seq });
+        });
+        this.#pings.delete(seq);
+    }
+
     /**
      * 在临时运行时里执行一遍源码，取回元数据后销毁；不占坑位，不给凭据、Cookie 和已有数据
      * 这时还没确认它就是它自称的插件
@@ -243,7 +260,7 @@ class RuntimePool {
         const instance = this.#createInstance();
         this.#enqueue(instance, () => {
             const rt = this.#open();
-            this.#post(instance, rt, code, '', {});
+            this.#post(instance, rt, { code, vars: {} });
         });
         return instance.loaded;
     }
@@ -267,13 +284,11 @@ class RuntimePool {
             code =>
                 this.#enqueue(instance, () => {
                     slot.rt ??= this.#open();
-                    this.#post(
-                        instance,
-                        slot.rt,
+                    this.#post(instance, slot.rt, {
                         code,
-                        source.platform,
-                        source.getUserVariables(),
-                    );
+                        vars: source.getUserVariables(),
+                        platform: source.platform,
+                    });
                 }),
             error =>
                 this.#retire(
@@ -325,24 +340,28 @@ class RuntimePool {
         return rt;
     }
 
+    /** 不给 platform（探测）就没有已有数据和 Cookie */
     #post(
         instance: Instance,
         rt: number,
-        code: string,
-        cookieJar: string,
-        vars: StringMap,
+        {
+            code,
+            vars,
+            platform = '',
+        }: { code: string; vars: StringMap; platform?: string },
     ): void {
         const { bridge } = this.#options;
         instance.rt = rt;
         // 先放行再加载：没放行的请求会被直接丢掉
-        bridge.grantNetwork(rt, instance.id, cookieJar);
+        bridge.grantNetwork(rt, instance.id, platform);
         bridge.post(rt, {
             t: 'load',
             ...instance.id,
             code,
-            storage: {},
-            session: {},
             vars,
+            ...(platform
+                ? this.#data.snapshot(platform)
+                : { storage: {}, session: {} }),
         });
     }
 
@@ -356,7 +375,15 @@ class RuntimePool {
         while (this.#waiting.length && this.#loading.size < MAX_LOADING) {
             const { instance, start } = this.#waiting.shift()!;
             this.#loading.add(instance);
-            start();
+            try {
+                start();
+            } catch (e) {
+                // 比如运行时建不起来：结清它，名额还回去
+                this.#retire(
+                    instance,
+                    new PluginRuntimeError('RUNTIME_FAULT', String(e)),
+                );
+            }
         }
     }
 
@@ -407,6 +434,13 @@ class RuntimePool {
     }
 
     #onMessage(rt: number, from: InstanceId, message: RuntimeMessage): void {
+        // 运行时自己的消息，不属于哪个插件
+        if (from.pid === 0) {
+            const ping =
+                message.t === 'pong' ? this.#pings.get(message.seq) : undefined;
+            if (ping?.rt === rt) ping.done();
+            return;
+        }
         const instance = this.#instances.get(from.igen);
         // 已作废的实例、已关掉的运行时的迟到消息
         if (!instance || instance.rt !== rt || instance.id.pid !== from.pid)
@@ -419,6 +453,11 @@ class RuntimePool {
                     instance,
                     `${message.name}: ${message.message}`,
                 );
+            case 'storage':
+                // 探测时还没确认身份，写了也不算
+                if (instance.tenant)
+                    this.#data.apply(instance.tenant.source.platform, message);
+                return;
             case 'log':
                 return this.#options.onLog(
                     instance.tenant?.source.platform,
@@ -487,6 +526,8 @@ class RuntimePool {
         const slot = this.#slots.find(it => it.rt === rt);
         if (slot) slot.rt = undefined;
         this.#options.bridge.close(rt);
+        for (const ping of this.#pings.values())
+            if (ping.rt === rt) ping.done();
         const isDown = kind === 'start' || kind === 'crash';
         for (const instance of [...this.#instances.values()]) {
             if (instance.rt !== rt) continue;
@@ -549,11 +590,4 @@ function methodError({
 }
 
 export { PluginRuntimeError, RuntimePool };
-export type {
-    LoadedPlugin,
-    PluginRuntimeErrorCode,
-    PluginSource,
-    RuntimeBridge,
-    RuntimeFault,
-    RuntimeListener,
-};
+export type { LoadedPlugin, PluginRuntimeErrorCode, PluginSource };

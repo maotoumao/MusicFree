@@ -74,8 +74,16 @@ describe('decode', () => {
 
     it('总量过大时换成 resultInvalid', () => {
         expect(
-            decode(result(null, []), new ArrayBuffer(LIMITS.resultBytes * 2)),
+            decode(
+                result(null, []),
+                new ArrayBuffer(LIMITS.resultBinaryBytes + 1),
+            ),
         ).toEqual({ t: 'resultInvalid', cid: 1, reason: 'size' });
+        expect(decode(result('x'.repeat(LIMITS.resultBytes * 2), []))).toEqual({
+            t: 'resultInvalid',
+            cid: 1,
+            reason: 'size',
+        });
     });
 });
 

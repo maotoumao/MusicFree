@@ -147,6 +147,8 @@ const LIMITS = Object.freeze({
     /** 返回值转纯数据后的上限 */
     resultBytes: 16 * 1024 * 1024,
     resultDepth: 64,
+    /** 其中的二进制：宿主没有用到的地方，一旦被当成普通对象处理会放大几十倍 */
+    resultBinaryBytes: 1024 * 1024,
     /** 每插件存储上限（命名空间 JSON 的 UTF-8 字节数） */
     storageBytes: 10 * 1024 * 1024,
     sessionBytes: 1024 * 1024,
