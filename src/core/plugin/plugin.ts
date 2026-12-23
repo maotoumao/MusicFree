@@ -1,10 +1,15 @@
 /**
- * Plugin 实体：pending 即可读缓存元数据，方法调用时自动懒编译（幂等记忆化 + 并发去重）
- * 无定时器、无 Initializing/Loading 中间态；纯事件驱动（首次使用触发编译）
+ * Plugin 实体：pending 即可读缓存元数据，方法调用时自动加载（源码在隔离的运行时里执行）
+ * 无定时器、无 Initializing/Loading 中间态；纯事件驱动（首次使用触发加载）
  */
+import {
+    PluginRuntimeError,
+    type PluginRuntimeErrorCode,
+    type RuntimePool,
+} from '@/pluginRuntime/host/runtimePool';
+
 import { buildMethods, type MethodAdapter } from './methods';
 import { normalizeSearchTypes } from './normalizer';
-import { compile, createSandboxEnv } from './sandbox';
 
 import type {
     Plugin,
@@ -17,13 +22,21 @@ import type { MediaType, PluginDefinition, UserVariable } from '@/types';
 
 /** Plugin 运行期依赖（由 PluginManager 装配：源码读取来自 store，用户变量来自 meta） */
 export interface PluginRuntimeDeps {
+    runtime: Pick<RuntimePool, 'register' | 'load' | 'call'>;
     /** 读源码（按注册表 file 名） */
     readSource(file: string): Promise<string>;
-    /** 该插件的用户变量（注入沙箱 env） */
+    /** 该插件的用户变量（注入插件 env） */
     getUserVariables(): Record<string, string>;
     /** 方法归口的调用适配（见 MethodContext.adaptFn） */
     adaptFn?: MethodAdapter;
 }
+
+const ERROR_REASONS: Partial<
+    Record<PluginRuntimeErrorCode, PluginErrorReason>
+> = {
+    SOURCE_ERROR: 'parseError',
+    SOURCE_UNAVAILABLE: 'sourceUnavailable',
+};
 
 export class PluginImpl implements Plugin {
     readonly platform: string;
@@ -41,8 +54,6 @@ export class PluginImpl implements Plugin {
     #state: PluginState = 'pending';
     #errorReason?: PluginErrorReason;
     #definition?: PluginDefinition;
-    #loadPromise?: Promise<void>;
-    readonly #file: string;
     readonly #deps: PluginRuntimeDeps;
 
     constructor(
@@ -66,8 +77,13 @@ export class PluginImpl implements Plugin {
         this.supportedSearchTypes = normalizeSearchTypes(
             meta.supportedSearchTypes,
         );
-        this.#file = meta.file;
         this.#deps = deps;
+        deps.runtime.register({
+            platform,
+            hash: meta.hash,
+            readSource: () => deps.readSource(meta.file),
+            getUserVariables: deps.getUserVariables,
+        });
         // setup 可播种初始态（如启动免编译判出的 versionMismatch）
         if (initial) {
             this.#state = initial.state;
@@ -95,50 +111,37 @@ export class PluginImpl implements Plugin {
     }
 
     /**
-     * 幂等记忆化编译：缓存 in-flight promise，并发只编译一次
-     * 读源失败（IO，可能是暂时的）不记忆，下次调用重试；编译失败对同一份源码是确定的，记住不再重跑
+     * 加载并取得 definition，已取得时立即返回；并发去重、哪些失败不再重试都由运行时池管
+     * 运行时后来被重建也不用再调：方法调用时会自己重新加载
      */
-    load(): Promise<void> {
-        // 预置 versionMismatch：不编译，保持 error（其 methods 走兜底、插件不可用）
-        if (
-            this.#state === 'error' &&
-            this.#errorReason === 'versionMismatch'
-        ) {
-            return Promise.resolve();
+    async load(): Promise<void> {
+        // 预置 versionMismatch：不加载，保持 error（其 methods 走兜底、插件不可用）
+        if (this.#definition || this.#errorReason === 'versionMismatch') {
+            return;
         }
-        if (!this.#loadPromise) {
-            const pending = this.#doLoad();
-            this.#loadPromise = pending;
-            pending.catch(() => {
-                if (
-                    this.#loadPromise === pending &&
-                    this.#errorReason === 'sourceUnavailable'
-                ) {
-                    this.#loadPromise = undefined;
-                }
-            });
-        }
-        return this.#loadPromise;
-    }
-
-    async #doLoad(): Promise<void> {
-        let source: string;
+        const { runtime } = this.#deps;
         try {
-            source = await this.#deps.readSource(this.#file);
-        } catch (e) {
-            this.#state = 'error';
-            this.#errorReason = 'sourceUnavailable';
-            throw e;
-        }
-        try {
-            const env = createSandboxEnv(() => this.#deps.getUserVariables());
-            const { definition } = compile(source, env);
-            this.#definition = definition;
+            const { meta, supportedMethods } = await runtime.load(
+                this.platform,
+                this.hash,
+            );
+            const methods = supportedMethods.map(method => [
+                method,
+                (...args: unknown[]) =>
+                    runtime.call(this.platform, this.hash, method, args),
+            ]);
+            this.#definition = {
+                ...meta,
+                ...Object.fromEntries(methods),
+            } as PluginDefinition;
             this.#state = 'ready';
             this.#errorReason = undefined;
         } catch (e) {
             this.#state = 'error';
-            this.#errorReason = 'parseError';
+            this.#errorReason =
+                e instanceof PluginRuntimeError
+                    ? ERROR_REASONS[e.code] ?? 'loadFailed'
+                    : 'loadFailed';
             throw e;
         }
     }

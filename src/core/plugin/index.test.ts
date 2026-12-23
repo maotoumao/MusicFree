@@ -19,7 +19,7 @@ interface FakeStore {
     clearAll(): void;
 }
 
-// —— 依赖 mock：绕开原生（MMKV / fs / TagLib / sandbox 库）——
+// —— 依赖 mock：绕开原生（MMKV / fs / TagLib / 插件运行时）——
 
 jest.mock('@/infra/storage', () => {
     const stores = new Map<string, FakeStore>();
@@ -95,14 +95,18 @@ jest.mock('./localPlugin', () => ({
     localPlugin: { platform: '本地', hash: 'local-plugin-hash' },
 }));
 
-// compile 假体：把 axios 返回的 JSON 源码解析成 definition（驱动真实安装路径的编译步骤）
-jest.mock('./sandbox', () => ({
-    compile: jest.fn((source: string) => ({
-        definition: JSON.parse(source),
+// 运行时池假体：把 axios 返回的 JSON 源码当元数据（驱动真实安装路径的探测步骤）
+const mockRuntime = {
+    register: jest.fn(),
+    remove: jest.fn(),
+    disable: jest.fn(),
+    pushUserVariables: jest.fn(),
+    probe: jest.fn(async (source: string) => ({
+        meta: JSON.parse(source),
         supportedMethods: [],
     })),
-    createSandboxEnv: jest.fn(() => ({})),
-}));
+};
+jest.mock('./runtime', () => ({ createRuntimePool: () => mockRuntime }));
 
 // axios 假体：#fetchText 唯一的网络出口；按注册路由返回源码
 jest.mock('axios', () => ({
@@ -142,7 +146,7 @@ function routeHttp(sources: Record<string, string>): void {
     });
 }
 
-/** 安装源码假体：编码 platform / version，供 compile 假体解析 */
+/** 安装源码假体：编码 platform / version，供运行时池假体解析 */
 function pluginSource(
     platform: string,
     version = '1.0.0',
@@ -197,7 +201,7 @@ function seedPlugins(plugins: Plugin[]): void {
 }
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config });
+    const manager = new PluginManager({ config, getCurrentMusic: () => null });
     await manager.setup();
     return manager;
 }
@@ -299,7 +303,10 @@ describe('snapshotPlugins', () => {
 
     it('对账失败 → 拒绝快照（不产出残缺备份）', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+        });
         await manager.setup().catch(() => undefined);
 
         await expect(manager.snapshotPlugins()).rejects.toThrow();
@@ -387,7 +394,7 @@ describe('网络地址安装：先看内容再决定怎么装', () => {
         ]);
     });
 
-    it('以 <!-- 起头不被判成网页，照常走编译（本测试的 compile 假体解析不了它，故落 parseError）', async () => {
+    it('以 <!-- 起头不被判成网页，照常走探测（本测试的假体解析不了它，故落 parseError）', async () => {
         const manager = await setupFresh();
         routeHttp({
             'https://ex/c.js': '<!-- header -->\n' + pluginSource('pc'),
@@ -525,7 +532,10 @@ describe('更新源', () => {
         const file = storedMeta().file as string;
         mockList.mockResolvedValue([file]);
         setConfig('basic.autoUpdatePlugin', true);
-        const restarted = new PluginManager({ config });
+        const restarted = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+        });
         await restarted.setup();
         expect(restarted.getAll()[0]?.definition).toBeUndefined();
         routeHttp({});
@@ -1254,7 +1264,10 @@ describe('restorePlugins', () => {
 
     it('对账失败：整段拒绝，不发起安装', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+        });
         await manager.setup().catch(() => undefined);
         routeHttp({ 'https://ex/n.js': pluginSource('newp') });
 
@@ -1378,7 +1391,10 @@ describe('autoUpdate', () => {
     it('开关关：不等启动对账即返回', async () => {
         setConfig('basic.autoUpdatePlugin', false);
         // 从不 setup：#ready 永不解除，若开关判定排在其后本用例会超时
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+        });
 
         await expect(manager.autoUpdate()).resolves.toBeUndefined();
     });
@@ -1395,7 +1411,10 @@ describe('autoUpdate', () => {
 
     it('启动对账失败：不更新也不记账', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+        });
         await manager.setup().catch(() => undefined);
         seedPlugins([fakePlugin('a', { srcUrl: 'https://ex/a.js' })]);
         routeHttp({ 'https://ex/a.js': pluginSource('a', '2.0.0') });

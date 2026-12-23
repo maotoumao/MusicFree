@@ -63,15 +63,19 @@ export interface PluginMetaRecord {
 
 /**
  * 插件运行态
- * pending: 注册表已知、源码未编译（正常启动后的常态）
- * ready:   已懒编译成功
- * error:   versionMismatch（启动从缓存 appVersion 判，免编译）| parseError（编译时才知）
+ * pending: 注册表已知、源码未加载（正常启动后的常态）
+ * ready:   已加载成功过
+ * error:   versionMismatch（启动从缓存 appVersion 判，免加载）| 其余在加载时才知
  */
 export type PluginState = 'pending' | 'ready' | 'error';
 
-/** sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败 */
+/**
+ * sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败
+ * loadFailed = 加载超时、运行时故障或多次卡死被停用，与源码是否有效无关
+ */
 export type PluginErrorReason =
     | 'versionMismatch'
+    | 'loadFailed'
     | 'parseError'
     | 'sourceUnavailable';
 
@@ -309,4 +313,6 @@ export interface IPluginTransfer {
 /** PluginManager 构造注入依赖（仅跨模块 config；源码 store 是域内协作者，内部 new） */
 export interface PluginManagerDeps {
     config: IConfig;
+    /** 惰性读取（Player 后构造）；新插件避开正在取源的插件所在的坑位 */
+    getCurrentMusic(): MusicItem | null;
 }

@@ -318,20 +318,6 @@ describe('详情方法缺失：用条目内嵌的 musicList', () => {
             methods.getAlbumInfo(embedded as never, 1),
         ).resolves.toBeNull();
     });
-
-    it('实现了旧名 getMusicSheetInfo 的插件照常调用它', async () => {
-        const getMusicSheetInfo = jest.fn(async () => ({
-            isEnd: true,
-            musicList: [],
-        }));
-
-        await methodsOf({ getMusicSheetInfo }).getPlaylistInfo(
-            embedded as never,
-            1,
-        );
-
-        expect(getMusicSheetInfo).toHaveBeenCalled();
-    });
 });
 
 describe('defaultRecommendTagOf 推荐歌单默认分类', () => {

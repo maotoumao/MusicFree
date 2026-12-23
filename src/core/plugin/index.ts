@@ -8,6 +8,10 @@ import CryptoJS from 'crypto-js';
 
 import { appVersion } from '@/infra/device';
 import { delay } from '@/infra/timer';
+import {
+    PluginRuntimeError,
+    type RuntimePool,
+} from '@/pluginRuntime/host/runtimePool';
 import { safeParse } from '@/utils/json';
 import { isLocalPlatform } from '@/utils/media';
 import { clamp } from '@/utils/number';
@@ -18,7 +22,7 @@ import { localPlugin } from './localPlugin';
 import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
 import { PluginImpl } from './plugin';
-import { compile, createSandboxEnv } from './sandbox';
+import { createRuntimePool } from './runtime';
 import { sourcePluginOf } from './sourcePlugin';
 import { PluginSourceStore } from './sourceStore';
 import { getPlugins, setPlugins } from './store';
@@ -192,6 +196,11 @@ function sourceMetaOf(
     };
 }
 
+/** 插件没加载成，但不是源码的错 */
+function isRuntimeFailure(e: unknown): boolean {
+    return e instanceof PluginRuntimeError && e.code !== 'SOURCE_ERROR';
+}
+
 /** 去掉值为 undefined 的键：展开覆盖时不把已有字段抹成 undefined */
 function withoutUndefined<T extends object>(value: T): Partial<T> {
     return Object.fromEntries(
@@ -211,8 +220,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     /** 最近一次启动对账是否成功；失败时 snapshotPlugins 拒绝，避免产出残缺备份 */
     #reconcileOk = false;
 
+    readonly #runtime: RuntimePool;
+
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
+        this.#runtime = createRuntimePool(() => {
+            const item = deps.getCurrentMusic();
+            return item ? this.pickSourcePlugin(item)?.platform : undefined;
+        });
         this.#ready = new Promise<void>(resolve => {
             this.#markReady = resolve;
         });
@@ -317,10 +332,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         let definition;
         let supportedMethods: string[];
         try {
-            ({ definition, supportedMethods } = compile(
-                source,
-                createSandboxEnv(() => ({})),
-            ));
+            ({ definition, supportedMethods } = await this.#probe(source));
         } catch {
             return { ok: false, reason: 'parseError' };
         }
@@ -428,6 +440,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const next = new Map(getPlugins());
         next.delete(platform);
         setPlugins(next);
+        this.#runtime.remove(platform);
         this.#meta.removeMeta(platform);
         if (record?.file) {
             await this.#deleteTombstoned([record.file]);
@@ -453,6 +466,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const next = new Map(getPlugins());
         for (const platform of platforms) {
             next.delete(platform);
+            this.#runtime.remove(platform);
             this.#meta.removeMeta(platform);
         }
         setPlugins(next);
@@ -546,6 +560,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     setEnabled(platform: string, enabled: boolean): void {
         this.#meta.setEnabled(platform, enabled);
+        if (!enabled) this.#runtime.disable(platform);
     }
 
     // —— 排序（wire 存 Record，API 用有序 platform 数组）——
@@ -574,6 +589,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     setUserVariables(platform: string, vars: Record<string, string>): void {
         this.#meta.setUserVariables(platform, vars);
+        this.#runtime.pushUserVariables(platform);
     }
 
     getAlternative(platform: string): string | null {
@@ -679,23 +695,24 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // 陌生文件：编译补注册表 / platform 冲突留高版本 / 未被采纳（编译失败或注册表写不进）入待删
         const loserFiles: string[] = [];
         const quarantineFiles: string[] = [];
-        for (const file of files) {
-            if (referenced.has(file)) {
-                continue;
-            }
-            // 待删清单上的孤儿文件：绝不收养，留给清理段删除
-            if (tombstone.has(file)) {
-                continue;
-            }
+        // 待删清单上的孤儿文件：绝不收养，留给清理段删除
+        const strangers = [...files].filter(
+            file => !referenced.has(file) && !tombstone.has(file),
+        );
+        // 从 0.x 升上来时可能有几十个，一起探测；下面按顺序处理冲突
+        const probed = strangers.map(async file => {
+            const source = await this.#store.read(file);
+            const hash = CryptoJS.SHA256(source).toString();
+            return { hash, ...(await this.#probe(source)) };
+        });
+        probed.forEach(it => it.catch(() => undefined));
+        for (const [index, file] of strangers.entries()) {
             let platform: string;
             let record: PluginMetaRecord;
             try {
-                const source = await this.#store.read(file);
-                const hash = CryptoJS.SHA256(source).toString();
-                const { definition, supportedMethods } = compile(
-                    source,
-                    createSandboxEnv(() => ({})),
-                );
+                const { hash, definition, supportedMethods } = await probed[
+                    index
+                ]!;
                 platform = definition.platform;
                 if (isLocalPlatform(platform)) {
                     quarantineFiles.push(file);
@@ -708,8 +725,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                     supportedMethods,
                     sourceMetaOf(definition, undefined, undefined, false),
                 );
-            } catch {
-                quarantineFiles.push(file);
+            } catch (e) {
+                // 超时、运行时故障与源码无关：留着下次启动再试
+                if (!isRuntimeFailure(e)) quarantineFiles.push(file);
                 continue;
             }
             const existing = registry.get(platform);
@@ -1138,6 +1156,15 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     // —— 内部 ——
 
+    /** 执行一遍源码取元数据，不给用户变量；安装、收养、补字段共用 */
+    async #probe(source: string) {
+        const { meta, supportedMethods } = await this.#runtime.probe(source);
+        return {
+            definition: meta as unknown as PluginDefinition,
+            supportedMethods: [...supportedMethods],
+        };
+    }
+
     #buildRecord(
         file: string,
         hash: string,
@@ -1218,9 +1245,8 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             }
             let declaredSrcUrl: string | null;
             try {
-                const { definition } = compile(
+                const { definition } = await this.#probe(
                     await this.#store.read(record.file),
-                    createSandboxEnv(() => ({})),
                 );
                 declaredSrcUrl = firstHttpUrl(definition.srcUrl) ?? null;
             } catch {
@@ -1374,6 +1400,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             platform,
             record,
             {
+                runtime: this.#runtime,
                 readSource: file => this.#store.read(file),
                 getUserVariables: () => this.#meta.getUserVariables(platform),
                 adaptFn: createLegacyAdapter(record),

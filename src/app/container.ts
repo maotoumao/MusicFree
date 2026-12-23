@@ -43,7 +43,10 @@ export function assembleContainer(): void {
     provideMediaMeta(mediaMeta);
 
     // —— 插件：构造依赖 config ——
-    const pluginManager = new PluginManager({ config });
+    const pluginManager: PluginManager = new PluginManager({
+        config,
+        getCurrentMusic: () => player.getCurrentMusic(),
+    });
     providePluginManager(pluginManager);
 
     // —— 错误日志：依赖 pluginManager（只快照 platform+version，不碰用户变量）——
