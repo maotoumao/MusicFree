@@ -564,7 +564,12 @@ class RuntimePool {
         for (const instance of [...this.#instances.values()]) {
             if (instance.rt !== rt) continue;
             const { id, tenant } = instance;
-            const isCulprit = id.igen === by.igen;
+            // 崩溃时报的是坑位里最后跑过的那个，它闲着就不算它的
+            const isCulprit =
+                id.igen === by.igen &&
+                (kind !== 'crash' ||
+                    instance.calls.size > 0 ||
+                    this.#loading.has(instance));
             instance.rt = undefined;
             let error = restarted();
             if (isDown) error = new PluginRuntimeError('RUNTIME_FAULT', detail);

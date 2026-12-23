@@ -482,6 +482,23 @@ test('宿主崩溃：全部报故障，可以重新加载', async () => {
     expect(t.count('load')).toBe(3);
 });
 
+test('宿主反复崩溃：有调用在跑的记一笔，闲着的不记', async () => {
+    const t = setup();
+    t.register('idle');
+    t.register('busy');
+    const crash = async (platform: string, isBusy: boolean) => {
+        const loaded = t.pool.load(platform, 'v1');
+        await t.finish(platform);
+        await loaded;
+        if (isBusy) await t.call(platform);
+        t.fault(t.lastLoad(platform), 'crash');
+    };
+    for (let i = 0; i < 3; i++) await crash('idle', false);
+    expect(t.pool.refusalOf('idle')).toBeUndefined();
+    for (let i = 0; i < 2; i++) await crash('busy', true);
+    expect(t.pool.refusalOf('busy')).toBe('PLUGIN_SUSPENDED');
+});
+
 const write = (
     key: string,
     value: string,
