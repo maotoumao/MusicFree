@@ -1,6 +1,6 @@
 /**
  * 音效调节面板：当前音效的图标 + 名称、一句描述、0～2 个旋钮滑杆，底栏「恢复默认 / 导出预设」
- * 拖动走 previewKnob（只发参数、不落库），松手 commitKnob；拖动被父手势抢走时提交回起点
+ * 拖动走 previewKnob（实时生效、不落库），松手 commitKnob；拖动被父手势抢走时提交回起点
  * 面板只订阅音效与旋钮定义（useCurrentEffectPreset），每个旋钮自己订阅自己的值（useKnobValue）：拖一个旋钮只重渲染这一行
  * 当前音效没了（改选「无」、所在的包被删）就自己关掉
  */
@@ -40,7 +40,8 @@ interface KnobRowProps {
 /** props 全是原始值：父级随旋钮值重渲染时，没动的那一行不重渲染 */
 const KnobRow = memo(function KnobRowBase({ id, label, step }: KnobRowProps) {
     const value = useKnobValue(id) ?? 0;
-    const startValue = useRef(value);
+    /** 这次拖动的起点；没在拖动时为 null（按住不动松手也会走取消，此时没有可回退的） */
+    const startValue = useRef<number | null>(null);
     const valueLabel = formatKnobPercent(value);
     return (
         <View style={styles.knob}>
@@ -59,10 +60,15 @@ const KnobRow = memo(function KnobRowBase({ id, label, step }: KnobRowProps) {
                     startValue.current = value;
                 }}
                 onChange={v => audioEffect.previewKnob(id, v)}
-                onChangeEnd={v => audioEffect.commitKnob(id, v)}
-                onChangeCancel={() =>
-                    audioEffect.commitKnob(id, startValue.current)
-                }
+                onChangeEnd={v => {
+                    startValue.current = null;
+                    audioEffect.commitKnob(id, v);
+                }}
+                onChangeCancel={() => {
+                    if (startValue.current === null) return;
+                    audioEffect.commitKnob(id, startValue.current);
+                    startValue.current = null;
+                }}
                 accessibilityLabel={label}
                 accessibilityValueText={valueLabel}
             />

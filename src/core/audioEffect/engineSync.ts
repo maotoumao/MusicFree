@@ -3,8 +3,9 @@
  *
  * - 整链（fxSetChain）同一时刻只有一次在途；在途期间的新链只记最新一份，完成后补发（合并，不排队）
  * - 拖动（preview）只在「原生已确认的链」与目标链结构相同时，把两者的参数差逐个 fxSetParam 发出去
- *   （均衡段、旋钮驱动的参数、增益余量一起跟着走）；有整链在途、结构变了、原生状态未知时退化为整链同步——
- *   fxSetParam 与 fxSetChain 在原生两条线程上，先后不保证，在途时直发参数可能落到旧链上
+ *   （均衡段、旋钮驱动的参数、增益余量一起跟着走）；有整链在途、结构变了、原生状态未知时退化为整链同步
+ * - 没在播放时拖动也走整链：引擎此时不会持续取参数，直发的会一直排队，恢复播放后落到之后换上的链上、把新值改掉，
+ *   排满了还会丢掉后来的值；整链只留最新一份，没有这个问题
  * - 失败：原生状态当作未知；同一份链不自动重试（避免坏链死循环），下一次变化再发
  * - stop：引擎确认不可用（未授权 / 缺库）后调用，此后什么都不发
  */
@@ -15,6 +16,8 @@ import type { EffectChain } from './spec/types';
 interface EngineSyncDeps {
     setChain(chainJson: string): Promise<void>;
     setParam(nodeId: string, param: string, value: number): void;
+    /** 播放状态是否为 Playing（引擎通常在持续取走直发的参数） */
+    isPlaying(): boolean;
 }
 
 class EngineSync {
@@ -49,14 +52,14 @@ class EngineSync {
         this.#send(chain, json);
     }
 
-    /** 拖动：结构没变就只发参数差；否则整链同步 */
+    /** 拖动：播放中且结构没变就只发参数差；否则整链同步 */
     preview(chain: EffectChain): void {
         if (this.#stopped) {
             return;
         }
         const applied = this.#applied;
         const updates =
-            !this.#inflight && applied
+            !this.#inflight && applied && this.#deps.isPlaying()
                 ? diffChainParams(applied.chain, chain)
                 : undefined;
         if (!updates) {

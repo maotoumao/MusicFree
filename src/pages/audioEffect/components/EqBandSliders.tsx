@@ -1,6 +1,6 @@
 /**
  * 10 段图形均衡的竖推杆（31 Hz–16 kHz，±12 dB，双极），下面一行「低频 / 中频 / 高频」标尺
- * 手势：开始 beginEqGesture → 拖动 previewEqBand（只发参数、不落库）→ 松手 commitEqBand；
+ * 手势：开始 beginEqGesture → 拖动 previewEqBand（实时生效、不落库）→ 松手 commitEqBand；
  * 被父手势抢走时 cancelEqGesture，恢复手势开始前的均衡选择；双击某段把这一段归零
  * 拖动中这一列的数值、频率标签和拇指变主色；拖动的开始 / 结束 / 取消 / 双击交给上层（弹气泡、双击归零）
  * 每列只订阅自己那一段（useEqBandGain）：拖一段只重渲染这一列（和曲线）；上层回调须稳定引用

@@ -17,7 +17,7 @@ import { LocalMusic, provideLocalMusic } from '@/core/localMusic';
 import { Lyric, provideLyric } from '@/core/lyric';
 import { MediaLibrary, provideMediaLibrary } from '@/core/mediaLibrary';
 import { MediaMeta, provideMediaMeta } from '@/core/mediaMeta';
-import { Player, providePlayer } from '@/core/player';
+import { PlaybackState, Player, providePlayer } from '@/core/player';
 import { Playlist, providePlaylist } from '@/core/playlist';
 import { PluginManager, providePluginManager } from '@/core/plugin';
 import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
@@ -108,8 +108,11 @@ export function assembleContainer(): void {
     });
     provideLocalMusic(localMusic);
 
-    // —— 音效：仅依赖 config（持久化选择与音效包索引）；setup() 由 bootstrap 于 player.setup 后调 ——
-    const audioEffect = new AudioEffect({ config });
+    // —— 音效：依赖 config（持久化选择与音效包索引）+ player（是否在播放）；setup() 由 bootstrap 于 player.setup 后调 ——
+    const audioEffect = new AudioEffect({
+        config,
+        isPlaying: () => player.getPlaybackState() === PlaybackState.Playing,
+    });
     provideAudioEffect(audioEffect);
 
     // —— 投放：config 记上次设备；播放链路在原生，不依赖 player ——

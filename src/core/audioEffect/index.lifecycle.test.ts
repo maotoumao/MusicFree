@@ -70,7 +70,7 @@ function load(initial: Record<string, unknown> = {}, cfg?: TestConfig) {
     atomStore = require('@/utils/atomStore').atomStore;
     const { AudioEffect } = require('./index') as typeof import('./index');
     config = cfg ?? makeConfig(initial);
-    fx = new AudioEffect({ config });
+    fx = new AudioEffect({ config, isPlaying: () => true });
 }
 
 async function start(initial: Record<string, unknown> = {}) {

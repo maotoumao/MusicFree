@@ -17,6 +17,11 @@
 
 - 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
 
+### 修复
+
+- 修复暂停时调整均衡器或音效，继续播放后听到的效果和设置不符的问题
+- 修复按住音效参数的滑块不动再松手，数值跳回旧值的问题
+
 ### Added
 
 - Option to turn off the text shadow for status bar lyrics (#783)
@@ -27,6 +32,11 @@
 ### Changed
 
 - Clearer message when mobile data playback is off, with a button to open Settings (#784)
+
+### Fixed
+
+- Playback could resume with the wrong EQ or effects after changes made while paused
+- Effect sliders could jump back to an old value when released after a long press
 
 ## [1.0.2] - 2026-12-20
 

@@ -78,16 +78,18 @@ let fixtures: Fixtures;
 let fakes: Fakes;
 let atoms: Store;
 let atomStore: AtomStore['atomStore'];
+let playing: boolean;
 
 async function start(initial: Record<string, unknown> = {}) {
     jest.resetModules();
+    playing = true;
     fixtures = require('./testFixtures');
     fakes = require('./testFakes');
     atoms = require('./store');
     atomStore = (require('@/utils/atomStore') as AtomStore).atomStore;
     const { AudioEffect } = require('./index') as typeof import('./index');
     config = makeConfig(initial);
-    fx = new AudioEffect({ config });
+    fx = new AudioEffect({ config, isPlaying: () => playing });
     await fx.setup();
     await fx.whenSynced();
 }
@@ -201,6 +203,21 @@ describe('选择与拖动', () => {
             value: 0.8,
             range: { min: 0, max: 1, step: 0.01 },
         });
+    });
+
+    it('没在播放时拖旋钮：发整链、不发参数；松手不重发', async () => {
+        await start();
+        fx.selectEffect('builtin/fx.concert');
+        await fx.whenSynced();
+        playing = false;
+        fx.previewKnob('space', 0.8);
+        await fx.whenSynced();
+        expect(mockEngine.fxSetParam).not.toHaveBeenCalled();
+        expect(lastChain().nodes[2]).toMatchObject({ knobs: { space: 0.8 } });
+        const chains = mockEngine.fxSetChain.mock.calls.length;
+        fx.commitKnob('space', 0.8);
+        await fx.whenSynced();
+        expect(mockEngine.fxSetChain.mock.calls.length).toBe(chains);
     });
 
     it('整链在途时拖动：不直发参数，建好后补发带最新值的整链', async () => {

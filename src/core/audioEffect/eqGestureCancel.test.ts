@@ -56,7 +56,10 @@ async function start(initial: Record<string, unknown> = {}) {
     jest.resetModules();
     fakes = require('./testFakes');
     const { AudioEffect } = require('./index') as typeof import('./index');
-    fx = new AudioEffect({ config: makeConfig(initial) });
+    fx = new AudioEffect({
+        config: makeConfig(initial),
+        isPlaying: () => true,
+    });
     await fx.setup();
     await fx.whenSynced();
 }
