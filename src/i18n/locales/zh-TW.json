@@ -1787,7 +1787,10 @@
                 "system": "跟隨系統（白底 / 深色底）",
                 "cover": "封面取色並調暗（無封面時用深色）"
             },
-            "saveFailed": "背景風格儲存失敗"
+            "backgroundOpacity": "背景不透明度",
+            "backgroundOpacityHint": "封面方塊不受影響",
+            "saveFailed": "背景風格儲存失敗",
+            "opacitySaveFailed": "背景不透明度儲存失敗"
         },
         "plugin": {
             "section": "插件",

@@ -17,15 +17,6 @@ internal object CoverTint {
     const val MIN_PRIMARY_CONTRAST = 5.2
     const val MIN_SECONDARY_CONTRAST = 4.5
 
-    /** 播放键实心圆的强调色 */
-    const val ACCENT = 0xFFE8590C.toInt()
-
-    /**
-     * 强调色与底色对比低于此值时，播放圆外加白描边才认得出（按 WCAG 1.4.11 非文本 3:1）
-     * 不取 2：底色为让浅灰字 ≥ 4.5 已压到亮度 ≤ 0.095，与强调色的对比恒 ≥ 2.02，门槛 2 永远不触发
-     */
-    const val MIN_ACCENT_CONTRAST = 3.0
-
     private const val DARKEN_STEP = 0.92
 
     /**
@@ -67,8 +58,6 @@ internal object CoverTint {
         }
         return c
     }
-
-    fun accentNeedsOutline(background: Int): Boolean = contrast(ACCENT, background) < MIN_ACCENT_CONTRAST
 
     fun isReadable(background: Int): Boolean =
         contrast(PRIMARY_TEXT, background) >= MIN_PRIMARY_CONTRAST &&

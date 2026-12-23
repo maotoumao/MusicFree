@@ -21,6 +21,14 @@ internal enum class WidgetBackgroundStyle(val storedValue: String) {
     }
 }
 
+/** 背景不透明度（百分比）：低于下限时文字在部分壁纸上看不清；范围与设置页滑杆一致 */
+internal object WidgetBackgroundOpacity {
+    const val MIN = 40
+    const val MAX = 100
+
+    fun coerce(percent: Int): Int = percent.coerceIn(MIN, MAX)
+}
+
 /** 曲目身份：与 JS 的 MediaRef 同口径（platform + id） */
 internal data class TrackKey(val platform: String, val id: String)
 
@@ -171,6 +179,10 @@ internal data class WidgetLayoutPlan(
     /** 歌词卡当前句最多几行；0 = 中部放不下，整块隐藏 */
     val lyricLines: Int,
     val showLyricNext: Boolean,
+    val lyricSp: Float,
+    val lyricNextSp: Float,
+    /** 4×2 用「左侧大封面 + 右栏」的布局；此时 [coverSizeDp] 也是右栏的高 */
+    val wide: Boolean,
     /** 迷你条低于常规高度（横屏或密集网格的一行）：去掉上下内边距、只留一行标题，44dp 控件居中、只裁透明边 */
     val compact: Boolean,
     /** 2×2 无封面时的唱片图标：播放键底边到压条顶边放得下（含上下间距）才显示，否则只留底色 */
@@ -235,7 +247,11 @@ internal object WidgetPresenter {
  * 一个全角字宽约 1em；一行文字高按 [LINE_HEIGHT_FACTOR] em 计（布局关掉了 fallbackLineSpacing，中英行高一致）
  * 取舍顺序：先保标题至少放下 4 个字加省略号（收起封面），再依次让出副标题、进度条、下一句；按钮恒在
  */
-internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
+internal class WidgetLayoutPlanner(
+    /** 能否在运行时改视图尺寸（S+）；不能时 4×2 只用标准布局 */
+    private val canResize: Boolean = true,
+    private val emDp: (Float) -> Float,
+) {
 
     private fun line(sp: Float) = emDp(sp) * LINE_HEIGHT_FACTOR
 
@@ -244,7 +260,7 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
     fun plan(kind: WidgetKind, widthDp: Float, heightDp: Float): WidgetLayoutPlan = when (kind) {
         WidgetKind.MINI -> planMini(widthDp, heightDp)
         WidgetKind.SQUARE -> planSquare(heightDp)
-        WidgetKind.STANDARD -> planStandard(widthDp, heightDp)
+        WidgetKind.STANDARD -> planStandardWide(widthDp, heightDp) ?: planStandard(widthDp, heightDp)
         WidgetKind.LYRIC -> planLyric(widthDp, heightDp)
     }
 
@@ -276,6 +292,31 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
             titleSp = SQUARE_TITLE_SP,
             showSubtitle = showSubtitle,
             showGlyph = belowPlay - strip >= SQUARE_GLYPH + 2 * SQUARE_GLYPH_MARGIN,
+        )
+    }
+
+    /**
+     * 左侧大封面：边长取内高，但要给右栏留出三个按钮的宽度；为此缩得太多（封面明显矮于卡片）或标题放不下时返回 null
+     */
+    private fun planStandardWide(widthDp: Float, heightDp: Float): WidgetLayoutPlan? {
+        if (!canResize) return null
+        val inner = heightDp - 2 * CARD_PADDING
+        val beside = widthDp - 2 * CARD_PADDING - WIDE_COVER_GAP
+        val cover = minOf(inner, beside - 3 * ICON_TOUCH - 2 * WIDE_MIN_CONTROL_GAP)
+        if (cover < WIDE_COVER_MIN || cover < inner * WIDE_COVER_MIN_FILL) return null
+        val column = beside - cover
+        val titleSp = if (cover >= WIDE_COVER_LARGE) TITLE_SP_LARGE else TITLE_SP
+        val title = line(titleSp)
+        val top = cover - ICON_TOUCH
+        if (title > top || column - FAVORITE_WIDTH < titleMinWidth(titleSp)) return null
+        val showProgress = title + PROGRESS_BLOCK <= top
+        return base.copy(
+            wide = true,
+            coverSizeDp = cover.toInt(),
+            titleSp = titleSp,
+            showProgress = showProgress,
+            showSubtitle = title + TEXT_GAP + line(SUBTITLE_SP) + (if (showProgress) PROGRESS_BLOCK else 0f) <= top,
+            controlGapDp = ((column - 3 * ICON_TOUCH) / 3).coerceIn(WIDE_MIN_CONTROL_GAP, WIDE_MAX_CONTROL_GAP).toInt(),
         )
     }
 
@@ -314,8 +355,13 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         val showSubtitle = title + TEXT_GAP + subtitle <= LYRIC_TOP_ROW_MAX
         val topRow = maxOf(LYRIC_COVER, if (showSubtitle) title + TEXT_GAP + subtitle else title)
         val area = heightDp - 2 * CARD_PADDING - topRow - CONTROLS_HEIGHT - 2 * ROW_GAP
-        val current = line(LYRIC_SP)
-        val next = line(LYRIC_NEXT_SP) + LYRIC_NEXT_GAP
+        // 两行当前句 + 下一句都放得下才用大字号；放不下时大字号只会让一行显示的字更少
+        val large = widthDp >= STANDARD_NARROW &&
+            2 * line(LYRIC_SP_LARGE) + line(LYRIC_NEXT_SP_LARGE) + LYRIC_NEXT_GAP <= area
+        val lyricSp = if (large) LYRIC_SP_LARGE else LYRIC_SP
+        val lyricNextSp = if (large) LYRIC_NEXT_SP_LARGE else LYRIC_NEXT_SP
+        val current = line(lyricSp)
+        val next = line(lyricNextSp) + LYRIC_NEXT_GAP
         val (lines, showNext) = when {
             area >= 2 * current + next -> 2 to true
             area >= current + next -> 1 to true
@@ -330,6 +376,8 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
             controlGapDp = controlGap(widthDp),
             lyricLines = lines,
             showLyricNext = showNext,
+            lyricSp = lyricSp,
+            lyricNextSp = lyricNextSp,
         )
     }
 
@@ -346,6 +394,8 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         const val SQUARE_TITLE_SP = 14f
         const val LYRIC_SP = 18f
         const val LYRIC_NEXT_SP = 13.5f
+        const val LYRIC_SP_LARGE = 22f
+        const val LYRIC_NEXT_SP_LARGE = 15f
 
         /**
          * 单行文字的实际高度（em）：关掉 fallbackLineSpacing 后中英同高，含 includeFontPadding；
@@ -405,6 +455,18 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
         private const val STANDARD_NARROW = 220f
         private const val MIN_TITLE_CHARS_NARROW = 4f
 
+        private const val WIDE_COVER_GAP = 14f
+        private const val WIDE_COVER_MIN = 80f
+
+        /** 封面边长至少占卡片内高的比例，再小上下就空得明显 */
+        private const val WIDE_COVER_MIN_FILL = 0.8f
+        private const val WIDE_COVER_LARGE = 110f
+        private const val WIDE_MIN_CONTROL_GAP = 4f
+        private const val WIDE_MAX_CONTROL_GAP = 20f
+
+        /** 收藏键占标题行的宽度：44dp 触控区 + 4dp 间隔 − 11dp 右侧外拉 */
+        private const val FAVORITE_WIDTH = 37f
+
         private const val LYRIC_COVER = 40f
         private const val LYRIC_NEXT_GAP = 5f
 
@@ -420,6 +482,9 @@ internal class WidgetLayoutPlanner(private val emDp: (Float) -> Float) {
             controlGapDp = MIN_CONTROL_GAP.toInt(),
             lyricLines = 2,
             showLyricNext = true,
+            lyricSp = LYRIC_SP,
+            lyricNextSp = LYRIC_NEXT_SP,
+            wide = false,
             compact = false,
             showGlyph = true,
         )

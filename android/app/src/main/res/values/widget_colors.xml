@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 桌面小部件配色；随系统深浅的一组在 values-night 覆盖，widget_dark_* 与强调色不随深浅变 -->
+<!-- 桌面小部件配色；随系统深浅的一组在 values-night 覆盖，widget_dark_* 不随深浅变 -->
 <resources>
     <color name="widget_background">#FCFCFD</color>
     <color name="widget_stroke">#14000000</color>
@@ -9,7 +9,8 @@
     <color name="widget_placeholder_bg">#EFEFF2</color>
     <color name="widget_placeholder_fg">#7C7C85</color>
 
-    <color name="widget_accent">#E8590C</color>
+    <!-- 播放键圆底与进度条：黑白随深浅反转，不与封面抢色 -->
+    <color name="widget_accent">#151518</color>
     <color name="widget_on_accent">#FFFFFF</color>
     <color name="widget_favorite_active">#F24C58</color>
     <color name="widget_dark_placeholder_bg">#2A2A30</color>
@@ -22,4 +23,5 @@
     <!-- 2×2 封面右上角半透明磨砂播放按钮 -->
     <color name="widget_cover_play_bg">#9E101218</color>
     <color name="widget_cover_play_stroke">#38FFFFFF</color>
+    <color name="widget_cover_play_icon">#FFFFFF</color>
 </resources>

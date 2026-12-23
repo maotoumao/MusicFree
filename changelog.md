@@ -12,10 +12,12 @@
 - 支持调整状态栏歌词的横向位置（#783）
 - 支持状态栏歌词自动避开前置摄像头挖孔（#783）
 - 支持在音效设置里调高音量（仅 Android）（#780）
+- 支持调整桌面小部件的背景不透明度（#788）
 
 ### 变更
 
 - 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
+- 调整了桌面小部件的播放键和进度条配色、封面布局和歌词样式（#788）
 
 ### Added
 
@@ -23,10 +25,12 @@
 - Adjustable horizontal position for status bar lyrics (#783)
 - Status bar lyrics now skip around the front camera cutout (#783)
 - You can now boost the volume in Sound Effects (Android only) (#780)
+- Adjustable background opacity for home screen widgets (#788)
 
 ### Changed
 
 - Clearer message when mobile data playback is off, with a button to open Settings (#784)
+- Updated play button and progress bar colors, cover layout and lyric styling in home screen widgets (#788)
 
 ## [1.0.2] - 2026-12-20
 

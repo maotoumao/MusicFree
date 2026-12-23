@@ -83,6 +83,9 @@ class WidgetLayoutPlannerTest {
     /** 字体缩放 s 下 1em 的 dp 数 */
     private fun planner(scale: Float) = WidgetLayoutPlanner { sp -> sp * scale }
 
+    /** 低版本不能在运行时改尺寸：4×2 只用标准布局 */
+    private fun fixedPlanner(scale: Float) = WidgetLayoutPlanner(canResize = false) { sp -> sp * scale }
+
     @Test
     fun `迷你条：常规 4 格放封面，高度够时封面 48dp`() {
         val low = planner(1f).plan(WidgetKind.MINI, 300f, 56f)
@@ -126,13 +129,13 @@ class WidgetLayoutPlannerTest {
 
     @Test
     fun `标准款：高度 ≥170 放大封面与标题，最矮档收起封面与副标题但保留进度`() {
-        val tall = planner(1f).plan(WidgetKind.STANDARD, 300f, 200f)
+        val tall = fixedPlanner(1f).plan(WidgetKind.STANDARD, 300f, 200f)
         assertEquals(84, tall.coverSizeDp)
         assertEquals(16f, tall.titleSp)
-        val normal = planner(1f).plan(WidgetKind.STANDARD, 300f, 150f)
+        val normal = fixedPlanner(1f).plan(WidgetKind.STANDARD, 300f, 150f)
         assertEquals(64, normal.coverSizeDp)
         assertEquals(15f, normal.titleSp)
-        val low = planner(1f).plan(WidgetKind.STANDARD, 300f, 110f)
+        val low = fixedPlanner(1f).plan(WidgetKind.STANDARD, 300f, 110f)
         assertFalse(low.showCover)
         assertFalse(low.showSubtitle)
         assertTrue(low.showProgress)
@@ -158,7 +161,7 @@ class WidgetLayoutPlannerTest {
         val narrow = planner(1f).plan(WidgetKind.STANDARD, 180f, 150f)
         assertTrue(narrow.showCover)
         assertEquals(40, narrow.coverSizeDp)
-        assertEquals(64, planner(1f).plan(WidgetKind.STANDARD, 300f, 150f).coverSizeDp)
+        assertEquals(64, fixedPlanner(1f).plan(WidgetKind.STANDARD, 300f, 150f).coverSizeDp)
         // 高 ≥170 的最窄档不放大标题，小封面照样留住
         val narrowTall = planner(1f).plan(WidgetKind.STANDARD, 180f, 170f)
         assertEquals(15f, narrowTall.titleSp)
@@ -170,7 +173,59 @@ class WidgetLayoutPlannerTest {
         val narrow = planner(1f).plan(WidgetKind.STANDARD, 180f, 140f)
         assertTrue(24 + 3 * 44 + 2 * narrow.controlGapDp <= 180)
         assertTrue(narrow.controlGapDp >= 8)
-        assertEquals(28, planner(1f).plan(WidgetKind.STANDARD, 340f, 140f).controlGapDp)
+        assertEquals(28, fixedPlanner(1f).plan(WidgetKind.STANDARD, 340f, 140f).controlGapDp)
+    }
+
+    @Test
+    fun `标准款放得下时用左侧大封面，右栏恒不溢出`() {
+        val wide = planner(1f).plan(WidgetKind.STANDARD, 340f, 140f)
+        assertTrue(wide.wide)
+        assertEquals(116, wide.coverSizeDp)
+        assertTrue(wide.showSubtitle)
+        assertTrue(wide.showProgress)
+        for (scale in listOf(0.85f, 1f, 1.3f, 1.5f)) for ((w, h) in WidgetRenderer.breakpointsOf(WidgetKind.STANDARD)) {
+            val plan = planner(scale).plan(WidgetKind.STANDARD, w, h)
+            if (!plan.wide) continue
+            assertTrue(24 + plan.coverSizeDp + 14 + 3 * 44 + 2 * plan.controlGapDp <= w)
+            assertTrue(plan.coverSizeDp <= h - 24)
+            var column = plan.titleSp * scale * 1.36f + 44
+            if (plan.showSubtitle) column += 2 + WidgetLayoutPlanner.SUBTITLE_SP * scale * 1.36f
+            if (plan.showProgress) column += 9.5f
+            // 封面边长取整会差不到 1dp
+            assertTrue("$w×$h @$scale", column <= plan.coverSizeDp + 1)
+        }
+    }
+
+    @Test
+    fun `每种的尺寸断点不超过系统上限 16 档`() {
+        for (kind in WidgetKind.entries) {
+            val sizes = WidgetRenderer.breakpointsOf(kind)
+            assertTrue(sizes.size <= 16)
+            assertEquals(sizes.size, sizes.toSet().size)
+        }
+    }
+
+    @Test
+    fun `标准款太窄、封面会明显矮于卡片、字太大或低版本时退回标准布局`() {
+        assertFalse(planner(1f).plan(WidgetKind.STANDARD, 220f, 110f).wide)
+        assertFalse(planner(1f).plan(WidgetKind.STANDARD, 260f, 170f).wide)
+        assertFalse(planner(2f).plan(WidgetKind.STANDARD, 300f, 140f).wide)
+        assertFalse(fixedPlanner(1f).plan(WidgetKind.STANDARD, 340f, 140f).wide)
+    }
+
+    @Test
+    fun `歌词卡两行加下一句放得下才用大字号`() {
+        assertEquals(WidgetLayoutPlanner.LYRIC_SP_LARGE, planner(1f).plan(WidgetKind.LYRIC, 300f, 220f).lyricSp)
+        assertEquals(WidgetLayoutPlanner.LYRIC_SP, planner(1f).plan(WidgetKind.LYRIC, 300f, 180f).lyricSp)
+        assertEquals(WidgetLayoutPlanner.LYRIC_SP, planner(1f).plan(WidgetKind.LYRIC, 180f, 220f).lyricSp)
+        assertEquals(WidgetLayoutPlanner.LYRIC_SP, planner(1.5f).plan(WidgetKind.LYRIC, 300f, 220f).lyricSp)
+    }
+
+    @Test
+    fun `背景不透明度夹在 40 到 100`() {
+        assertEquals(40, WidgetBackgroundOpacity.coerce(0))
+        assertEquals(70, WidgetBackgroundOpacity.coerce(70))
+        assertEquals(100, WidgetBackgroundOpacity.coerce(150))
     }
 
     @Test
@@ -187,5 +242,32 @@ class WidgetLayoutPlannerTest {
     fun `布局只看尺寸与字号：同一尺寸结果恒定`() {
         val p = planner(1.3f)
         assertEquals(p.plan(WidgetKind.LYRIC, 260f, 220f), p.plan(WidgetKind.LYRIC, 260f, 220f))
+    }
+}
+
+class WidgetPaletteTest {
+
+    private val tint = CoverTint.backgroundFor(0xFF3C5A96.toInt())
+
+    private fun palettes(opacityPercent: Int) = listOf(
+        WidgetPalette.of(WidgetBackgroundStyle.SYSTEM, tint, hasCover = true, opacityPercent),
+        WidgetPalette.of(WidgetBackgroundStyle.COVER, tint, hasCover = true, opacityPercent),
+        WidgetPalette.of(WidgetBackgroundStyle.COVER, null, hasCover = false, opacityPercent),
+    )
+
+    @Test
+    fun `不透明时底色全实、次要文字用次要色`() {
+        for (palette in palettes(100)) {
+            assertEquals(255, palette.backgroundAlpha)
+            assertTrue(palette.secondary != palette.primary)
+        }
+    }
+
+    @Test
+    fun `透出壁纸时只降底色的透明度，次要文字改用主文字色`() {
+        for (palette in palettes(40)) {
+            assertEquals(102, palette.backgroundAlpha)
+            assertEquals(palette.primary, palette.secondary)
+        }
     }
 }

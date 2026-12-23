@@ -12,8 +12,8 @@
     <string name="app_widget_empty_title">沒有歌曲在播</string>
     <string name="app_widget_empty_hint">點按開啟 MusicFree</string>
     <string name="app_widget_preview_title">紙月慢半拍</string>
-    <string name="app_widget_preview_artist">雲鈕樂團</string>
-    <string name="app_widget_preview_subtitle">雲鈕樂團 · 鈕扣星圖</string>
+    <string name="app_widget_preview_artist">貓頭貓樂團</string>
+    <string name="app_widget_preview_subtitle">貓頭貓樂團 · 鈕扣星圖</string>
     <string name="app_widget_preview_lyric">這裡顯示目前這句歌詞</string>
     <string name="app_widget_play">播放</string>
     <string name="app_widget_pause">暫停</string>

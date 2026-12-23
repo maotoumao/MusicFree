@@ -1,14 +1,17 @@
 /**
- * 设置行原语：开关 / 单选 / 动作三种尾部语义
+ * 设置行原语：开关 / 单选 / 动作三种尾部语义，外加滑杆行
  * 直接绑 core/config，故只能作页私有组件（components/ 是纯 UI 层、禁 import core）
- * 三种行都整行可点：尾部一律走 trailingInline 进入行主体 Pressable，行内无死区
+ * 前三种行都整行可点：尾部一律走 trailingInline 进入行主体 Pressable，行内无死区
  */
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { useSliderPreview } from '@/components/hooks/useSliderPreview';
 import { ListItem } from '@/components/ui/ListItem';
+import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import { config, useConfig } from '@/core/config';
+import { layout } from '@/design';
 import { useT } from '@/i18n';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
 
@@ -194,6 +197,62 @@ export function ChoiceRow<K extends ScalarConfigKey>({
     );
 }
 
+interface ControlledSliderRowProps {
+    label: string;
+    /** 可见副标题；后果无法从标题推断时给 */
+    description?: string;
+    value: number;
+    min: number;
+    max: number;
+    step: number;
+    /** 值 → 展示文案；拖动中喂的是手势值 */
+    format: (value: number) => string;
+    /** 松手才提交 */
+    onChangeEnd: (value: number) => void;
+}
+
+/** 受控滑杆行：上面是标签与实时数值，下面是滑杆 */
+export function ControlledSliderRow({
+    label,
+    description,
+    value,
+    min,
+    max,
+    step,
+    format,
+    onChangeEnd,
+}: ControlledSliderRowProps) {
+    const preview = useSliderPreview(value, { onChangeEnd });
+    return (
+        <View>
+            <ListItem
+                title={<Text>{label}</Text>}
+                subtitle={subtitleOf(description)}
+                trailing={
+                    <Text color="textSecondary">
+                        {format(preview.displayValue)}
+                    </Text>
+                }
+                trailingInline
+                dense
+            />
+            <Slider
+                style={styles.slider}
+                value={value}
+                min={min}
+                max={max}
+                step={step}
+                onChange={preview.onChange}
+                onChangeEnd={preview.onChangeEnd}
+                onChangeCancel={preview.onChangeCancel}
+                accessibilityLabel={label}
+                // 朗读已提交值：读屏用的是加减档，只走 onChangeEnd
+                accessibilityValueText={format(value)}
+            />
+        </View>
+    );
+}
+
 interface ActionRowProps {
     label: string;
     /** 可见副标题；去向或后果无法从标题推断时给 */
@@ -252,5 +311,8 @@ const styles = StyleSheet.create({
     // 换成两行时右对齐，贴住行的右缘
     value: {
         textAlign: 'right',
+    },
+    slider: {
+        marginHorizontal: layout.screenGutter,
     },
 });
