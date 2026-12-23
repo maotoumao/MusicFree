@@ -96,6 +96,43 @@ test('启动收养陌生文件：运行时故障的留着下次再试，只有�
     expect(mockFiles.size).toBe(5);
 });
 
+test('收养时注册表写不进：源码留着，之前记过的损坏计时撤销', async () => {
+    mockFiles.set('good.js', 'a@1.0.0');
+    mockStore.set('_quarantine', { 'good.js': 1 });
+    mockRuntime.probe.mockImplementation(async source => {
+        const probed = await probe(source);
+        mockStore.set = function (key, value) {
+            return key.startsWith('_')
+                ? Map.prototype.set.call(this, key, value)
+                : this;
+        };
+        return probed;
+    });
+    try {
+        await start();
+        await flush();
+    } finally {
+        delete (mockStore as Partial<typeof mockStore>).set;
+    }
+    expect(mockFiles.has('good.js')).toBe(true);
+    expect(mockStore.get('_quarantine')).toEqual({});
+});
+
+test('补完上次中断的卸载：登记、文件、存储和 Cookie 都删', async () => {
+    mockFiles.set('a.js', 'a@1.0.0');
+    await start();
+    const { file } = [...mockStore.values()].find(
+        (it): it is { file: string } =>
+            typeof it === 'object' && !!it && 'file' in it,
+    )!;
+    mockStore.set('_tombstone', [file]);
+    const manager = await start();
+    await flush();
+    expect(manager.getAll()).toEqual([]);
+    expect(mockRuntime.remove).toHaveBeenCalledWith('a');
+    expect(mockFiles.size).toBe(0);
+});
+
 test('启动收养时同一插件有两份：留版本高的，与探测先后无关', async () => {
     mockFiles.set('new.js', 'a@2.0.0');
     mockFiles.set('old.js', 'a@1.0.0');

@@ -8,9 +8,13 @@ jest.mock('react-native-mmkv', () => ({
         mockFiles.set(id, items);
         return {
             getAllKeys: () => [...items.keys()],
-            getString: (key: string) => items.get(key),
+            getString: (key: string) => {
+                if (mockBroken) throw new Error('读不出来');
+                return items.get(key);
+            },
             set: (key: string, value: string) => {
-                if (mockBroken) throw new Error('空间不足');
+                // 与真的 MMKV 一样
+                if (!key || mockBroken) throw new Error('空键或空间不足');
                 items.set(key, value);
             },
             remove: (key: string) => items.delete(key),
@@ -39,10 +43,20 @@ test('按插件分开存，platform 里的路径字符进不了文件名；清�
     expect(Object.keys(pluginDataStore.read('b'))).toHaveLength(1);
 });
 
-test('写盘出错不往外抛', () => {
+test('落盘格式固定，空键也能存', () => {
+    pluginDataStore.set('d', '', 'x');
+    const id = `PluginStorage.18ac3e7343f016890c510e93f935261169d9e3f565436429830faf0934f4f8e4`;
+    expect([...mockFiles.get(id)!]).toEqual([['""', '"x"']]);
+    expect(pluginDataStore.read('d')).toEqual({ '': 'x' });
+});
+
+test('写盘出错不往外抛；读不出来要抛，不能当成空的', () => {
     const error = jest.spyOn(console, 'error').mockImplementation();
-    mockBroken = true;
     pluginDataStore.set('c', 'k', '1');
+    mockBroken = true;
+    pluginDataStore.set('c', 'k', '2');
     expect(error).toHaveBeenCalledTimes(1);
-    expect(pluginDataStore.read('c')).toEqual({});
+    expect(() => pluginDataStore.read('c')).toThrow();
+    mockBroken = false;
+    expect(pluginDataStore.read('c')).toEqual({ k: '1' });
 });

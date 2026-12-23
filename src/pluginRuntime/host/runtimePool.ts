@@ -162,13 +162,14 @@ class RuntimePool {
         this.#data.clearSession(source.platform);
     }
 
-    /** 卸载：存储和 Cookie 一起删 */
+    /** 卸载：存储和 Cookie 一起删；没登记过的也删，补完上次中断的卸载 */
     remove(platform: string): void {
         const tenant = this.#tenants.get(platform);
-        if (!tenant) return;
         this.#tenants.delete(platform);
-        this.#evict(tenant, '插件已卸载');
-        this.#leave(tenant);
+        if (tenant) {
+            this.#evict(tenant, '插件已卸载');
+            this.#leave(tenant);
+        }
         this.#data.clear(platform);
         this.#options.bridge.clearCookies(platform);
     }
@@ -399,16 +400,17 @@ class RuntimePool {
         instance.retired = true;
         this.#instances.delete(id.igen);
         if (tenant?.instance === instance) tenant.instance = undefined;
+        if (tenant) this.#data.release(tenant.source.platform);
+        instance.loading.reject(error);
+        for (const { reject } of calls.values()) reject(error);
+        calls.clear();
+        this.#waiting = this.#waiting.filter(it => it.instance !== instance);
         if (rt !== undefined) {
             bridge.revokeNetwork(rt, id);
             // 探测用的运行时只为它一个开
             if (tenant) bridge.post(rt, { t: 'unload', ...id });
             else bridge.close(rt);
         }
-        instance.loading.reject(error);
-        for (const { reject } of calls.values()) reject(error);
-        calls.clear();
-        this.#waiting = this.#waiting.filter(it => it.instance !== instance);
         this.#finishLoading(instance);
     }
 

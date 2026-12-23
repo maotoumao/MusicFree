@@ -643,6 +643,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // 补完中断的卸载：注册表仍指向待删文件（删了文件名却没删成注册表就崩了）→ 一并移除
         for (const [platform, record] of registry) {
             if (tombstone.has(record.file)) {
+                this.#runtime.remove(platform);
                 this.#meta.removeMeta(platform);
                 registry.delete(platform);
             }
@@ -651,7 +652,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             [...registry.values()].map(record => record.file),
         );
 
-        // 陌生文件：编译补注册表 / platform 冲突留高版本 / 未被采纳（编译失败或注册表写不进）入待删
+        // 陌生文件：编译补注册表 / platform 冲突留高版本 / 源码坏的入待删；注册表写不进的原样留着，下次启动再收养
         const loserFiles: string[] = [];
         const quarantineFiles: string[] = [];
         // 待删清单上的孤儿文件：绝不收养，留给清理段删除
@@ -670,16 +671,12 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             if (!existing) {
                 if (this.#persistRecord(platform, record)) {
                     registry.set(platform, record);
-                } else {
-                    quarantineFiles.push(file);
                 }
             } else if (this.#isNewer(record.version, existing.version)) {
                 // 新的赢：先确认新 record 落盘，再把旧文件列入待删
                 if (this.#persistRecord(platform, record)) {
                     loserFiles.push(existing.file);
                     registry.set(platform, record);
-                } else {
-                    quarantineFiles.push(file);
                 }
             } else {
                 loserFiles.push(file);
@@ -1348,7 +1345,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         await this.#reconcileTombstone(referenced);
     }
 
-    /** 待删清单对账：未被采纳的陌生文件（编译失败/注册表写不进）记时留着，超保留期才删（删成功才清计时）；复活则清项 */
+    /** 待删清单对账：源码坏的陌生文件记时留着，超保留期才删（删成功才清计时）；复活则清项 */
     async #reconcileQuarantine(
         quarantineFiles: string[],
         referenced: Set<string>,

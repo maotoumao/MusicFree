@@ -20,7 +20,7 @@ function setup() {
     /** 假的持久存储，按插件 */
     const disk: Record<string, Record<string, string>> = {};
     const clearedCookies: string[] = [];
-    const host = { lang: 'zh-CN', broken: false };
+    const host = { lang: 'zh-CN', broken: false, unreadable: false };
     const key = (rt: number, { pid, igen }: InstanceId) =>
         `${rt}/${pid}/${igen}`;
     const pool = new RuntimePool({
@@ -41,7 +41,10 @@ function setup() {
             clearCookies: jar => clearedCookies.push(jar),
         },
         store: {
-            read: platform => ({ ...disk[platform] }),
+            read: platform => {
+                if (host.unreadable) throw new Error('读不出来');
+                return { ...disk[platform] };
+            },
             set: (platform, k, value) => ((disk[platform] ??= {})[k] = value),
             remove: (platform, k) => delete disk[platform]?.[k],
             clear: platform => delete disk[platform],
@@ -522,6 +525,19 @@ test('存储：作废的实例、探测中的插件写的不算，超过上限�
     t.reply(t.lastLoad('a'), write('k', 1 as never));
     t.reply(t.lastLoad('a'), write(null as never, '1'));
     expect(t.disk).toEqual({});
+});
+
+test('存储读不出来：这次加载失败，不能当成空的给插件；好了之后照常加载', async () => {
+    const t = setup();
+    t.disk.a = { k: '1' };
+    t.host.unreadable = true;
+    t.register('a');
+    await expect(t.pool.load('a', 'v1')).rejects.toMatchObject({
+        code: 'RUNTIME_FAULT',
+    });
+    t.host.unreadable = false;
+    await t.start('a');
+    expect(t.lastLoad('a').message).toMatchObject({ storage: { k: '1' } });
 });
 
 test('卸载时删掉存储、session 和 Cookie', async () => {

@@ -8,8 +8,9 @@ import { createScope } from '../storage';
 import type { RuntimeMessage, StorageScope, StringMap } from '../protocol';
 import type { PluginStorage } from '../storage';
 
-/** 各端怎么落盘；出错自己处理，不能往外抛 */
+/** 各端怎么落盘；写入出错自己处理，不能往外抛 */
 interface PluginDataStore {
+    /** 读不出来要抛错，这次加载就算失败；当成空的，插件会用默认值盖掉已有数据 */
     read(platform: string): StringMap;
     set(platform: string, key: string, value: string): void;
     remove(platform: string, key: string): void;
@@ -22,7 +23,7 @@ const ignore = (): void => undefined;
 class PluginData {
     readonly #store: PluginDataStore;
     readonly #onOverflow: (platform: string, scope: StorageScope) => void;
-    /** 只在插件加载过之后才有 */
+    /** 只在插件加载着的时候有 */
     readonly #local = new Map<string, PluginStorage>();
     /** 只在 App 运行期间保留：运行时重建、插件停用都还在 */
     readonly #session = new Map<
@@ -77,6 +78,11 @@ class PluginData {
         if (message.op === 'remove') target?.removeItem(key);
         else if (typeof message.value === 'string')
             target?.setItem(key, message.value);
+    }
+
+    /** 插件的实例作废：下次加载重新从盘上读 */
+    release(platform: string): void {
+        this.#local.delete(platform);
     }
 
     /** 插件更新 */

@@ -9,42 +9,42 @@ import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 import type { PluginDataStore } from '@/pluginRuntime/host/pluginData';
 import type { MMKV } from 'react-native-mmkv';
 
-/** 持久化契约，不能改 */
-const storeId = (platform: string) =>
-    `PluginStorage.${CryptoJS.SHA256(platform).toString()}`;
+/** 持久化契约，不能改；键存成 JSON 文本，因为 MMKV 不收空键 */
+const storeOf = (platform: string) =>
+    getOrCreateMMKV(`PluginStorage.${CryptoJS.SHA256(platform).toString()}`);
 
-/** 存储出错（多半是空间不足）只影响这次读写，不能让插件用不了 */
-function attempt<T>(platform: string, fallback: T, run: (mmkv: MMKV) => T): T {
+/** 写入出错（多半是空间不足）只影响这一次，不能让插件用不了 */
+function attempt(platform: string, write: (mmkv: MMKV) => void): void {
     try {
-        return run(getOrCreateMMKV(storeId(platform)));
+        write(storeOf(platform));
     } catch (e) {
-        console.error(`[plugin:${platform}] 存储读写失败`, e);
-        return fallback;
+        console.error(`[plugin:${platform}] 存储写入失败`, e);
     }
 }
 
 const pluginDataStore: PluginDataStore = {
-    read: platform =>
-        attempt(platform, {}, mmkv =>
-            Object.fromEntries(
-                mmkv
-                    .getAllKeys()
-                    .map(key => [key, getObject<unknown>(mmkv, key)] as const)
-                    .filter(
-                        (it): it is [string, string] =>
-                            typeof it[1] === 'string',
-                    ),
-            ),
-        ),
+    read: platform => {
+        const mmkv = storeOf(platform);
+        return Object.fromEntries(
+            mmkv
+                .getAllKeys()
+                .map(
+                    key =>
+                        [
+                            JSON.parse(key) as string,
+                            getObject<unknown>(mmkv, key),
+                        ] as const,
+                )
+                .filter(
+                    (it): it is [string, string] => typeof it[1] === 'string',
+                ),
+        );
+    },
     set: (platform, key, value) =>
-        attempt(platform, undefined, mmkv => {
-            setObject(mmkv, key, value);
-        }),
+        attempt(platform, mmkv => setObject(mmkv, JSON.stringify(key), value)),
     remove: (platform, key) =>
-        attempt(platform, undefined, mmkv => {
-            mmkv.remove(key);
-        }),
-    clear: platform => attempt(platform, undefined, mmkv => mmkv.clearAll()),
+        attempt(platform, mmkv => mmkv.remove(JSON.stringify(key))),
+    clear: platform => attempt(platform, mmkv => mmkv.clearAll()),
 };
 
 export { pluginDataStore };
