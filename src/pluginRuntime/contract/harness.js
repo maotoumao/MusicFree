@@ -71,7 +71,13 @@ var contractHost = (function () {
             // 和真 postMessage 一样克隆并转移；structuredClone 由测试环境提供
             postMessage: (data, transfer) => {
                 var copy = clone(data, { transfer: transfer });
-                receive(copy.pid, copy.igen, copy.message);
+                receive(
+                    copy.pid,
+                    copy.igen,
+                    Object.assign(JSON.parse(copy.json), {
+                        binary: copy.binary,
+                    }),
+                );
             },
             importScripts: url => (0, eval)(libs[url]),
             setTimeout: (fn, ms) => {
@@ -88,10 +94,18 @@ var contractHost = (function () {
         // 真 Worker 里它是存取器：删掉属性不影响已经挂上的监听
         Object.defineProperty(globalThis, 'onmessage', {
             set: listener => {
-                deliver.message = m => {
-                    var data = clone(m);
-                    data.body = localBody(data.body);
-                    listener({ data: data });
+                deliver.message = ({ body, ...m }) => {
+                    // 文本也以字节送到，由入口自己解码
+                    var isText = typeof body === 'string';
+                    listener({
+                        data: {
+                            json: JSON.stringify(m),
+                            body: isText
+                                ? new TextEncoder().encode(body).buffer
+                                : localBody(body),
+                            charset: isText ? '' : undefined,
+                        },
+                    });
                 };
             },
             configurable: true,

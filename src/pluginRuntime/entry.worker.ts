@@ -1,17 +1,28 @@
 /** 桌面入口：Dedicated Worker；大库拆成单独脚本，首次 require 时才加载 */
-import { createHermesLikeEncoding } from './globals/encoding';
+import {
+    createHermesLikeEncoding,
+    createTextDecoding,
+} from './globals/encoding';
 import { trimGlobals } from './globals/trim';
 import { RUNTIME_ID } from './protocol';
 import { createRuntime } from './runtime';
+import { encode } from './wire';
 
 import type { Net } from './net';
-import type { HostMessage, HostPort, RuntimeMessage } from './protocol';
+import type { HostMessage, HostPort } from './protocol';
 import type { AxiosStatic } from 'axios';
+
+interface IncomingData {
+    json: string;
+    /** 响应体；charset 有值（可以是空串）时按文本解码，在这条线程上做，不占宿主 */
+    body?: ArrayBuffer;
+    charset?: string;
+}
 
 interface WorkerScope {
     postMessage(data: unknown, transfer: ArrayBufferLike[]): void;
     importScripts(url: string): void;
-    onmessage: ((event: { data: HostMessage }) => void) | null;
+    onmessage: ((event: { data: IncomingData }) => void) | null;
     setTimeout(fn: () => void, ms: number): number;
     clearTimeout(id: number): void;
     crypto: { getRandomValues(bytes: Uint8Array): void };
@@ -29,21 +40,13 @@ const stopTimer = scope.clearTimeout.bind(scope);
 const { crypto, performance } = scope;
 const timerHandles = new Map<number, number>();
 
-/** 二进制转移过去，不再拷贝；转纯数据、编码请求体时都已各自拷贝过 */
-function transferables(message: RuntimeMessage): ArrayBufferLike[] {
-    if (message.t === 'result')
-        return message.binaries.map(({ data }) =>
-            ArrayBuffer.isView(data) ? data.buffer : data,
-        );
-    return message.t === 'request' && message.body instanceof ArrayBuffer
-        ? [message.body]
-        : [];
-}
-
 const port: HostPort = {
     reportsSlice: true,
-    post: ({ pid, igen }, message) =>
-        post({ pid, igen, message }, transferables(message)),
+    post: ({ pid, igen }, message) => {
+        const [json, binary] = encode(message);
+        // 二进制都是各自拷贝过的，转移过去即可
+        post({ pid, igen, json, binary }, binary ? [binary] : []);
+    },
     setTimer: (id, ms) => {
         const handle = startTimer(() => {
             timerHandles.delete(id);
@@ -67,7 +70,14 @@ function loadLib<T>(name: string): T {
 }
 
 // onmessage 是 WorkerGlobalScope 上的存取器，裁剪会去掉它：先挂好监听
-scope.onmessage = ({ data }) => runtime.onMessage(data);
+scope.onmessage = ({ data: { json, body, charset } }) => {
+    const message = JSON.parse(json) as HostMessage;
+    if (message.t === 'response')
+        message.body =
+            charset === undefined ? body! : decodeText(body!, charset);
+    runtime.onMessage(message);
+};
+const decodeText = createTextDecoding(TextDecoder);
 const encoding = createHermesLikeEncoding(TextDecoder);
 trimGlobals(globalThis);
 for (const [name, value] of Object.entries(encoding))

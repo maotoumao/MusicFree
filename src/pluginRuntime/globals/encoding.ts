@@ -60,4 +60,23 @@ function createHermesLikeEncoding(NativeDecoder: typeof TextDecoder) {
     };
 }
 
-export { createHermesLikeEncoding };
+/** 响应体转文本：先看 BOM，再按响应头里的编码，没有或不认识时 UTF-8；与安卓执行器的规则相同 */
+function createTextDecoding(NativeDecoder: typeof TextDecoder) {
+    const create = (label: string) => {
+        try {
+            return new NativeDecoder(label);
+        } catch {
+            return new NativeDecoder();
+        }
+    };
+    return (body: ArrayBuffer, charset: string): string => {
+        const [a, b, c] = new Uint8Array(body, 0, Math.min(3, body.byteLength));
+        let label = charset;
+        if (a === 0xef && b === 0xbb && c === 0xbf) label = 'utf-8';
+        else if (a === 0xfe && b === 0xff) label = 'utf-16be';
+        else if (a === 0xff && b === 0xfe) label = 'utf-16le';
+        return create(label).decode(body);
+    };
+}
+
+export { createHermesLikeEncoding, createTextDecoding };
