@@ -16,6 +16,22 @@
 ### 变更
 
 - 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
+- 插件做大量计算时，界面也不会卡住了
+- 插件不可用时，插件列表里会显示原因
+
+### 安全
+
+- 插件不能再读写 MusicFree 自身的数据或调用内部功能
+
+### 开发者
+
+- 插件改在独立于 App 的 JS 运行时里执行，无法访问 App 的全局变量、Metro 和原生模块。最多有 4 个运行时，共用一个运行时的插件仍会共享全局对象。`WebSocket`、`alert` 等不再提供。
+- 新增 `Buffer`、`musicfree/storage` 和 `process.ensurePluginInitialized`。存储按插件独立，值为字符串。新增的 `storage.session` 用于临时存储，实例重建时保留，更新插件或重启 App 后清空。
+- Cookie 按插件独立保存，带过期时间的 Cookie 跨重启保留。升级后，原来自动保存的 Cookie 会重新获取，用户变量里填写的 Cookie 不受影响。
+- `fetch` 和 XHR 也会优先使用插件设置的 `Cookie` 请求头，跨站重定向时会去掉该请求头。请求不再使用 HTTP 缓存，支持 `maxRedirects`，可通过 `res.request.res.responseUrl` 获取最终地址。
+- 插件加载限时 10 秒，单段同步计算占用 CPU 超过 10 秒会被中断并重建实例，模块级变量可能丢失。一次启动内卡死两次的插件会被停用到下次启动。
+- 方法入参改为只读快照，修改不会传回 App，返回值会转成纯数据。单次请求最长 120 秒，响应最大 32 MB，方法返回值最大 16 MB、最深 64 层。
+- `for (let …)` 循环里的闭包现在能取到每轮各自的值。手机端仍不支持异步生成器，给 `const` 重新赋值即使在不会执行的分支里也会导致插件加载失败。两端差异和完整变更清单见插件开发文档。
 
 ### Added
 
@@ -27,6 +43,22 @@
 ### Changed
 
 - Clearer message when mobile data playback is off, with a button to open Settings (#784)
+- The app stays responsive even when a plugin is doing a lot of calculations
+- The plugin list now shows why a plugin is unavailable
+
+### Security
+
+- Plugins can no longer read or change MusicFree’s own data or call its internal functions
+
+### Developers
+
+- Plugins now run in JS runtimes separate from the app, without access to app globals, Metro or native modules. There are up to four runtimes. Plugins in the same runtime still share a global object. `WebSocket`, `alert` and several other globals are no longer available.
+- Plugins now have access to `Buffer`, `musicfree/storage` and `process.ensurePluginInitialized`. Each plugin has its own storage, with string values. The new `storage.session` keeps temporary data across instance resets and clears it when the plugin is updated or the app restarts.
+- Each plugin has its own cookie jar. Cookies with an expiration date survive app restarts. Previously saved cookies are fetched again after the upgrade. Cookies entered in user variables are unaffected.
+- `fetch` and XHR now honor an explicit `Cookie` header and strip it on cross-site redirects. Requests bypass the HTTP cache. `maxRedirects` is supported, and `res.request.res.responseUrl` gives the final URL.
+- Plugins have 10 seconds to load. A synchronous block that uses more than 10 seconds of CPU time is interrupted and the instance is recreated, so module-level state may be lost. A plugin that hangs twice in one session is disabled until the app restarts.
+- Method arguments are read-only snapshots. Changes do not propagate back to the app, and return values are converted to plain data. Requests are limited to 120 seconds and responses to 32 MB. Method return values are limited to 16 MB and 64 levels of nesting.
+- Closures in `for (let …)` loops now capture each iteration’s value. Mobile still does not support async generators. Reassigning a `const` prevents the plugin from loading even in unreachable code. See the plugin development docs for platform differences and the full list of changes.
 
 ## [1.0.2] - 2026-12-20
 
