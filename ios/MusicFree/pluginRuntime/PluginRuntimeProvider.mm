@@ -78,8 +78,8 @@ public:
             if (message) [executor_ handleRuntime:rt from:from message:message body:body];
         }
     }
-    void clearCookies(const std::string &) override {
-        // Cookie 罐在 iOS 上还没有接入
+    void clearCookies(const std::string &pluginId) override {
+        [executor_ clearCookies:toNSString(pluginId)];
     }
 
 private:

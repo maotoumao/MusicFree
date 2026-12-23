@@ -7,14 +7,13 @@
 
 #import "PluginHttpExecutor.h"
 
+#import "PluginCookies.h"
 #import "PluginRequestHops.h"
 #import "ResponseText.h"
 
 #import <QuartzCore/QuartzCore.h>
 
-#include <set>
-#include <unordered_map>
-#include <unordered_set>
+#include <map>
 
 using namespace musicfree::pluginrt;
 
@@ -32,23 +31,6 @@ constexpr NSUInteger kMaxPerHost = 5;
 template <typename T>
 T *cast(id value) {
     return [value isKindOfClass:[T class]] ? (T *)value : nil;
-}
-
-/// 系统把多条 Set-Cookie 用逗号连成一串；Expires 里的逗号后面不会是「名字=」
-NSArray<NSString *> *splitSetCookie(NSString *joined) {
-    static NSRegularExpression *separator =
-        [NSRegularExpression regularExpressionWithPattern:@",\\s*(?=[^;,=\\s]+=)" options:0 error:nil];
-    NSMutableArray<NSString *> *cookies = [NSMutableArray array];
-    __block NSUInteger start = 0;
-    [separator enumerateMatchesInString:joined
-                                options:0
-                                  range:NSMakeRange(0, joined.length)
-                             usingBlock:^(NSTextCheckingResult *match, NSMatchingFlags, BOOL *) {
-                                 [cookies addObject:[joined substringWithRange:NSMakeRange(start, match.range.location - start)]];
-                                 start = NSMaxRange(match.range);
-                             }];
-    [cookies addObject:[joined substringFromIndex:start]];
-    return cookies;
 }
 
 } // namespace
@@ -123,7 +105,9 @@ struct Quota {
     dispatch_queue_t _queue;
     NSURLSession *_session;
     DeliverToRuntime _deliver;
-    std::set<std::tuple<int, int, int>> _grants;
+    /// 值是插件 id，空串表示不用 Cookie 罐（探测加载）
+    std::map<std::tuple<int, int, int>, NSString *> _grants;
+    PluginCookies *_cookies;
     NSMutableDictionary<NSString *, PluginRequestTask *> *_tasks;
     /// 系统任务编号 → 请求
     NSMutableDictionary<NSNumber *, PluginRequestTask *> *_running;
@@ -141,6 +125,10 @@ struct Quota {
     _running = [NSMutableDictionary dictionary];
     _waiting = [NSMutableArray array];
     _hosts = [NSCountedSet set];
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                          inDomains:NSUserDomainMask].firstObject;
+    _cookies = [[PluginCookies alloc] initWithDirectory:[support URLByAppendingPathComponent:@"pluginCookies"]
+                                                  queue:_queue];
     _small = {.left = 64};
     _large = {.left = 6};
 
@@ -172,7 +160,7 @@ struct Quota {
 
 - (void)grantRuntime:(int)rt instance:(Instance)instance pluginId:(NSString *)pluginId {
     dispatch_async(_queue, ^{
-        self->_grants.emplace(rt, instance.pid, instance.igen);
+        self->_grants[{rt, instance.pid, instance.igen}] = pluginId;
     });
 }
 
@@ -187,10 +175,16 @@ struct Quota {
 
 - (void)revokeRuntime:(int)rt {
     dispatch_async(_queue, ^{
-        std::erase_if(self->_grants, [&](auto &grant) { return std::get<0>(grant) == rt; });
+        std::erase_if(self->_grants, [&](auto &grant) { return std::get<0>(grant.first) == rt; });
         [self dropWhere:^BOOL(PluginRequestTask *task) {
             return task->rt == rt;
         }];
+    });
+}
+
+- (void)clearCookies:(NSString *)pluginId {
+    dispatch_async(_queue, ^{
+        [self->_cookies clear:pluginId];
     });
 }
 
@@ -204,14 +198,16 @@ struct Quota {
                             : [cast<NSString>(message[@"body"]) dataUsingEncoding:NSUTF8StringEncoding];
         CFTimeInterval submittedAt = CACurrentMediaTime();
         dispatch_async(_queue, ^{
-            if (!self->_grants.contains({rt, from.pid, from.igen}) || self->_tasks[key]) return;
+            auto grant = self->_grants.find({rt, from.pid, from.igen});
+            if (grant == self->_grants.end() || self->_tasks[key]) return;
+            BOOL usesJar = grant->second.length && [message[@"withCredentials"] isEqual:@YES];
             PluginRequestTask *task = [PluginRequestTask new];
             task->rt = rt;
             task->from = from;
             task->rid = rid;
             task->submittedAt = submittedAt;
             self->_tasks[key] = task;
-            [self start:task message:message body:data];
+            [self start:task message:message body:data jar:usesJar ? [self->_cookies jarFor:grant->second] : nil];
         });
     } else if ([type isEqualToString:@"abort"]) {
         dispatch_async(_queue, ^{
@@ -229,7 +225,10 @@ struct Quota {
 
 #pragma mark - 以下都在 _queue 上
 
-- (void)start:(PluginRequestTask *)task message:(NSDictionary *)message body:(NSData *)body {
+- (void)start:(PluginRequestTask *)task
+      message:(NSDictionary *)message
+         body:(NSData *)body
+          jar:(PluginCookieJar *)jar {
     NSNumber *maxLength = cast<NSNumber>(message[@"maxContentLength"]);
     NSString *method = cast<NSString>(message[@"method"]) ?: @"GET";
     task->timeoutMs = cast<NSNumber>(message[@"timeout"]).doubleValue;
@@ -241,13 +240,14 @@ struct Quota {
                                                  method:method
                                                 headers:cast<NSDictionary>(message[@"headers"]) ?: @{}
                                                    body:body
-                                           maxRedirects:cast<NSNumber>(message[@"maxRedirects"])];
+                                           maxRedirects:cast<NSNumber>(message[@"maxRedirects"])
+                                                    jar:jar];
     if (!task->hops) return [self fail:task cause:@"unsupported URL or method"];
     [self enqueue:task];
 }
 
 - (void)enqueue:(PluginRequestTask *)task {
-    task->nextHost = task->hops.current.URL.host.lowercaseString;
+    task->nextHost = task->hops.URL.host.lowercaseString;
     [_waiting addObject:task];
     [self promote];
 }
@@ -276,7 +276,7 @@ struct Quota {
     task->redirecting = NO;
     task->finished = NO;
     task->body = std::make_shared<Bytes>();
-    task->task = [_session dataTaskWithRequest:task->hops.current];
+    task->task = [_session dataTaskWithRequest:[task->hops current]];
     _running[@(task->task.taskIdentifier)] = task;
     [task->task resume];
 }
@@ -408,7 +408,7 @@ struct Quota {
             // 系统不给原文
             @"statusText" : @"",
             @"headers" : headers,
-            @"finalUrl" : task->hops.current.URL.absoluteString,
+            @"finalUrl" : task->hops.URL.absoluteString,
         }
           body:std::move(body)];
 }

@@ -16,6 +16,7 @@
 		505566BE4F6560E5914723B1 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 368C3D1FD71FE5721976BC44 /* ExpoModulesProvider.swift */; };
 		5161D476DCC5C2ACCF6B864B /* PluginRuntimeProvider.mm in Sources */ = {isa = PBXBuildFile; fileRef = 501896402A38FD25BC1638E1 /* PluginRuntimeProvider.mm */; };
 		5404488850154A1A652BD79C /* PluginRequestHops.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1FA224CCF497B5CF7CADF7D6 /* PluginRequestHops.mm */; };
+		5404488850154A1A652BD7C0 /* PluginCookies.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1FA224CCF497B5CF7CADF7C1 /* PluginCookies.mm */; };
 		5BF0B84F2939482F3F4BE91F /* MFMediaCache.mm in Sources */ = {isa = PBXBuildFile; fileRef = 9A8646622F9FC77042923D92 /* MFMediaCache.mm */; };
 		5FCA13EAD33BA8FD2D78B31D /* NativeSystem.mm in Sources */ = {isa = PBXBuildFile; fileRef = C23AEFB0D3285B49C632C6FF /* NativeSystem.mm */; };
 		6A5F65FF2666C44E7E4D7307 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A544B16DE36E2D5481DA6A78 /* AVFoundation.framework */; };
@@ -45,6 +46,7 @@
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = MusicFree/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = MusicFree/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1FA224CCF497B5CF7CADF7D6 /* PluginRequestHops.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = PluginRequestHops.mm; sourceTree = "<group>"; };
+		1FA224CCF497B5CF7CADF7C1 /* PluginCookies.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = PluginCookies.mm; sourceTree = "<group>"; };
 		27B3BAF8F96DE1539ECD6114 /* NativeTimer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeTimer.h; sourceTree = "<group>"; };
 		32B714AEE53FE1B90867C5EB /* NativeAudioEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeAudioEngine.h; sourceTree = "<group>"; };
 		368C3D1FD71FE5721976BC44 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-MusicFree/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
@@ -54,6 +56,7 @@
 		3DB41D4CB09913663E2D90F7 /* NativeAudioEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeAudioEngine.mm; sourceTree = "<group>"; };
 		452FB897B02EAB59C5BAA7E9 /* PluginRuntime.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PluginRuntime.h; sourceTree = "<group>"; };
 		46C95F2D2EF04FFDF8F87BB0 /* PluginRequestHops.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PluginRequestHops.h; sourceTree = "<group>"; };
+		46C95F2D2EF04FFDF8F87BC2 /* PluginCookies.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = PluginCookies.h; sourceTree = "<group>"; };
 		4EE8195D7D9A38EA6CA05BA7 /* libiconv.tbd */ = {isa = PBXFileReference; includeInIndex = 1; name = libiconv.tbd; path = usr/lib/libiconv.tbd; sourceTree = SDKROOT; };
 		501896402A38FD25BC1638E1 /* PluginRuntimeProvider.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = PluginRuntimeProvider.mm; sourceTree = "<group>"; };
 		528125B163C1BE642E5B3DAE /* MFResourceLoader.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFResourceLoader.mm; sourceTree = "<group>"; };
@@ -109,7 +112,9 @@
 				F7BCE8CF33AB29A30F11334B /* PluginHttpExecutor.h */,
 				829D207B65FFB021B167E748 /* PluginHttpExecutor.mm */,
 				46C95F2D2EF04FFDF8F87BB0 /* PluginRequestHops.h */,
+				46C95F2D2EF04FFDF8F87BC2 /* PluginCookies.h */,
 				1FA224CCF497B5CF7CADF7D6 /* PluginRequestHops.mm */,
+				1FA224CCF497B5CF7CADF7C1 /* PluginCookies.mm */,
 				0EFA244EC16A5A45232C7C8A /* PluginRuntimeProvider.h */,
 				501896402A38FD25BC1638E1 /* PluginRuntimeProvider.mm */,
 				963833F53ABB8B780CFA4001 /* ResponseText.h */,
@@ -492,6 +497,7 @@
 				C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */,
 				203C39DCE162335BE650FEB3 /* PluginHttpExecutor.mm in Sources */,
 				5404488850154A1A652BD79C /* PluginRequestHops.mm in Sources */,
+				5404488850154A1A652BD7C0 /* PluginCookies.mm in Sources */,
 				5161D476DCC5C2ACCF6B864B /* PluginRuntimeProvider.mm in Sources */,
 				AE463F01D803752D562049AB /* ResponseText.mm in Sources */,
 				1D42B384F8EDCA595B1DE12B /* PluginRuntime.cpp in Sources */,

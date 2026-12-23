@@ -21,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)grantRuntime:(int)rt instance:(musicfree::pluginrt::Instance)instance pluginId:(NSString *)pluginId;
 - (void)revokeRuntime:(int)rt instance:(musicfree::pluginrt::Instance)instance;
 - (void)revokeRuntime:(int)rt;
+/// 卸载插件时删除它的 Cookie
+- (void)clearCookies:(NSString *)pluginId;
 
 /// request / abort / responseAck；message 来自插件一侧，字段都要当不可信的用
 - (void)handleRuntime:(int)rt

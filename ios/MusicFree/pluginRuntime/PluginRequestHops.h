@@ -5,6 +5,8 @@
 
 #import <Foundation/Foundation.h>
 
+#import "PluginCookies.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(NSInteger, PluginHopResult) {
@@ -20,16 +22,20 @@ NSString *headerText(NSString *value);
 
 @interface PluginRequestHops : NSObject
 
-/// 地址不合法或不是 http(s) 时返回 nil
+/// 地址不合法或不是 http(s) 时返回 nil；jar 为空表示不用 Cookie 罐，手写的 Cookie 照发
 - (nullable instancetype)initWithURL:(NSString *)url
                               method:(NSString *)method
                              headers:(NSDictionary *)headers
                                 body:(nullable NSData *)body
-                        maxRedirects:(nullable NSNumber *)maxRedirects;
+                        maxRedirects:(nullable NSNumber *)maxRedirects
+                                 jar:(nullable PluginCookieJar *)jar;
+
+@property (nonatomic, readonly) NSURL *URL;
 
 /// 当前这一跳要发的请求
-@property (nonatomic, readonly) NSURLRequest *current;
+- (NSURLRequest *)current;
 
+/// 记下响应种的 Cookie；要继续跟随时准备好下一跳
 - (PluginHopResult)advance:(NSHTTPURLResponse *)response;
 
 @end

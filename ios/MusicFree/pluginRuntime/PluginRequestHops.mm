@@ -44,13 +44,6 @@ BOOL sameHostAndPort(NSURL *a, NSURL *b) {
     return [a.host caseInsensitiveCompare:b.host] == NSOrderedSame && port(a) == port(b);
 }
 
-/// 系统没有公开的公共后缀表：接入 Cookie 罐时随包带一份，在那之前只认同主机和上下级域名
-BOOL isSameSite(NSURL *a, NSURL *b) {
-    NSString *x = a.host.lowercaseString, *y = b.host.lowercaseString;
-    return [x isEqualToString:y] || [x hasSuffix:[@"." stringByAppendingString:y]] ||
-        [y hasSuffix:[@"." stringByAppendingString:x]];
-}
-
 } // namespace
 
 NSString *headerText(NSString *value) {
@@ -68,13 +61,17 @@ static NSString *utf8Header(NSString *text) {
     NSMutableURLRequest *_next;
     NSNumber *_maxRedirects;
     NSInteger _followed;
+    PluginCookieJar *_jar;
+    /// 手写的 Cookie；跨站后不再带
+    NSString *_ownCookie;
 }
 
 - (instancetype)initWithURL:(NSString *)url
                      method:(NSString *)method
                     headers:(NSDictionary *)headers
                        body:(NSData *)body
-               maxRedirects:(NSNumber *)maxRedirects {
+               maxRedirects:(NSNumber *)maxRedirects
+                        jar:(PluginCookieJar *)jar {
     if (!(self = [super init])) return nil;
     NSURL *parsed = parseHttpUrl(url, nil);
     static NSRegularExpression *methodName =
@@ -82,6 +79,7 @@ static NSString *utf8Header(NSString *text) {
     NSRange all = NSMakeRange(0, method.length);
     if (!parsed || ![methodName numberOfMatchesInString:method options:0 range:all]) return nil;
     _maxRedirects = maxRedirects;
+    _jar = jar;
     _next = [NSMutableURLRequest requestWithURL:parsed];
     _next.HTTPMethod = method;
     _next.HTTPShouldHandleCookies = NO;
@@ -97,7 +95,10 @@ static NSString *utf8Header(NSString *text) {
         // 压缩和长度由系统定
         BOOL isOurs = [key caseInsensitiveCompare:@"accept-encoding"] == NSOrderedSame ||
             [key caseInsensitiveCompare:@"content-length"] == NSOrderedSame;
-        if (key.length && !isOurs) [_next setValue:utf8Header(text) forHTTPHeaderField:key];
+        if ([key caseInsensitiveCompare:@"cookie"] == NSOrderedSame)
+            _ownCookie = utf8Header(text);
+        else if (key.length && !isOurs)
+            [_next setValue:utf8Header(text) forHTTPHeaderField:key];
     }
     if (![_next valueForHTTPHeaderField:@"User-Agent"]) {
         NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
@@ -111,8 +112,29 @@ static NSString *utf8Header(NSString *text) {
     return self;
 }
 
+- (NSURL *)URL {
+    return _next.URL;
+}
+
 - (NSURLRequest *)current {
-    return _next;
+    NSMutableURLRequest *request = [_next mutableCopy];
+    NSString *cookie = [self cookieHeader];
+    if (cookie.length) [request setValue:cookie forHTTPHeaderField:@"Cookie"];
+    return request;
+}
+
+/// 手写的原样在前，罐里的只补没写到的名字
+- (NSString *)cookieHeader {
+    NSMutableSet<NSString *> *names = [NSMutableSet set];
+    for (NSString *pair in [_ownCookie componentsSeparatedByString:@";"])
+        [names addObject:[[pair componentsSeparatedByString:@"="].firstObject
+                             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (_ownCookie.length) [parts addObject:_ownCookie];
+    for (NSHTTPCookie *cookie in [_jar cookiesForURL:_next.URL])
+        if (![names containsObject:cookie.name])
+            [parts addObject:[NSString stringWithFormat:@"%@=%@", cookie.name, cookie.value]];
+    return [parts componentsJoinedByString:@"; "];
 }
 
 - (PluginHopResult)advance:(NSHTTPURLResponse *)response {
@@ -121,6 +143,7 @@ static NSString *utf8Header(NSString *text) {
         [set addIndexesInRange:NSMakeRange(307, 2)];
         return set;
     }();
+    [_jar storeFrom:response URL:_next.URL];
     NSInteger status = response.statusCode;
     NSString *location = [response valueForHTTPHeaderField:@"Location"];
     if ((_maxRedirects && _maxRedirects.integerValue == 0) || ![redirects containsIndex:status] || !location)
@@ -143,7 +166,7 @@ static NSString *utf8Header(NSString *text) {
     // 插件手写的 Host 只属于第一跳的地址
     if (!sameHostAndPort(from, to)) [_next setValue:nil forHTTPHeaderField:@"Host"];
     BOOL sameSite = isSameSite(from, to);
-    if (!sameSite) [_next setValue:nil forHTTPHeaderField:@"Cookie"];
+    if (!sameSite) _ownCookie = nil;
     // 从 https 退到 http 时也不带，避免明文发出凭据
     BOOL downgraded = [from.scheme.lowercaseString isEqualToString:@"https"] &&
         [to.scheme.lowercaseString isEqualToString:@"http"];
