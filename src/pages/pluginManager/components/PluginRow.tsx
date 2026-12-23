@@ -100,7 +100,7 @@ function RowBodyView({
                         <Text
                             size="sm"
                             color="danger"
-                            numberOfLines={1}
+                            numberOfLines={2}
                             style={styles.statusText}
                         >
                             {t(
