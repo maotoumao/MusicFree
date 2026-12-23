@@ -1,8 +1,9 @@
 /**
  * 槽位编排：用户选择 → 扁平音效链（契约 §4、设计 §4.1）
  * 槽位顺序：增益余量（自动） → 均衡器 → 音效 → 限幅器（-1 dBFS）
- * 均衡与音效都不做实际处理（如「原声」+「无」）= 关闭音效，不另设总开关：关态链只剩共用余量 −A
+ * 均衡与音效都不做实际处理（如「原声」+「无」）、音量提升为 0 = 关闭音效，不另设总开关：关态链只剩共用余量 −A
  * （单个 _sharedHeadroom 增益；宿主已在链前施加 −A 时为空链、直通）。「音效是否生效」看 isEffectActive
+ * 音量提升加在增益余量上、由限幅器兜底，不单占节点（两个槽 + 余量 + 限幅器已到引擎的节点上限）
  *
  * 节点 id 由编排统一改写成按位置的稳定 id（_headroom / _eq0.. / _fx0.. / _limiter），
  * 两个槽的预设各自起名也不会撞车；拖动时 fxSetParam 按同一规则寻址
@@ -20,6 +21,7 @@ import {
     SLOT_ID_PREFIX,
     SUPPORTED_CHAIN_VERSION,
     TAIL_LIMITER,
+    VOLUME_BOOST,
 } from './limits';
 import {
     estimateLoudnessDeltaDb,
@@ -46,6 +48,8 @@ interface ComposeState {
         presetId?: string;
         knobs?: KnobValues;
     };
+    /** 音量提升（dB，见 VOLUME_BOOST）；缺省 = 0 */
+    volumeBoostDb?: number;
 }
 
 type PresetLookup = (id: string) => EffectPreset | undefined;
@@ -63,15 +67,21 @@ interface ParamUpdate {
 const HEADROOM_NODE_ID = `${SLOT_ID_PREFIX}headroom`;
 
 /**
- * 开态链增益余量节点的 id：_headroom.<中间节点结构的哈希>
+ * 开态链增益余量节点的 id：_headroom.<中间节点结构 + 音量提升的哈希>
  * 拖动（结构不变）时 id 不变，照常走 fxSetParam；换成结构不同的链时 id 跟着变，
  * 暂停时积压在引擎队列里的旧 _headroom 参数恢复后落不到新链上（引擎按 id 施加参数，找不到就丢掉）
+ * 音量提升也算进 id：它每变一格换一次整链，不发参数，免得暂停时先调高再调低、恢复后停在高的那格
  */
-function headroomNodeId(middle: readonly EffectNode[]): string {
-    const text = chainStructure({
+function headroomNodeId(
+    middle: readonly EffectNode[],
+    volumeBoostDb: number,
+): string {
+    const structure = chainStructure({
         version: SUPPORTED_CHAIN_VERSION,
         nodes: [...middle],
     });
+    const text =
+        volumeBoostDb > 0 ? `${structure}|boost:${volumeBoostDb}` : structure;
     // FNV-1a 32 位
     let hash = 0x811c9dc5;
     for (let i = 0; i < text.length; i += 1) {
@@ -114,6 +124,13 @@ function normalizeGraphicGains(gains: readonly unknown[]): number[] {
             ? clamp(g, GRAPHIC_EQ.minGain, GRAPHIC_EQ.maxGain)
             : 0;
     });
+}
+
+/** 音量提升归一：非有限数归 0、取整、夹到范围 */
+function normalizeVolumeBoost(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value)
+        ? clamp(Math.round(value), VOLUME_BOOST.min, VOLUME_BOOST.max)
+        : 0;
 }
 
 /** 10 段图形均衡节点 */
@@ -330,11 +347,45 @@ function effectOffChain(hostPreGainDb = 0): EffectChain {
     };
 }
 
+/** 增益余量 + 中间节点 + 限幅器；db = 余量相对原声的增益（含音量提升）减去宿主前级增益 */
+function limitedChain(
+    middle: readonly EffectNode[],
+    db: number,
+    volumeBoostDb: number,
+): EffectChain {
+    return {
+        version: SUPPORTED_CHAIN_VERSION,
+        nodes: [
+            {
+                id: headroomNodeId(middle, volumeBoostDb),
+                type: 'gain',
+                bypass: false,
+                db: roundGainDb(db),
+            },
+            ...middle,
+            {
+                id: LIMITER_NODE_ID,
+                type: 'limiter',
+                bypass: false,
+                ...TAIL_LIMITER,
+            },
+        ],
+    };
+}
+
+/** 均衡与音效都不做实际处理时的链：没有音量提升 = effectOffChain；有则余量加上提升量、接限幅器 */
+function flatChain(volumeBoostDb = 0, hostPreGainDb = 0): EffectChain {
+    const boost = normalizeVolumeBoost(volumeBoostDb);
+    return boost > 0
+        ? limitedChain([], -SHARED_HEADROOM_DB + boost - hostPreGainDb, boost)
+        : effectOffChain(hostPreGainDb);
+}
+
 /**
  * 用户选择 → 扁平链
- * - 关（均衡与音效都不做实际处理）：effectOffChain
+ * - 均衡与音效都不做实际处理：flatChain
  * - 开：_headroom 相对原声的增益 G = clamp(min(O − ΔL̂, −B + X), −24, 0)，O = −A：
- *   让开音效后的响度 ≈ 关音效时，同时不比最坏峰值估计放宽超过 X；节点值 = G − hostPreGainDb
+ *   让开音效后的响度 ≈ 关音效时，同时不比最坏峰值估计放宽超过 X；节点值 = G + 音量提升 − hostPreGainDb
  * @param builtinPeakDb 内置音效的峰值增益（计入 B）；省略 = 都按 0
  * @param hostPreGainDb 宿主在链之前已经施加的增益（dB）：Android 0，桌面 −A
  */
@@ -351,8 +402,9 @@ function composeChain(
         ]),
     );
     if (middle.every(isIdentityNode)) {
-        return effectOffChain(hostPreGainDb);
+        return flatChain(state.volumeBoostDb, hostPreGainDb);
     }
+    const boost = normalizeVolumeBoost(state.volumeBoostDb);
     const offGain = -SHARED_HEADROOM_DB;
     const gain = clamp(
         Math.min(
@@ -362,24 +414,7 @@ function composeChain(
         NODE_PARAMS.gain.db.min,
         0,
     );
-    return {
-        version: SUPPORTED_CHAIN_VERSION,
-        nodes: [
-            {
-                id: headroomNodeId(middle),
-                type: 'gain',
-                bypass: false,
-                db: roundGainDb(gain - hostPreGainDb),
-            },
-            ...middle,
-            {
-                id: LIMITER_NODE_ID,
-                type: 'limiter',
-                bypass: false,
-                ...TAIL_LIMITER,
-            },
-        ],
-    };
+    return limitedChain(middle, gain + boost - hostPreGainDb, boost);
 }
 
 /** 音效是否生效：链里有编排生成的尾部限幅器（关态链只有共用余量或为空） */
@@ -461,6 +496,7 @@ export {
     effectSlotNodes,
     eqSlotNodeId,
     eqSlotNodes,
+    flatChain,
     GRAPHIC_EQ_NODE_ID,
     graphicEqNode,
     HEADROOM_NODE_ID,
@@ -471,6 +507,7 @@ export {
     knobValueOf,
     LIMITER_NODE_ID,
     normalizeGraphicGains,
+    normalizeVolumeBoost,
     peakBoostDb,
 };
 export type {

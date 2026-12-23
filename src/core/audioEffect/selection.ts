@@ -1,5 +1,5 @@
 /**
- * 用户选择（均衡器 / 音效）在 config 与 atoms 之间的读写
+ * 用户选择（均衡器 / 音效 / 音量提升）在 config 与 atoms 之间的读写
  * config 是持久化真相源，atoms 是反应式镜像
  * 只写相对读回时真正变了的键：读回时按缺省值补上的（如旧均衡器迁移失败、eq 还没写）不会顺带写回去，
  * 免得占住迁移的完成标记；并记下自己写过的原值，好在订阅回调里区分自己写的与外部写的（备份恢复）
@@ -8,7 +8,8 @@ import { atomStore } from '@/utils/atomStore';
 
 import { readEffectState, readEqState } from './persisted';
 import { isBuiltinEffectId } from './spec/builtins';
-import { effectStateAtom, eqStateAtom } from './store';
+import { normalizeVolumeBoost } from './spec/compose';
+import { effectStateAtom, eqStateAtom, volumeBoostAtom } from './store';
 
 import type { EffectPreset } from './spec/types';
 import type { EqState } from './types';
@@ -20,6 +21,7 @@ type SelectionKey = (typeof SELECTION_KEYS)[number];
 const SELECTION_KEYS = [
     'audioEffect.eq',
     'audioEffect.effect',
+    'audioEffect.boost',
 ] as const satisfies readonly ConfigKey[];
 
 /** 不带 presetId 的均衡选择（转自定义 / 回落时用），快照槽保留 */
@@ -40,13 +42,17 @@ class SelectionStore {
         this.#config = config;
     }
 
-    /** 从 config 读回两项选择到 atoms（不可信，逐项校验） */
+    /** 从 config 读回各项选择到 atoms（不可信，逐项校验） */
     read(): void {
         const stored = (key: SelectionKey) => this.#config.getStored(key);
         atomStore.set(eqStateAtom, readEqState(stored('audioEffect.eq')));
         atomStore.set(
             effectStateAtom,
             readEffectState(stored('audioEffect.effect')),
+        );
+        atomStore.set(
+            volumeBoostAtom,
+            normalizeVolumeBoost(stored('audioEffect.boost')),
         );
         for (const key of SELECTION_KEYS) {
             this.#stored.set(key, JSON.stringify(stored(key)));
@@ -59,6 +65,10 @@ class SelectionStore {
             'audioEffect.effect',
             JSON.stringify(atomStore.get(effectStateAtom)),
         );
+        this.#synced.set(
+            'audioEffect.boost',
+            JSON.stringify(atomStore.get(volumeBoostAtom)),
+        );
     }
 
     /**
@@ -68,6 +78,7 @@ class SelectionStore {
     persist(eqExplicit = false): void {
         this.#write('audioEffect.eq', atomStore.get(eqStateAtom), eqExplicit);
         this.#write('audioEffect.effect', atomStore.get(effectStateAtom));
+        this.#write('audioEffect.boost', atomStore.get(volumeBoostAtom));
     }
 
     /** 外部（备份恢复等）改了选择键时回调；自己写的不回调 */

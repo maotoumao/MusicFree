@@ -336,6 +336,7 @@ describe('createBackup', () => {
             'floatingLyric.statusBar.positionX',
             'audioEffect.eqGains',
             'audioEffect.eqPreset',
+            'audioEffect.boost',
         ]) {
             expect(configGetStored).not.toHaveBeenCalledWith(excluded);
         }

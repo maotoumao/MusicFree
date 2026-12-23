@@ -11,18 +11,26 @@ const mockFx = {
     selectEqPreset: jest.fn(),
     selectEqCustom: jest.fn(),
 };
+const mockSelected: { id: string | null } = { id: null };
 const mockShowEqPresetPanel = jest.fn();
 
 jest.mock('@/core/audioEffect', () => ({
     get audioEffect() {
         return mockFx;
     },
-    useEqPresetId: () => null,
-    useEqPresets: () => [],
+    useEqPresetId: () => mockSelected.id,
+    useEqPresets: () => [
+        { id: 'pack/hp', kind: 'eq', builtin: false, name: 'HP' },
+    ],
 }));
 jest.mock('@/design', () => ({
     layout: { screenGutter: 16 },
     space: { sm: 8, md: 12 },
+    borderWidth: { hairline: 1 },
+    useColors: () => ({ border: '#000' }),
+}));
+jest.mock('@/widgets/audioEffect/VolumeBoostRow', () => ({
+    VolumeBoostRow: 'VolumeBoostRow',
 }));
 jest.mock('@/widgets/overlays/EqPresetPanel', () => ({
     showEqPresetPanel: (options: unknown) => mockShowEqPresetPanel(options),
@@ -46,6 +54,7 @@ function propsOf(type: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockSelected.id = null;
 });
 
 afterEach(() => {
@@ -72,4 +81,12 @@ it('「全部预设」以音效页身份打开面板（再点自定义只收起�
     expect(mockShowEqPresetPanel).toHaveBeenCalledWith({
         mixerOnScreen: true,
     });
+});
+
+it('选中音效包的均衡预设：推杆换成锁定说明，音量提升还在', () => {
+    mockSelected.id = 'pack/hp';
+    render();
+    expect(renderer.root.findAllByType('EqBandSliders' as never)).toEqual([]);
+    propsOf('EqLockedCard');
+    expect(propsOf('VolumeBoostRow').showHint).toBe(true);
 });

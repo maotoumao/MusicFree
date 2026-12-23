@@ -18,6 +18,7 @@ import {
     eqPresetIdAtom,
     eqStateAtom,
     pendingImportAtom,
+    volumeBoostAtom,
 } from './store';
 
 import type {
@@ -50,7 +51,7 @@ function useEngineStatus(): EngineStatus {
 const activeAtom = atom(get => isEffectActive(get(chainAtom)));
 
 /**
- * 当前音效是否生效：均衡与音效都不做实际处理（如「原声」+「无」）时为 false，即「已关闭」
+ * 当前音效是否生效：均衡与音效都不做实际处理（如「原声」+「无」）、音量提升为 0 时为 false，即「已关闭」
  * 只看用户的选择，与引擎能不能出声无关（那个看 useEngineStatus）
  */
 function useAudioEffectActive(): boolean {
@@ -147,6 +148,11 @@ function useCurrentEffect(): CurrentEffect | null {
     return useMemo(() => currentEffectOf(catalog, effect), [catalog, effect]);
 }
 
+/** 音量提升（dB，0 = 关闭） */
+function useVolumeBoost(): number {
+    return useAtomValue(volumeBoostAtom);
+}
+
 /** 已安装的音效包 */
 function useInstalledPacks(): readonly InstalledPackSummary[] {
     return useAtomValue(catalogAtom).packs;
@@ -223,4 +229,5 @@ export {
     useInstalledPacks,
     useKnobValue,
     usePendingImport,
+    useVolumeBoost,
 };

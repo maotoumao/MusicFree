@@ -485,8 +485,12 @@
     },
     "currentEffectBar": {
         "noneTitle": "無附加音效",
-        "noneHint": "僅套用等化器設定。",
         "adjust": "調整"
+    },
+    "volumeBoostRow": {
+        "title": "音量提升",
+        "hint": "小聲的歌會變大聲，原本就大聲的差別不大",
+        "summary": "音量 {value}"
     },
     "audioEffectQuickPanel": {
         "equalizer": "等化器",

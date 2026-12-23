@@ -1,13 +1,14 @@
 /**
- * 均衡器 tab 的内容：预设条（右侧「全部预设」）→ 频响曲线 → 10 段推杆（含低 / 中 / 高标尺）
- * 导入的均衡预设（音效包里的）不是 10 段曲线，推杆拿不出它的真实形状：选中时推杆换成锁定说明
+ * 均衡器 tab 的内容：预设条（右侧「全部预设」）→ 频响曲线 → 10 段推杆（含低 / 中 / 高标尺）→ 音量提升
+ * 导入的均衡预设（音效包里的）不是 10 段曲线，推杆拿不出它的真实形状：选中时推杆换成锁定说明，音量提升照常可调
  * 「导出当前预设」在页面顶栏（见 useExportCurrent）
  */
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { audioEffect, useEqPresetId, useEqPresets } from '@/core/audioEffect';
-import { layout, space } from '@/design';
+import { borderWidth, layout, space, useColors } from '@/design';
+import { VolumeBoostRow } from '@/widgets/audioEffect/VolumeBoostRow';
 import { showEqPresetPanel } from '@/widgets/overlays/EqPresetPanel';
 
 import { EqBandSliders } from './EqBandSliders';
@@ -24,6 +25,7 @@ function selectEq(presetId: string | null): void {
 }
 
 function EqualizerSection() {
+    const colors = useColors();
     const presets = useEqPresets();
     const presetId = useEqPresetId();
     const [activeBand, setActiveBand] = useState<number | null>(null);
@@ -63,6 +65,10 @@ function EqualizerSection() {
                         onDoubleTap={onDoubleTap}
                     />
                 )}
+                <VolumeBoostRow
+                    showHint
+                    style={{ ...styles.boost, borderTopColor: colors.border }}
+                />
             </View>
         </View>
     );
@@ -79,6 +85,10 @@ const styles = StyleSheet.create({
         paddingTop: space.sm,
         paddingBottom: space.md,
         gap: space.md,
+    },
+    boost: {
+        borderTopWidth: borderWidth.hairline,
+        paddingTop: space.md,
     },
 });
 
