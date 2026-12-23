@@ -26,18 +26,13 @@ const pluginDataStore: PluginDataStore = {
     read: platform => {
         const mmkv = storeOf(platform);
         return Object.fromEntries(
-            mmkv
-                .getAllKeys()
-                .map(
-                    key =>
-                        [
-                            JSON.parse(key) as string,
-                            getObject<unknown>(mmkv, key),
-                        ] as const,
-                )
-                .filter(
-                    (it): it is [string, string] => typeof it[1] === 'string',
-                ),
+            mmkv.getAllKeys().map(key => {
+                const value = getObject<unknown>(mmkv, key);
+                // 当成没有这一项的话，插件会拿默认值把它盖掉
+                if (typeof value !== 'string')
+                    throw new Error(`插件存储读取失败: ${key}`);
+                return [JSON.parse(key) as string, value];
+            }),
         );
     },
     set: (platform, key, value) =>

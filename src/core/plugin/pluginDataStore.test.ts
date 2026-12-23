@@ -59,4 +59,7 @@ test('写盘出错不往外抛；读不出来要抛，不能当成空的', () =>
     expect(() => pluginDataStore.read('c')).toThrow();
     mockBroken = false;
     expect(pluginDataStore.read('c')).toEqual({ k: '1' });
+    // 有这一项但内容坏了，也算读不出来
+    [...mockFiles.values()].at(-1)!.set('"bad"', '{');
+    expect(() => pluginDataStore.read('c')).toThrow();
 });
