@@ -1,5 +1,5 @@
 /**
- * 桌面小部件 core：收藏态与歌词卡两行都带曲目身份推送；歌词只在有歌词卡实例时订阅；背景风格写入失败回滚
+ * 桌面小部件 core：收藏态与歌词卡两行都带曲目身份推送；歌词只在有歌词卡实例时订阅；背景设置写入失败回滚
  */
 jest.mock('@/native/appWidget', () => {
     let presenceCb: ((present: boolean) => void) | null = null;
@@ -10,6 +10,8 @@ jest.mock('@/native/appWidget', () => {
             supported: true,
             getBackgroundStyle: jest.fn(async () => 'cover'),
             setBackgroundStyle: jest.fn(async () => undefined),
+            getBackgroundOpacity: jest.fn(async () => 70),
+            setBackgroundOpacity: jest.fn(async () => undefined),
             setFavorite: jest.fn(),
             setLyricLines: jest.fn(),
             hasLyricWidget: jest.fn(async () => false),
@@ -33,9 +35,12 @@ jest.mock('@/native/appWidget', () => {
     };
 });
 
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
+
 import { appWidget as nativeAppWidget } from '@/native/appWidget';
 
-import { AppWidget } from '.';
+import { AppWidget, useAppWidgetBackgroundOpacity } from '.';
 
 import type { ILyric, LyricContent } from '@/core/lyric';
 import type { IPlayer } from '@/core/player';
@@ -239,5 +244,31 @@ describe('AppWidget 背景风格', () => {
         const { widget } = makeHarness();
         await widget.load();
         expect(native.getBackgroundStyle).toHaveBeenCalled();
+    });
+});
+
+describe('AppWidget 背景不透明度', () => {
+    it('读回原生持久值；写入即更新镜像，失败回到写入前并抛错', async () => {
+        const { widget } = makeHarness();
+        let shown: number | undefined;
+        const Probe = () => {
+            shown = useAppWidgetBackgroundOpacity();
+            return null;
+        };
+        await act(async () => {
+            create(createElement(Probe));
+        });
+        await act(() => widget.load());
+        expect(shown).toBe(70);
+
+        await act(() => widget.setBackgroundOpacity(55));
+        expect(native.setBackgroundOpacity).toHaveBeenCalledWith(55);
+        expect(shown).toBe(55);
+
+        native.setBackgroundOpacity.mockRejectedValueOnce(new Error('boom'));
+        await act(() =>
+            expect(widget.setBackgroundOpacity(40)).rejects.toThrow('boom'),
+        );
+        expect(shown).toBe(55);
     });
 });

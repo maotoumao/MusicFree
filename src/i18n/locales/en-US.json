@@ -1931,7 +1931,10 @@
                 "system": "Follow system (white or dark)",
                 "cover": "Dark cover tint (dark if no cover)"
             },
-            "saveFailed": "Couldn't save the background style"
+            "backgroundOpacity": "Background opacity",
+            "backgroundOpacityHint": "Doesn't affect the Cover player",
+            "saveFailed": "Couldn't save the background style",
+            "opacitySaveFailed": "Couldn't save the background opacity"
         },
         "plugin": {
             "section": "Plugins",

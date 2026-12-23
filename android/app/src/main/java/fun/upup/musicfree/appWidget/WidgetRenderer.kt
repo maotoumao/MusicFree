@@ -3,7 +3,6 @@ package `fun`.upup.musicfree.appWidget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -27,16 +26,16 @@ internal sealed interface ColorSpec {
 
 /**
  * 一套配色：background 为 null 时用布局自带的随系统深浅底色（浅色带细描边），否则铺这个纯色
- * 强调色只留给播放键实心圆；accentOutlined = 底色与强调色太接近，播放圆加白描边
+ * 播放键圆底：随系统深浅时黑白反转，固定深色底时用白圆 + 底色图标
  * onDark = 进度条用深底版本、占位封面用深色版本
+ * backgroundAlpha 只作用于底色（2×2 整块是封面，不用它）
  */
 internal data class WidgetPalette(
     @ColorInt val background: Int?,
     val primary: ColorSpec,
     val secondary: ColorSpec,
     val onDark: Boolean,
-    val accentOutlined: Boolean,
-    val onCoverTint: Boolean = false,
+    val backgroundAlpha: Int = OPAQUE,
 ) {
     /** 资源色配色：颜色全写在布局里，低版本不远程设置，交给桌面按自己的深浅配置解析 */
     val usesLayoutColors: Boolean get() = background == null
@@ -47,7 +46,6 @@ internal data class WidgetPalette(
             primary = ColorSpec.Res(R.color.widget_text_primary),
             secondary = ColorSpec.Res(R.color.widget_text_secondary),
             onDark = false,
-            accentOutlined = false,
         )
 
         /** 封面取色但当前没有封面：固定深色，不随系统深浅 */
@@ -56,7 +54,6 @@ internal data class WidgetPalette(
             primary = ColorSpec.Fixed(CoverTint.PRIMARY_TEXT),
             secondary = ColorSpec.Fixed(DARK_SECONDARY),
             onDark = true,
-            accentOutlined = false,
         )
 
         /** 封面取色：底色已压暗到白字与浅灰字都达标 */
@@ -65,16 +62,24 @@ internal data class WidgetPalette(
             primary = ColorSpec.Fixed(CoverTint.PRIMARY_TEXT),
             secondary = ColorSpec.Fixed(CoverTint.SECONDARY_TEXT),
             onDark = true,
-            accentOutlined = CoverTint.accentNeedsOutline(tint),
-            onCoverTint = true,
         )
 
-        fun of(style: WidgetBackgroundStyle, @ColorInt coverTint: Int?, hasCover: Boolean): WidgetPalette =
-            when (style) {
+        fun of(
+            style: WidgetBackgroundStyle,
+            @ColorInt coverTint: Int?,
+            hasCover: Boolean,
+            opacityPercent: Int,
+        ): WidgetPalette {
+            val opaque = when (style) {
                 WidgetBackgroundStyle.SYSTEM -> SYSTEM
                 WidgetBackgroundStyle.COVER -> if (hasCover && coverTint != null) cover(coverTint) else DARK
             }
+            if (opacityPercent >= WidgetBackgroundOpacity.MAX) return opaque
+            // 透出壁纸后次要色的对比度不够（70% 时最差约 2.5），改用主文字色
+            return opaque.copy(secondary = opaque.primary, backgroundAlpha = OPAQUE * opacityPercent / 100)
+        }
 
+        private const val OPAQUE = 255
         private const val DARK_BACKGROUND = 0xFF1A1A1E.toInt()
         private const val DARK_SECONDARY = 0xFFA8A8B2.toInt()
     }
@@ -86,8 +91,8 @@ internal data class WidgetPalette(
  */
 internal class WidgetRenderer(private val ctx: Context) {
 
-    private val planner = WidgetLayoutPlanner(::emDp)
     private val isS = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    private val planner = WidgetLayoutPlanner(canResize = isS, emDp = ::emDp)
 
     /** 送达返回 true；桌面进程挂了等失败返回 false，调用方据此决定要不要重发 */
     fun update(
@@ -96,7 +101,7 @@ internal class WidgetRenderer(private val ctx: Context) {
         ids: IntArray,
         p: WidgetPresentation,
         controllable: Boolean,
-        cover: Bitmap?,
+        cover: PlaybackWidgets.CoverImages?,
         palette: WidgetPalette,
         key: TrackKey?,
     ): Boolean = try {
@@ -128,21 +133,21 @@ internal class WidgetRenderer(private val ctx: Context) {
         heightDp: Float,
         p: WidgetPresentation,
         controllable: Boolean,
-        cover: Bitmap?,
+        cover: PlaybackWidgets.CoverImages?,
         palette: WidgetPalette,
         key: TrackKey?,
     ): RemoteViews {
-        val v = RemoteViews(ctx.packageName, layoutOf(kind, palette))
-        applyBackground(v, palette)
+        val v = RemoteViews(ctx.packageName, layoutOf(kind, palette, plan.wide))
+        applyBackground(v, kind, palette)
         applyCover(v, kind, plan, widthDp, heightDp, cover, palette)
         applyTexts(v, kind, plan, p, palette)
-        applyControls(v, kind, plan, p, palette, hasCover = cover != null)
+        applyControls(v, kind, plan, p, palette)
         applyProgress(v, kind, plan, p, palette)
         applyClicks(v, kind, p, controllable, key)
         return v
     }
 
-    private fun applyBackground(v: RemoteViews, palette: WidgetPalette) {
+    private fun applyBackground(v: RemoteViews, kind: WidgetKind, palette: WidgetPalette) {
         val color = palette.background
         if (color == null) {
             v.setViewVisibility(R.id.bg_tinted, View.GONE)
@@ -150,6 +155,11 @@ internal class WidgetRenderer(private val ctx: Context) {
             v.setViewVisibility(R.id.bg_tinted, View.VISIBLE)
             tintImage(v, R.id.bg_tinted, ColorSpec.Fixed(color))
         }
+        if (kind == WidgetKind.SQUARE) return
+        // 固定色底要独自决定透出多少壁纸，下面那层随系统的底色收起
+        v.setViewVisibility(R.id.bg_system, if (color == null) View.VISIBLE else View.GONE)
+        v.setInt(R.id.bg_system, "setImageAlpha", palette.backgroundAlpha)
+        v.setInt(R.id.bg_tinted, "setImageAlpha", palette.backgroundAlpha)
     }
 
     private fun applyCover(
@@ -158,7 +168,7 @@ internal class WidgetRenderer(private val ctx: Context) {
         plan: WidgetLayoutPlan,
         widthDp: Float,
         heightDp: Float,
-        cover: Bitmap?,
+        cover: PlaybackWidgets.CoverImages?,
         palette: WidgetPalette,
     ) {
         if (kind != WidgetKind.SQUARE) {
@@ -171,14 +181,23 @@ internal class WidgetRenderer(private val ctx: Context) {
                 v.setViewLayoutHeight(R.id.cover_frame, plan.coverSizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
             }
         }
+        if (plan.wide) {
+            v.setViewLayoutHeight(R.id.content, plan.coverSizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            v.setInt(
+                R.id.cover_frame,
+                "setBackgroundResource",
+                if (palette.onDark) R.drawable.widget_cover_frame_dark else R.drawable.widget_cover_frame,
+            )
+        }
         if (cover != null) {
             v.setViewVisibility(R.id.cover, View.VISIBLE)
             v.setViewVisibility(R.id.cover_placeholder, View.GONE)
             // 低版本没有系统裁圆角：2×2 按实例宽高比裁好再给
-            val bitmap = if (kind == WidgetKind.SQUARE && !isS) {
-                CoverBitmaps.fillRounded(cover, widthDp, heightDp, SQUARE_RADIUS_DP)
-            } else {
-                cover
+            val bitmap = when {
+                kind == WidgetKind.SQUARE && !isS ->
+                    CoverBitmaps.fillRounded(cover.raw, widthDp, heightDp, SQUARE_RADIUS_DP)
+                kind == WidgetKind.SQUARE || plan.wide -> cover.raw
+                else -> cover.thumb
             }
             v.setImageViewBitmap(R.id.cover, bitmap)
         } else {
@@ -226,7 +245,7 @@ internal class WidgetRenderer(private val ctx: Context) {
     }
 
     /**
-     * 中部两行位置恒定：当前句盒子固定两行、内容贴底，单行时紧挨下一句
+     * 当前句最多两行、下一句一行，左对齐，整体在中部纵向居中
      * 无词 / 间奏时当前句换成回退行「歌手 · 专辑」（布局里写的次要色）、下一句留空；空状态收起顶部行，中部放「主句 + 提示」
      */
     private fun applyLyric(v: RemoteViews, plan: WidgetLayoutPlan, p: WidgetPresentation, palette: WidgetPalette) {
@@ -243,6 +262,8 @@ internal class WidgetRenderer(private val ctx: Context) {
         v.setViewVisibility(R.id.lyric_fallback, if (fallback) View.VISIBLE else View.GONE)
         v.setTextViewText(shownId, current.ifEmpty { BLANK_LINE })
         v.setInt(shownId, "setMaxLines", lines)
+        v.setTextViewTextSize(shownId, TypedValue.COMPLEX_UNIT_SP, plan.lyricSp)
+        v.setTextViewTextSize(R.id.lyric_next, TypedValue.COMPLEX_UNIT_SP, plan.lyricNextSp)
         textColor(v, shownId, if (fallback) palette.secondary else palette.primary)
         v.setViewVisibility(R.id.lyric_next, if (p.isEmpty || plan.showLyricNext) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.lyric_next, next.ifEmpty { BLANK_LINE })
@@ -255,10 +276,9 @@ internal class WidgetRenderer(private val ctx: Context) {
         plan: WidgetLayoutPlan,
         p: WidgetPresentation,
         palette: WidgetPalette,
-        hasCover: Boolean,
     ) {
         val showControls = !p.isEmpty
-        applyPlay(v, kind, p.playback, palette, hasCover)
+        applyPlay(v, kind, p.playback, palette)
         if (kind == WidgetKind.SQUARE) {
             v.setViewVisibility(R.id.btn_play, if (showControls) View.VISIBLE else View.GONE)
             return
@@ -286,7 +306,8 @@ internal class WidgetRenderer(private val ctx: Context) {
 
         if (kind == WidgetKind.STANDARD || kind == WidgetKind.LYRIC) {
             // 收藏键位置固定：有曲就在，已收藏使用暖珊瑚红高亮，未收藏为次要色描边
-            v.setViewVisibility(R.id.btn_favorite, if (showControls) View.VISIBLE else View.INVISIBLE)
+            // 空状态收起，宽度让给引导文案
+            v.setViewVisibility(R.id.btn_favorite, if (showControls) View.VISIBLE else View.GONE)
             v.setImageViewResource(
                 R.id.btn_favorite,
                 if (p.favorited) R.drawable.ic_widget_favorite_filled else R.drawable.ic_widget_favorite,
@@ -311,23 +332,17 @@ internal class WidgetRenderer(private val ctx: Context) {
         kind: WidgetKind,
         playback: WidgetPlayback,
         palette: WidgetPalette,
-        hasCover: Boolean,
     ) {
         val buffering = playback == WidgetPlayback.BUFFERING
         val playing = playback != WidgetPlayback.PAUSED
-        val isSquareCover = kind == WidgetKind.SQUARE && hasCover
-        // 低版本无法动态改 ProgressBar 的 indeterminateTint，缓冲态回退品牌色底圆以保证白圈可见
-        val isCoverTint = !isSquareCover && palette.onCoverTint && palette.background != null && (!buffering || isS)
-        val circleRes = when {
-            isSquareCover -> R.drawable.widget_play_circle_frosted
-            isCoverTint -> R.drawable.widget_play_circle_on_cover
-            palette.accentOutlined -> R.drawable.widget_play_circle_outlined
-            else -> R.drawable.widget_play_circle
-        }
-        val iconColor = if (isCoverTint) {
-            ColorSpec.Fixed(palette.background!!)
-        } else {
-            ColorSpec.Res(R.color.widget_on_accent)
+        // 低版本改不了 ProgressBar 的 indeterminateTint：缓冲态回退随系统深浅的圆底，与布局里的转圈颜色成对
+        val fixedBackground = palette.background?.takeIf { !buffering || isS }
+        val (circleRes, iconColor) = when {
+            kind == WidgetKind.SQUARE ->
+                R.drawable.widget_play_circle_frosted to ColorSpec.Res(R.color.widget_cover_play_icon)
+            fixedBackground != null ->
+                R.drawable.widget_play_circle_on_cover to ColorSpec.Fixed(fixedBackground)
+            else -> R.drawable.widget_play_circle to ColorSpec.Res(R.color.widget_on_accent)
         }
         v.setImageViewResource(R.id.play_circle, circleRes)
         v.setViewVisibility(R.id.play_icon, if (buffering) View.INVISIBLE else View.VISIBLE)
@@ -408,8 +423,8 @@ internal class WidgetRenderer(private val ctx: Context) {
         return sp * scale
     }
 
-    private companion object {
-        const val TAG = "PlaybackWidgets"
+    companion object {
+        private const val TAG = "PlaybackWidgets"
         const val PROGRESS_MAX = 1000
 
         /** 迷你条横排的内边距（与 widget_mini.xml 一致；紧凑档去掉上下） */
@@ -431,7 +446,8 @@ internal class WidgetRenderer(private val ctx: Context) {
          * 桌面见 id 变了会重新 inflate，资源色重新按桌面配置解析
          */
         @LayoutRes
-        fun layoutOf(kind: WidgetKind, palette: WidgetPalette): Int {
+        fun layoutOf(kind: WidgetKind, palette: WidgetPalette, wide: Boolean): Int {
+            if (wide) return R.layout.widget_standard_wide
             val fixed = !palette.usesLayoutColors && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
             return when (kind) {
                 WidgetKind.MINI -> if (fixed) R.layout.widget_mini_fixed_colors else R.layout.widget_mini
@@ -463,7 +479,11 @@ internal class WidgetRenderer(private val ctx: Context) {
         fun breakpointsOf(kind: WidgetKind): List<Pair<Float, Float>> = when (kind) {
             WidgetKind.MINI -> grid(listOf(250f, 280f, 320f), listOf(40f, 56f, 64f, 72f, 88f))
             WidgetKind.SQUARE -> grid(listOf(110f, 150f), listOf(110f, 130f, 150f, 180f))
-            WidgetKind.STANDARD -> grid(listOf(180f, 220f, 260f, 300f), listOf(110f, 140f, 170f, 200f))
+            // 4 列桌面的 4×2 多为 320dp 左右宽、高过 170dp：单加一档，大封面不必按 300dp 收小
+            // 窄于 340dp 不设 200dp 高的档：拉高后沿用 170dp 那档的大封面，上下留白
+            WidgetKind.STANDARD -> grid(listOf(180f, 220f, 260f, 300f), listOf(110f, 140f, 170f)) +
+                (320f to 170f) +
+                grid(listOf(340f), listOf(140f, 170f, 200f))
             WidgetKind.LYRIC -> grid(listOf(180f, 220f, 260f, 300f), listOf(180f, 220f, 260f))
         }
 

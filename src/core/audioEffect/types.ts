@@ -202,7 +202,7 @@ interface IAudioEffect {
      */
     setup(): Promise<void>;
 
-    /** 拖动均衡器某段（0..9，dB，夹到 ±12）：只走 fxSetParam、不落库；在预设上拖动会先转成自定义 */
+    /** 拖动均衡器某段（0..9，dB，夹到 ±12）：实时生效、不落库；在预设上拖动会先转成自定义 */
     previewEqBand(index: number, db: number): void;
     /** 拖动结束：落库并整链同步（增益余量随之重算）；也结束 beginEqGesture 开始的手势 */
     commitEqBand(index: number, db: number): void;
@@ -217,7 +217,7 @@ interface IAudioEffect {
 
     /** 选音效（完整 id，kind 必须是 effect）；null = 无 */
     selectEffect(presetId: string | null): void;
-    /** 拖动当前音效的旋钮（0..1）：只走 fxSetParam、不落库 */
+    /** 拖动当前音效的旋钮（0..1）：实时生效、不落库 */
     previewKnob(knobId: string, value: number): void;
     /** 拖动结束：落库并整链同步 */
     commitKnob(knobId: string, value: number): void;
@@ -270,6 +270,8 @@ interface IAudioEffect {
 interface AudioEffectDeps {
     /** 持久化选择与已安装包索引 */
     config: IConfig;
+    /** 播放状态是否为 Playing；其他状态下拖动走整链，避免参数积压（见 EngineSync） */
+    isPlaying: () => boolean;
 }
 
 export type {

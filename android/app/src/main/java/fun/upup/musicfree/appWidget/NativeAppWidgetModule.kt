@@ -6,9 +6,10 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.module.annotations.ReactModule
 import `fun`.upup.musicfree.specs.NativeAppWidgetSpec
+import kotlin.math.roundToInt
 
 /**
- * 桌面小部件 TurboModule：全局设置（背景风格）读写 + 当前曲的收藏态与歌词卡两行（都带曲目身份）
+ * 桌面小部件 TurboModule：全局设置（背景风格与不透明度）读写 + 当前曲的收藏态与歌词卡两行（都带曲目身份）
  * + 小部件收藏键请求（带身份）与正在播放页入口的一次性消费
  * 曲目与播放态由原生自取，不经此桥；NativeAppWidgetSpec 由 codegen 生成，首次 build 后才存在
  */
@@ -45,6 +46,19 @@ class NativeAppWidgetModule(reactContext: ReactApplicationContext) : NativeAppWi
         }
         UiThreadUtil.runOnUiThread {
             PlaybackWidgets.setBackgroundStyle(reactApplicationContext, parsed)
+            promise.resolve(null)
+        }
+    }
+
+    override fun getBackgroundOpacity(promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            promise.resolve(PlaybackWidgets.backgroundOpacity(reactApplicationContext).toDouble())
+        }
+    }
+
+    override fun setBackgroundOpacity(percent: Double, promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            PlaybackWidgets.setBackgroundOpacity(reactApplicationContext, percent.roundToInt())
             promise.resolve(null)
         }
     }

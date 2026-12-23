@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(UnstableApi::class)
 internal object PlaybackWidgets {
 
-    /** 加工好的封面：raw 给 2×2（低版本按实例宽高再裁圆角）与落盘，thumb 给其余三种的小封面 */
+    /** 加工好的封面：raw 给 2×2（低版本按实例宽高再裁圆角）、4×2 大封面与落盘，thumb 给其余小封面 */
     class CoverImages(val raw: Bitmap, val thumb: Bitmap, val tint: Int?)
 
     /**
@@ -248,6 +248,18 @@ internal object PlaybackWidgets {
         return store?.backgroundStyle ?: WidgetBackgroundStyle.SYSTEM
     }
 
+    fun setBackgroundOpacity(context: Context, percent: Int) {
+        init(context)
+        store?.backgroundOpacity = percent
+        lastRendered.clear()
+        requestUpdate()
+    }
+
+    fun backgroundOpacity(context: Context): Int {
+        init(context)
+        return store?.backgroundOpacity ?: WidgetBackgroundOpacity.MAX
+    }
+
     /** 桌面上有没有歌词卡；JS 据此决定推不推歌词 */
     fun hasLyricWidget(context: Context): Boolean {
         init(context)
@@ -302,7 +314,8 @@ internal object PlaybackWidgets {
         persist(shown, state)
         val style = store?.backgroundStyle ?: WidgetBackgroundStyle.SYSTEM
         val cover = shown?.cover
-        val palette = WidgetPalette.of(style, cover?.tint, hasCover = cover != null)
+        val opacity = store?.backgroundOpacity ?: WidgetBackgroundOpacity.MAX
+        val palette = WidgetPalette.of(style, cover?.tint, hasCover = cover != null, opacityPercent = opacity)
         // 等新一代封面期间仍显示旧一代：进度也停在旧一代，换代提交后再取样
         val waitingNewGeneration = live && pending != null
         val presentation = WidgetPresenter.present(withBufferingGrace(state)).let { p ->
@@ -316,11 +329,10 @@ internal object PlaybackWidgets {
         val renderer = WidgetRenderer(ctx)
         val manager = AppWidgetManager.getInstance(ctx)
         for (kind in kinds) {
-            val bitmap = if (kind == WidgetKind.SQUARE) cover?.raw else cover?.thumb
-            val renderKey = renderKey(kind, presentation, state.controllable, bitmap, palette, shown?.key)
+            val renderKey = renderKey(kind, presentation, state.controllable, cover, palette, shown?.key)
             if (lastRendered[kind] == renderKey) continue
             val delivered = renderer.update(
-                manager, kind, ids.getValue(kind), presentation, state.controllable, bitmap, palette, shown?.key,
+                manager, kind, ids.getValue(kind), presentation, state.controllable, cover, palette, shown?.key,
             )
             // 只在真正送达后记账：失败了下一次还要重发
             if (delivered) lastRendered[kind] = renderKey
@@ -587,7 +599,7 @@ internal object PlaybackWidgets {
         kind: WidgetKind,
         p: WidgetPresentation,
         controllable: Boolean,
-        bitmap: Bitmap?,
+        cover: CoverImages?,
         palette: WidgetPalette,
         key: TrackKey?,
     ): Any = listOf(
@@ -597,7 +609,7 @@ internal object PlaybackWidgets {
             lyricNext = if (kind == WidgetKind.LYRIC) p.lyricNext else "",
         ),
         controllable,
-        bitmap?.let(System::identityHashCode),
+        cover?.raw?.let(System::identityHashCode),
         palette,
         key,
     )

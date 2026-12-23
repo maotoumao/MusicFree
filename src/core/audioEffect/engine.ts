@@ -40,8 +40,14 @@ class EngineLink {
     /** 引擎能力；undefined = 清单还没取到（导入前会再取一次） */
     #support: EngineSupport | undefined;
 
-    /** @param onStatus 状态变化时回调（pending → ready / 不可用；进入不可用后不再变） */
-    constructor(onStatus: (status: EngineStatus) => void) {
+    /**
+     * @param isPlaying 当前是否正在播放（决定拖动时发参数还是整链，见 EngineSync）
+     * @param onStatus 状态变化时回调（pending → ready / 不可用；进入不可用后不再变）
+     */
+    constructor(
+        isPlaying: () => boolean,
+        onStatus: (status: EngineStatus) => void,
+    ) {
         this.#onStatus = onStatus;
         this.#sync = new EngineSync({
             setChain: json =>
@@ -51,6 +57,7 @@ class EngineLink {
                 }),
             setParam: (node, param, value) =>
                 audioEngine.fxSetParam(node, param, value),
+            isPlaying,
         });
     }
 

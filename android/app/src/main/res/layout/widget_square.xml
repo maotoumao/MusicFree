@@ -122,7 +122,7 @@
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_widget_pause"
-            android:tint="@color/widget_on_accent" />
+            android:tint="@color/widget_cover_play_icon" />
 
         <ProgressBar
             android:id="@+id/play_spinner"
@@ -132,7 +132,7 @@
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:indeterminate="true"
-            android:indeterminateTint="@color/widget_on_accent"
+            android:indeterminateTint="@color/widget_cover_play_icon"
             android:visibility="gone" />
     </FrameLayout>
 

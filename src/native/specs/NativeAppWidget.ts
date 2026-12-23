@@ -26,6 +26,10 @@ export interface Spec extends TurboModule {
     getBackgroundStyle(): Promise<string>;
     /** 写入背景风格并重画全部小部件；未知值以 E_INVALID_STYLE 拒绝 */
     setBackgroundStyle(style: string): Promise<void>;
+    /** 背景不透明度（百分比 40–100） */
+    getBackgroundOpacity(): Promise<number>;
+    /** 写入背景不透明度并重画全部小部件；超出范围时夹到边界 */
+    setBackgroundOpacity(percent: number): Promise<void>;
     /** 推送某首歌的收藏态；收藏变化或切歌时推送，不 await */
     setFavorite(platform: string, id: string, favorited: boolean): void;
     /** 推送某首歌此刻的当前句与下一句（没有则空串）；随换句推送，不 await */

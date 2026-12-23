@@ -4,6 +4,8 @@
     <color name="widget_stroke">#24FFFFFF</color>
     <color name="widget_text_primary">#F5F5F7</color>
     <color name="widget_text_secondary">#A8A8B2</color>
+    <color name="widget_accent">#F5F5F7</color>
+    <color name="widget_on_accent">#1A1A1E</color>
     <color name="widget_track">#29FFFFFF</color>
     <color name="widget_placeholder_bg">#2A2A30</color>
     <color name="widget_placeholder_fg">#9A9AA6</color>

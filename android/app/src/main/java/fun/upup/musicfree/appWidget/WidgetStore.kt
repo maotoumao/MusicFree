@@ -9,7 +9,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 小部件的持久数据：背景风格（SharedPreferences）+ 进程被杀后用来重画的上一首快照（私有目录下的文件），不碰 App 的 MMKV
+ * 小部件的持久数据：背景风格与不透明度（SharedPreferences）+ 进程被杀后用来重画的上一首快照（私有目录下的文件），不碰 App 的 MMKV
  * 快照的文字、收藏、取色与封面整体提交：每次写一张文件名不重复的封面，再原子替换索引文件（提交点），
  * 索引只指向这一次的封面，读到的永远是同一次写入的一套；作废时同步删索引
  */
@@ -37,6 +37,13 @@ internal class WidgetStore(context: Context) {
         get() = WidgetBackgroundStyle.fromStored(prefs.getString(KEY_STYLE, null))
         set(value) {
             prefs.edit().putString(KEY_STYLE, value.storedValue).apply()
+        }
+
+    /** 背景不透明度（百分比） */
+    var backgroundOpacity: Int
+        get() = WidgetBackgroundOpacity.coerce(prefs.getInt(KEY_OPACITY, WidgetBackgroundOpacity.MAX))
+        set(value) {
+            prefs.edit().putInt(KEY_OPACITY, WidgetBackgroundOpacity.coerce(value)).apply()
         }
 
     /** 磁盘读，调用方自行决定线程；任何一部分坏了都当没有快照 */
@@ -86,7 +93,7 @@ internal class WidgetStore(context: Context) {
         deleteCovers(except = coverName)
     }
 
-    /** 队列被清空：同步删索引，返回时磁盘快照已失效；背景风格保留 */
+    /** 队列被清空：同步删索引，返回时磁盘快照已失效；背景设置保留 */
     fun invalidateSnapshot() {
         synchronized(commitLock) { index.delete() }
     }
@@ -113,6 +120,7 @@ internal class WidgetStore(context: Context) {
         const val COVER_SUFFIX = ".png"
 
         const val KEY_STYLE = "background_style"
+        const val KEY_OPACITY = "background_opacity"
         const val KEY_GENERATION = "generation"
         const val KEY_TITLE = "title"
         const val KEY_ARTIST = "artist"
