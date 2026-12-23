@@ -568,6 +568,33 @@ describe('入队', () => {
         expect(record?.failure).toBe('sourceUnavailable');
     });
 
+    it('插件给不出地址时下载歌曲自带的直链，传输身份与插件给的分开', async () => {
+        const download = await started(makeDeps({ plugin: undefined }));
+        const item = { ...itemOf('1'), url: 'https://a.test/own.mp3' };
+
+        download.enqueue([item]);
+        await flush();
+
+        const [request] = mockStart.mock.calls[0]!;
+        expect(request.url).toBe('https://a.test/own.mp3');
+        expect(request.contentKey).not.toBe(contentKeyOf(item, 'standard'));
+    });
+
+    it('自带的直链换了就换传输身份，不续接上一条的断点', async () => {
+        const keyOf = async (url: string) => {
+            mockStart.mockClear();
+            const download = await started(makeDeps({ plugin: undefined }));
+            download.enqueue([{ ...itemOf('1'), url }]);
+            await flush();
+            mockQueue.clear();
+            return mockStart.mock.calls[0]![0].contentKey;
+        };
+
+        const first = await keyOf('https://a.test/a.mp3');
+        expect(await keyOf('https://a.test/a.mp3')).toBe(first);
+        expect(await keyOf('https://a.test/b.mp3')).not.toBe(first);
+    });
+
     it('重试时清掉上一次的失败原因，不让排队中的任务还挂着旧错', async () => {
         const download = await started(makeDeps({ plugin: undefined }));
         download.enqueue([itemOf('1')]);

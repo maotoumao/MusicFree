@@ -13,7 +13,7 @@ const runtime = {
     failureStreakOf: jest.fn(),
 };
 
-const makePlugin = (initial?: ConstructorParameters<typeof PluginImpl>[3]) =>
+const makePlugin = () =>
     new PluginImpl(
         'p',
         { file: 'a.js', hash: 'h', supportedMethods: ['search'] },
@@ -22,7 +22,6 @@ const makePlugin = (initial?: ConstructorParameters<typeof PluginImpl>[3]) =>
             readSource: file => Promise.resolve(`source of ${file}`),
             getUserVariables: () => ({}),
         },
-        initial,
     );
 
 beforeEach(() => {
@@ -67,18 +66,6 @@ test.each<[PluginRuntimeErrorCode, string]>([
     expect([plugin.state, plugin.errorReason]).toEqual(['error', reason]);
     await plugin.load();
     expect([plugin.state, plugin.errorReason]).toEqual(['ready', undefined]);
-});
-
-test('App 版本不符的插件不加载，方法走兜底', async () => {
-    const plugin = makePlugin({
-        state: 'error',
-        errorReason: 'versionMismatch',
-    });
-    await expect(plugin.methods.search('x', 1, 'music')).resolves.toEqual({
-        isEnd: true,
-        data: [],
-    });
-    expect(runtime.load).not.toHaveBeenCalled();
 });
 
 test('运行时池不再加载的，原因以池里的为准，池里清掉后跟着消失', async () => {

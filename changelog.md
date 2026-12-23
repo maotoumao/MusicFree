@@ -18,6 +18,9 @@
 - 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
 - 插件做大量计算时，界面也不会卡住了
 - 插件不可用时，插件列表里会显示原因
+- 推荐歌单新增「默认」分类，会先显示插件的默认推荐
+- 歌曲自带下载地址时，插件取不到地址也能下载
+- 安装插件不再检查适用的 App 版本
 
 ### 安全
 
@@ -32,6 +35,9 @@
 - 插件加载限时 10 秒，单段同步计算占用 CPU 超过 10 秒会被中断并重建实例，模块级变量可能丢失。卡死的插件仍可使用，插件列表会显示连续异常次数。
 - 方法入参改为独立的快照，修改不会传回 App，返回值会转成纯数据。单次请求最长 120 秒，响应最大 32 MB，方法返回值按估算最大 16 MB、最深 64 层。
 - `for (let …)` 循环里的闭包现在能取到每轮各自的值。手机端仍不支持异步生成器，给 `const` 重新赋值即使在不会执行的分支里也会导致插件加载失败。两端差异和完整变更清单见插件开发文档。
+- 忽略插件声明的 `appVersion`，移除「忽略插件的应用版本要求」设置。0.x 兼容逻辑（探测歌单搜索类型、读取歌曲自带歌词等）改为对所有插件生效，只在缺少新写法时介入。
+- 推荐歌单首次加载会用 `{ id: "", title: "" }` 调用 `getRecommendPlaylistsByTag`，与桌面版一致。不再要求插件实现 `getRecommendPlaylistTags`。
+- 下载时，如果 `getMediaSource` 没有返回可下载的地址，会依次使用歌曲自带的 `source[q]`、`qualities[q].url` 和 `url`。
 
 ### Added
 
@@ -45,6 +51,9 @@
 - Clearer message when mobile data playback is off, with a button to open Settings (#784)
 - The app stays responsive even when a plugin is doing a lot of calculations
 - The plugin list now shows why a plugin is unavailable
+- Recommended playlists now start with a Default category from the plugin
+- Songs with their own download link can be downloaded even if the plugin returns none
+- Plugins can be installed regardless of the app version they declare
 
 ### Security
 
@@ -59,6 +68,9 @@
 - Plugins have 10 seconds to load. A synchronous block that uses more than 10 seconds of CPU time is interrupted and the instance is recreated, so module-level state may be lost. Plugins that hang stay enabled, and the plugin list shows how many times in a row they have failed.
 - Method arguments are independent snapshots. Changes do not propagate back to the app, and return values are converted to plain data. Requests are limited to 120 seconds and responses to 32 MB. Method return values are limited to an estimated 16 MB and 64 levels of nesting.
 - Closures in `for (let …)` loops now capture each iteration’s value. Mobile still does not support async generators. Reassigning a `const` prevents the plugin from loading even in unreachable code. See the plugin development docs for platform differences and the full list of changes.
+- The `appVersion` declared by plugins is ignored, and the setting to ignore it has been removed. Compatibility handling for 0.x plugins (playlist search type detection, lyrics carried by songs and so on) now applies to every plugin, but only where the newer form is missing.
+- Recommended playlists first call `getRecommendPlaylistsByTag` with `{ id: "", title: "" }`, the same as on desktop. Plugins no longer need to implement `getRecommendPlaylistTags`.
+- When `getMediaSource` returns no downloadable URL, downloads fall back to the song's own `source[q]`, `qualities[q].url` and `url`, in that order.
 
 ## [1.0.2] - 2026-12-20
 

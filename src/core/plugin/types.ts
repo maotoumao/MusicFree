@@ -49,8 +49,6 @@ export interface PluginMetaRecord {
     declaredSrcUrl?: string | null;
     /** 最近一次成功取到并装上（或确认已装）源码的地址 */
     lastFetchedUrl?: string;
-    /** 插件要求的 app 版本（启动免编译判版本） */
-    appVersion?: string;
     /** 实现了哪些方法（规范名，deprecated 旧名经 fallback 表归一；免编译过滤能力） */
     supportedMethods: string[];
     /** 插件默认搜索类型（原样存，可含 legacy 'sheet'；出站 wire 兼容用，归一化留调用边界） */
@@ -65,7 +63,7 @@ export interface PluginMetaRecord {
  * 插件运行态
  * pending: 注册表已知、源码未加载（正常启动后的常态）
  * ready:   已加载成功过
- * error:   versionMismatch（启动从缓存 appVersion 判，免加载）| 其余在加载时才知
+ * error:   加载失败，原因见 PluginErrorReason
  */
 export type PluginState = 'pending' | 'ready' | 'error';
 
@@ -74,7 +72,6 @@ export type PluginState = 'pending' | 'ready' | 'error';
  * loadFailed = 加载超时、运行时故障，与源码是否有效无关
  */
 export type PluginErrorReason =
-    | 'versionMismatch'
     | 'loadFailed'
     | 'parseError'
     | 'sourceUnavailable';
@@ -139,8 +136,6 @@ export interface Plugin {
     /** 内容身份（文件 <hash>.js / 去重 / 更新删旧） */
     readonly hash: string;
     readonly version?: string;
-    /** 插件声明的 App 版本范围（元数据原样，pending 即可读） */
-    readonly appVersion?: string;
     readonly author?: string;
     readonly description?: string;
     readonly srcUrl?: string;
@@ -182,7 +177,6 @@ export type InstallResult =
           ok: false;
           reason:
               | 'olderVersion'
-              | 'versionMismatch'
               | 'parseError'
               /** 加载超时或运行时故障，不是源码的问题 */
               | 'loadFailed'

@@ -13,7 +13,6 @@ import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import {
     capabilitiesOf,
-    isLegacyAppOnly,
     pluginManager,
     usePluginAlternative,
     usePluginEnabled,
@@ -130,19 +129,6 @@ function RowBodyView({
                             {t('pluginManager.failureStreak', {
                                 count: failureStreak,
                             })}
-                        </Text>
-                    </View>
-                ) : null}
-                {!isError && isLegacyAppOnly(plugin) ? (
-                    <View style={styles.statusLine}>
-                        <Icon name="info" size="sm" color="textSecondary" />
-                        <Text
-                            size="sm"
-                            color="textSecondary"
-                            numberOfLines={1}
-                            style={styles.statusText}
-                        >
-                            {t('pluginManager.legacyAppOnly')}
                         </Text>
                     </View>
                 ) : null}

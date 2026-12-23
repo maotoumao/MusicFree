@@ -70,7 +70,6 @@ function buildRecord(
         author: definition.author,
         description: definition.description,
         ...withoutUndefined(sourceMeta),
-        appVersion: definition.appVersion,
         supportedMethods,
         // raw 存（可含 legacy 'sheet'），在方法调用边界归一化
         defaultSearchType: definition.defaultSearchType,

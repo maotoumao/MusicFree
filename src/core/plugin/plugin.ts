@@ -45,7 +45,6 @@ export class PluginImpl implements Plugin {
     readonly platform: string;
     readonly hash: string;
     readonly version?: string;
-    readonly appVersion?: string;
     readonly author?: string;
     readonly description?: string;
     readonly srcUrl?: string;
@@ -63,12 +62,10 @@ export class PluginImpl implements Plugin {
         platform: string,
         meta: PluginMetaRecord,
         deps: PluginRuntimeDeps,
-        initial?: { state: 'error'; errorReason: 'versionMismatch' },
     ) {
         this.platform = platform;
         this.hash = meta.hash;
         this.version = meta.version;
-        this.appVersion = meta.appVersion;
         this.author = meta.author;
         this.description = meta.description;
         this.srcUrl = meta.srcUrl;
@@ -87,11 +84,6 @@ export class PluginImpl implements Plugin {
             readSource: () => deps.readSource(meta.file),
             getUserVariables: deps.getUserVariables,
         });
-        // setup 可播种初始态（如启动免编译判出的 versionMismatch）
-        if (initial) {
-            this.#state = initial.state;
-            this.#errorReason = initial.errorReason;
-        }
         this.methods = buildMethods({
             platform: this.platform,
             supportedSearchTypes: meta.supportedSearchTypes,
@@ -124,8 +116,7 @@ export class PluginImpl implements Plugin {
      * 运行时后来被重建也不用再调：方法调用时会自己重新加载
      */
     async load(): Promise<void> {
-        // 预置 versionMismatch：不加载，保持 error（其 methods 走兜底、插件不可用）
-        if (this.#definition || this.#errorReason === 'versionMismatch') {
+        if (this.#definition) {
             return;
         }
         const { runtime } = this.#deps;

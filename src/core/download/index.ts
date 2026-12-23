@@ -104,6 +104,8 @@ export class Download implements IDownload {
             config: deps.config,
             plugins: deps.pluginManager,
             lock: this.#lock,
+            ownedQuality: ref =>
+                this.#downloaded.get(ref)?.file?.resolvedQuality,
             onCompleted: event => {
                 this.#completion.commit(event).catch(() => undefined);
             },

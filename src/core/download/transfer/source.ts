@@ -6,7 +6,7 @@
  */
 import { cloneJson } from '@/utils/json';
 import { pickLoudness } from '@/utils/loudness';
-import { isQualityKey, QUALITY_KEYS } from '@/utils/media';
+import { isQualityBelow, isQualityKey, QUALITY_KEYS } from '@/utils/media';
 
 import type { DownloadSource } from './types';
 import type { Plugin } from '@/core/plugin';
@@ -61,9 +61,36 @@ export async function resolveDownloadSource(
     return null;
 }
 
-/** 把插件候选归一为可下载源；非法（非字符串 url / 非 http(s) / HLS·DASH）返回 null */
+/**
+ * 插件给不出地址（没有、超时、抛错）时，改用歌曲自带的直链；顺序与播放一致：
+ * 按音质回退逐档看 source[q]、qualities[q].url，最后是没有音质信息的顶层 url（记作 standard）
+ * owned 是已下载文件的音质：直链不比它高就当没有，下完会删旧文件，不能拿低音质换掉高的
+ */
+export function resolveEmbeddedSource(
+    music: DeepReadonly<MusicItem>,
+    target: QualityKey,
+    direction: 'asc' | 'desc',
+    owned?: QualityKey,
+): DownloadSource | null {
+    const candidates = getQualityFallbackOrder(target, direction).flatMap(
+        quality => [
+            normalizeSource(music.source?.[quality], quality),
+            normalizeSource({ url: music.qualities?.[quality]?.url }, quality),
+        ],
+    );
+    candidates.push(normalizeSource({ url: music.url }, 'standard'));
+    return (
+        candidates.find(
+            source =>
+                source &&
+                (!owned || isQualityBelow(owned, source.resolvedQuality)),
+        ) ?? null
+    );
+}
+
+/** 把候选归一为可下载源；非法（非字符串 url / 非 http(s) / HLS·DASH）返回 null */
 function normalizeSource(
-    ms: MediaSource | null,
+    ms: DeepReadonly<MediaSource> | null | undefined,
     requested: QualityKey,
 ): DownloadSource | null {
     const url = typeof ms?.url === 'string' ? ms.url.trim() : '';

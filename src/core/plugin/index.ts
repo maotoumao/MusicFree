@@ -6,14 +6,13 @@ import axios from 'axios';
 import { compareVersions } from 'compare-versions';
 import CryptoJS from 'crypto-js';
 
-import { appVersion } from '@/infra/device';
 import { delay } from '@/infra/timer';
 import { safeParse } from '@/utils/json';
 import { isLocalPlatform } from '@/utils/media';
 import { clamp } from '@/utils/number';
 import { looksLikeHttpUrl } from '@/utils/url';
 
-import { checkAppVersion, createLegacyAdapter } from './legacyCompat';
+import { createLegacyAdapter } from './legacyCompat';
 import { localPlugin } from './localPlugin';
 import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
@@ -334,17 +333,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             return { ok: true, platform, alreadyInstalled: true };
         }
         // 仅当不存在才装（恢复恒增量用）：platform 已被任何来源占用 → 跳过，绝不替换现有插件
-        // 早于 appVersion / hash：占用即跳过，不因版本不兼容等再误判成失败
+        // 早于 hash：占用即跳过，不因降级等再误判成失败
         if (skipIfInstalled && existing) {
             return { ok: true, platform, skipped: true };
-        }
-
-        // 插件要求的 App 版本不满足 → 拒装（开关开则放行）
-        if (
-            !(this.#config.get('plugin.ignoreAppVersion') ?? false) &&
-            this.#appVersionMismatch(definition.appVersion)
-        ) {
-            return { ok: false, reason: 'versionMismatch' };
         }
 
         const sourceMeta = sourceMetaOf(
@@ -591,53 +582,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             this.#reconcileOk = true;
         } finally {
             this.#markReady();
-            this.#watchAppVersionGate();
-        }
-    }
-
-    /**
-     * App 兼容闸的开关是运行时可改的，而判定结果烘焙在 Plugin 实例里（判死的实例永久 error、不编译）
-     * 不重建的话，用户关掉检查后被判死的插件依旧是死的，非重启不可
-     * 单例常驻，退订函数不保留；重建走提交链，避免与进行中的安装 / 卸载抢 atom
-     */
-    #watchAppVersionGate(): void {
-        this.#config.subscribe(['plugin.ignoreAppVersion'], () => {
-            this.#enqueueCommit(async () => this.#rebuildVersionGated()).catch(
-                () => undefined,
-            );
-        });
-    }
-
-    /**
-     * 按当前开关重算各插件的 App 兼容判定，只替换判定翻转的那几个
-     * 不整体重建：换掉实例等于丢弃它的惰性编译结果，没翻转的插件没有理由陪绑
-     * 只认 live 列表里已有的插件——注册表有而列表没有（对账中途失败等）属于对账的职责，
-     * 兼容闸顺手「复活」它们只会拼出一份残缺列表
-     */
-    #rebuildVersionGated(): void {
-        const ignoreAppVersion =
-            this.#config.get('plugin.ignoreAppVersion') ?? false;
-        const current = getPlugins();
-        const next = new Map(current);
-        let changed = false;
-        for (const [platform, record] of this.#meta.getAllMeta()) {
-            const existing = current.get(platform);
-            if (!existing) {
-                continue;
-            }
-            const mismatch =
-                !ignoreAppVersion &&
-                this.#appVersionMismatch(record.appVersion);
-            if (mismatch !== (existing.errorReason === 'versionMismatch')) {
-                next.set(
-                    platform,
-                    this.#createPlugin(platform, record, mismatch),
-                );
-                changed = true;
-            }
-        }
-        if (changed) {
-            setPlugins(next);
         }
     }
 
@@ -703,20 +647,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             }
         }
 
-        // 建 Plugin 列表 + 填 atom（免编译从缓存 appVersion 判 versionMismatch）
-        // 开关在这里读而非方法开头：读取与 setPlugins 之间不留 await，
-        // 否则对账期间翻开关会既用不上新值、又赶不上订阅装好（订阅不回放当前值）
-        const ignoreAppVersion =
-            this.#config.get('plugin.ignoreAppVersion') ?? false;
         const plugins = new Map<string, Plugin>();
         for (const [platform, record] of registry) {
-            const versionMismatch =
-                !ignoreAppVersion &&
-                this.#appVersionMismatch(record.appVersion);
-            plugins.set(
-                platform,
-                this.#createPlugin(platform, record, versionMismatch),
-            );
+            plugins.set(platform, this.#createPlugin(platform, record));
         }
         setPlugins(plugins);
 
@@ -789,7 +722,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 }
                 if (!result.ok) {
                     // 失败都在提交前判定、无副作用（取不到源、不是插件、编译失败、平台不符、
-                    // App 版本不满足、比已装的旧），换个候选可能就好
+                    // 比已装的旧），换个候选可能就好
                     firstFailure ??= result;
                 } else if (result.alreadyInstalled) {
                     upToDate = result;
@@ -1296,11 +1229,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         });
     }
 
-    /** 插件要求的 App 版本 vs 当前 App；不满足=true（范围非法则宽容返 false；只声明 0.x 的按兼容放行） */
-    #appVersionMismatch(range?: string): boolean {
-        return checkAppVersion(range, appVersion) === 'incompatible';
-    }
-
     /** a 是否严格新于 b（缺失/非法版本 → false） */
     #isNewer(a?: string, b?: string): boolean {
         if (!a || !b) {
@@ -1313,24 +1241,13 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         }
     }
 
-    #createPlugin(
-        platform: string,
-        record: PluginMetaRecord,
-        versionMismatch = false,
-    ): PluginImpl {
-        return new PluginImpl(
-            platform,
-            record,
-            {
-                runtime: this.#runtime,
-                readSource: file => this.#store.read(file),
-                getUserVariables: () => this.#meta.getUserVariables(platform),
-                adaptFn: createLegacyAdapter(record),
-            },
-            versionMismatch
-                ? { state: 'error', errorReason: 'versionMismatch' }
-                : undefined,
-        );
+    #createPlugin(platform: string, record: PluginMetaRecord): PluginImpl {
+        return new PluginImpl(platform, record, {
+            runtime: this.#runtime,
+            readSource: file => this.#store.read(file),
+            getUserVariables: () => this.#meta.getUserVariables(platform),
+            adaptFn: createLegacyAdapter(record),
+        });
     }
 
     /**
@@ -1452,7 +1369,6 @@ export {
 } from './hooks';
 
 export { capabilitiesOf } from './capabilities';
-export { defaultRecommendTagOf, isLegacyAppOnly } from './legacyCompat';
 
 export { pluginQueryKey, retryPluginQuery } from './queryKeys';
 

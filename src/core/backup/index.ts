@@ -199,7 +199,6 @@ const SETTINGS_WHITELIST: readonly Exclude<
 >[] = [
     'basic.autoUpdatePlugin',
     'basic.notCheckPluginVersion',
-    'plugin.ignoreAppVersion',
     'basic.useCelluarNetworkPlay',
     'basic.autoPlayWhenAppStart',
     'basic.autoStopWhenError',

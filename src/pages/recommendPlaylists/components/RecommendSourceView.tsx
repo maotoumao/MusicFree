@@ -9,7 +9,6 @@ import { Loading } from '@/components/ui/Loading';
 import { MediaCard } from '@/components/ui/MediaCard';
 import { Text } from '@/components/ui/Text';
 import { useHasCurrentMusic } from '@/core/player';
-import { defaultRecommendTagOf } from '@/core/plugin';
 import { layout, space } from '@/design';
 import { useGutterExtra } from '@/hooks/useContentColumn';
 import { useEmptyPageContinuation } from '@/hooks/useEmptyPageContinuation';
@@ -57,7 +56,7 @@ function RecommendCell({
 
 /**
  * 单个推荐源：分类带（pinned + 全部分类入口）+ 该分类的封面网格（手机竖屏两列，宽窗口按宽度加列）+ 分页
- * 标签与推荐列表两套查询独立：标签失败只在分类带原位重试，不波及已加载网格（§4.4）
+ * 标签取不到时只剩默认分类，照常取列表；列表也失败时，重试会连标签一起重取
  * 切分类 = FlashList 按 tagId 重建（回顶 + 新分类首屏）；切源保持挂载由 PluginSourcePager 承担
  */
 export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
@@ -68,14 +67,13 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
 
     const tagsQuery = useRecommendTags(plugin);
     const tags = tagsQuery.data;
-    const { pinnedTags, selectedTag, selectTag } = useSelectedRecommendTag(
-        plugin.platform,
-        tags,
+    const { pinnedTags, selectedTag, selectTag, hasChoice } =
+        useSelectedRecommendTag(plugin.platform, tags);
+    const listQuery = useRecommendPlaylists(
+        plugin,
+        selectedTag,
+        !tagsQuery.isLoading,
     );
-
-    // 插件没给任何分类：0.x 插件按默认分类取，其余照旧显示「无分类」
-    const listTag = selectedTag ?? (tags && defaultRecommendTagOf(plugin));
-    const listQuery = useRecommendPlaylists(plugin, listTag);
     // 拼接各页、按 mediaKey 去重（保首现）——聚合插件常跨页返回同 id
     const items = useMemo<readonly PlaylistItemBase[]>(() => {
         const pages = listQuery.data?.pages;
@@ -112,7 +110,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
     // 有数据（含重试在途）即按条目判空，与评论页同口径
     const isEmpty = listQuery.data !== undefined && items.length === 0;
     const continuing = useEmptyPageContinuation({
-        identity: `${plugin.platform}|${plugin.hash}|${selectedTag?.id ?? ''}`,
+        identity: `${plugin.platform}|${plugin.hash}|${selectedTag.id}`,
         isEmpty,
         hasNextPage: listQuery.hasNextPage,
         pageCount: listQuery.data?.pages.length ?? 0,
@@ -131,9 +129,6 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
     );
 
     const openAllCategories = useCallback(() => {
-        if (!selectedTag) {
-            return;
-        }
         showRecommendTagPanel({
             pinned: pinnedTags,
             groups: tags?.data ?? [],
@@ -175,36 +170,11 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         [hasCurrent, insets.bottom, gutterExtra],
     );
 
-    // tags 是分类与列表的前提：首屏 loading / 失败 / 无可选分类都走全屏面板（不在分类带位置放小 loading / 重试）
+    // 先等标签：上次选过的分类要靠它认出来（不在分类带位置放小 loading）
     if (tagsQuery.isLoading) {
         return <Loading variant="fullscreen" />;
     }
-    if (tagsQuery.isLoadingError) {
-        return (
-            <ContentUnavailable
-                icon="triangle-alert"
-                title={t('recommendPlaylists.tagLoadError')}
-                action={{
-                    label: t('common.retry'),
-                    onPress: () => {
-                        tagsQuery.refetch();
-                    },
-                }}
-                style={styles.fill}
-            />
-        );
-    }
-    if (!listTag) {
-        return (
-            <ContentUnavailable
-                icon="list-music"
-                title={t('recommendPlaylists.noTags')}
-                style={styles.fill}
-            />
-        );
-    }
-
-    // tags 就绪、有选中分类 → 分类带常驻 + 列表区（列表 loading / 失败 / 空只填列表区）
+    // 标签有结果后：分类带常驻 + 列表区（列表 loading / 失败 / 空只填列表区）
     let listContent;
     if (listQuery.isLoading || continuing) {
         listContent = <Loading variant="fullscreen" />;
@@ -221,6 +191,9 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
                 action={{
                     label: t('common.retry'),
                     onPress: () => {
+                        if (tagsQuery.isError) {
+                            tagsQuery.refetch();
+                        }
                         if (retryFirstPage) {
                             listQuery.refetch();
                         } else {
@@ -249,7 +222,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
         listContent = (
             <FlashList
                 // 切分类重建：回顶 + 展示新分类首屏，不把旧分类结果留在新分类名下
-                key={listTag.id}
+                key={selectedTag.id}
                 data={gridRows}
                 // 条目已按 mediaKey 去重，行内各格身份按数组结构编码即全表唯一
                 keyExtractor={row => JSON.stringify(row.map(mediaKey))}
@@ -290,7 +263,7 @@ export function RecommendSourceView({ plugin }: { plugin: Plugin }) {
 
     return (
         <View style={styles.root}>
-            {selectedTag ? (
+            {hasChoice ? (
                 <CategoryBar
                     pinned={pinnedTags}
                     selectedTag={selectedTag}

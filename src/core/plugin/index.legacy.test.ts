@@ -1,10 +1,10 @@
-/** 安装相关用例（与 index.test.ts 同一套依赖桩）：content:// 文件安装、0.x appVersion 范围按旧版放行 */
+/** 安装相关用例（与 index.test.ts 同一套依赖桩）：content:// 文件安装、忽略 appVersion */
 
 import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
 
 import { setPlugins } from './store';
 
-import { isLegacyAppOnly, PluginManager } from '.';
+import { PluginManager } from '.';
 
 import type { IConfig } from '@/core/config';
 
@@ -262,39 +262,26 @@ describe('文件安装', () => {
     });
 });
 
-describe('两道版本闸互相独立', () => {
-    it('只覆盖 0.x 的范围按兼容放行并标旧版；新旧都不覆盖的照旧拦', async () => {
+describe('appVersion 只读不判', () => {
+    it('范围不含当前 App 的插件照常安装，重启后也照常可用', async () => {
         const manager = await setupFresh();
         routeHttp({
-            'https://ex/legacy.js': pluginSource('legacy', '1.0.0', '^0.6.0'),
-            'https://ex/never.js': pluginSource('never', '1.0.0', '<0.5.0'),
-            'https://ex/ok.js': pluginSource('okp', '1.0.0', '>=0.6.0'),
+            'https://ex/a.js': pluginSource('a', '1.0.0', '^0.6.0'),
+            'https://ex/b.js': pluginSource('b', '1.0.0', '>=99.0.0'),
         });
-
-        expect(
-            (await manager.installFromUrl('https://ex/legacy.js'))[0],
-        ).toMatchObject({ ok: true, platform: 'legacy' });
-        expect(manager.getByPlatform('legacy')?.state).not.toBe('error');
-        expect(isLegacyAppOnly(manager.getByPlatform('legacy')!)).toBe(true);
-
-        expect(
-            (await manager.installFromUrl('https://ex/never.js'))[0],
-        ).toMatchObject({ ok: false, reason: 'versionMismatch' });
-
-        await manager.installFromUrl('https://ex/ok.js');
-        expect(isLegacyAppOnly(manager.getByPlatform('okp')!)).toBe(false);
-    });
-
-    it('冷启动从注册表免编译判出旧版范围：不判死、带旧版标记', async () => {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/legacy.js': pluginSource('legacy', '1.0.0', '^0.6.0'),
-        });
-        await manager.installFromUrl('https://ex/legacy.js');
-        const file = JSON.parse(
-            registry.get('plugin-meta')!.getString('legacy.meta')!,
-        ).file as string;
-        mockList.mockResolvedValue([file]);
+        for (const name of ['a', 'b']) {
+            expect(
+                (await manager.installFromUrl(`https://ex/${name}.js`))[0],
+            ).toMatchObject({ ok: true, platform: name });
+        }
+        mockList.mockResolvedValue(
+            ['a', 'b'].map(
+                name =>
+                    JSON.parse(
+                        registry.get('plugin-meta')!.getString(`${name}.meta`)!,
+                    ).file as string,
+            ),
+        );
 
         const restarted = new PluginManager({
             config,
@@ -304,9 +291,8 @@ describe('两道版本闸互相独立', () => {
         });
         await restarted.setup();
 
-        const plugin = restarted.getByPlatform('legacy');
-        expect(plugin?.definition).toBeUndefined();
-        expect(plugin?.state).toBe('pending');
-        expect(isLegacyAppOnly(plugin!)).toBe(true);
+        for (const name of ['a', 'b']) {
+            expect(restarted.getByPlatform(name)?.state).toBe('pending');
+        }
     });
 });

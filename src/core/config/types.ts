@@ -26,8 +26,6 @@ export interface ConfigSchema {
     'plugin.subscribeUrl': { name: string; url: string }[];
     /** 允许旧版本插件覆盖新版本插件（关 = 已装版本更新时拒装）；legacy 冻结键，其原意即此 */
     'basic.notCheckPluginVersion': boolean;
-    /** 忽略插件声明的 appVersion 范围：与当前 App 不匹配时仍安装并启用 */
-    'plugin.ignoreAppVersion': boolean;
     /** 启动时自动更新已装插件 */
     'basic.autoUpdatePlugin': boolean;
     /** 播放：使用移动网络播放（关则流量下拦截联网播放）；legacy 拼写 Celluar 冻结 */
@@ -213,7 +211,6 @@ export interface IConfig {
 export const configDefaults: Partial<ConfigSchema> = {
     'basic.autoUpdatePlugin': false,
     'basic.notCheckPluginVersion': false,
-    'plugin.ignoreAppVersion': false,
     'basic.useCelluarNetworkPlay': false,
     'basic.autoPlayWhenAppStart': false,
     'basic.notInterrupt': false,
@@ -308,7 +305,6 @@ export const configRules = {
         ),
     'basic.autoUpdatePlugin': isBoolean,
     'basic.notCheckPluginVersion': isBoolean,
-    'plugin.ignoreAppVersion': isBoolean,
     'basic.useCelluarNetworkPlay': isBoolean,
     'basic.autoPlayWhenAppStart': isBoolean,
     'basic.notInterrupt': isBoolean,

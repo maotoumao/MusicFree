@@ -42,7 +42,7 @@ const STRUCTURED = {
     ],
 };
 
-/** 用假 definition 装配真实归口；legacy=true 时套上 0.x 兼容适配（没声明 App 版本范围的插件都会走） */
+/** 用假 definition 装配真实归口；legacy=true 时套上 0.x 兼容适配（App 里所有插件都会走） */
 function methodsOf(definition: Record<string, unknown>, legacy: boolean) {
     return buildMethods({
         platform: 'p',
@@ -86,6 +86,17 @@ describe('getLyric 返回值里的新字段', () => {
             methods.getLyric({ ...MUSIC, lrc: 'https://ex/a.lrc' }),
         ).resolves.toEqual({ ...linesOnly, rawLrc: '[00:01.00]fetched' });
         expect(get).toHaveBeenCalledTimes(1);
+    });
+
+    it('已经给了 lines 时，旧歌词地址失效不影响这次取词', async () => {
+        jest.spyOn(axios, 'get').mockRejectedValue(new Error('404'));
+        const linesOnly = { lines: STRUCTURED.lines };
+        const music = { ...MUSIC, lrc: 'https://ex/a.lrc' };
+        const run = (result: unknown) =>
+            methodsOf({ getLyric: async () => result }, true).getLyric(music);
+
+        await expect(run(linesOnly)).resolves.toEqual(linesOnly);
+        await expect(run({ lines: [] })).rejects.toThrow('404');
     });
 
     it('只给了 lines、条目也没有自带歌词：原样交回，不发请求', async () => {

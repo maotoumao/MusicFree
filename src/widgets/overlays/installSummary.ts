@@ -11,7 +11,6 @@ type InstallOk = Extract<InstallResult, { ok: true }>;
 
 const INSTALL_FAIL_KEY = {
     olderVersion: 'pluginManager.installResult.olderVersion',
-    versionMismatch: 'pluginManager.installResult.versionMismatch',
     parseError: 'pluginManager.installResult.parseError',
     loadFailed: 'pluginManager.installResult.loadFailed',
     invalid: 'pluginManager.installResult.invalid',

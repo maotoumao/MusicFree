@@ -105,6 +105,7 @@ export interface RecommendSheetTagsResult {
 export interface PluginDefinition {
     platform: string;
     version?: string;
+    /** @deprecated 插件要求的 App 版本，两端都忽略 */
     appVersion?: string;
     srcUrl?: string;
     primaryKey?: string[];

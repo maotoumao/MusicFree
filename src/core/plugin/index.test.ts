@@ -922,11 +922,7 @@ describe('更新源', () => {
     });
 });
 
-describe('两道版本闸互相独立', () => {
-    // legacy 的 notCheckPluginVersion 原意只是「放行降级」，App 兼容检查在 legacy 是无开关的硬拦截；
-    // 重写版把 App 兼容拆到 plugin.ignoreAppVersion，两者不得互相顶替
-    const APP_MISMATCH = '>=99.0.0'; // 假体 appVersion 为 1.0.0
-
+describe('插件版本闸', () => {
     async function installOlder(): Promise<InstallResult[]> {
         const manager = await setupFresh();
         routeHttp({
@@ -937,103 +933,13 @@ describe('两道版本闸互相独立', () => {
         return manager.installFromUrl('https://ex/old.js');
     }
 
-    async function installIncompatible(): Promise<InstallResult[]> {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-        });
-        return manager.installFromUrl('https://ex/inc.js');
-    }
-
-    it('默认两道闸都拦', async () => {
+    it('默认拦降级，notCheckPluginVersion 放行', async () => {
         expect((await installOlder())[0]).toMatchObject({
             ok: false,
             reason: 'olderVersion',
         });
-        expect((await installIncompatible())[0]).toMatchObject({
-            ok: false,
-            reason: 'versionMismatch',
-        });
-    });
-
-    it('notCheckPluginVersion 只放行降级，不放行 App 不兼容', async () => {
         configValues.set('basic.notCheckPluginVersion', true);
-
         expect((await installOlder())[0]).toMatchObject({ ok: true });
-        expect((await installIncompatible())[0]).toMatchObject({
-            ok: false,
-            reason: 'versionMismatch',
-        });
-    });
-
-    it('ignoreAppVersion 只放行 App 不兼容，不放行降级', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-
-        expect((await installIncompatible())[0]).toMatchObject({ ok: true });
-        expect((await installOlder())[0]).toMatchObject({
-            ok: false,
-            reason: 'olderVersion',
-        });
-    });
-
-    it('翻开关即时改判已装插件，不必重启', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-            'https://ex/ok.js': pluginSource('okp', '1.0.0'),
-        });
-        await manager.installFromUrl('https://ex/inc.js');
-        await manager.installFromUrl('https://ex/ok.js');
-        const healthy = manager.getByPlatform('okp');
-        expect(manager.getByPlatform('inc')?.state).not.toBe('error');
-
-        // 关掉忽略 → 不兼容的那个当场被判死
-        setConfig('plugin.ignoreAppVersion', false);
-        await manager.installFromUrl('https://ex/ok.js'); // 排空提交链
-
-        expect(manager.getByPlatform('inc')?.state).toBe('error');
-        expect(manager.getByPlatform('inc')?.errorReason).toBe(
-            'versionMismatch',
-        );
-        // 判定没翻转的插件保持原实例：换掉等于白丢它的惰性编译结果
-        expect(manager.getByPlatform('okp')).toBe(healthy);
-
-        // 再打开 → 复活
-        setConfig('plugin.ignoreAppVersion', true);
-        await manager.installFromUrl('https://ex/ok.js');
-        expect(manager.getByPlatform('inc')?.state).not.toBe('error');
-    });
-
-    it('降级开关变化不触发重建', async () => {
-        const manager = await setupFresh();
-        routeHttp({ 'https://ex/ok.js': pluginSource('okp', '1.0.0') });
-        await manager.installFromUrl('https://ex/ok.js');
-        const before = manager.getByPlatform('okp');
-
-        setConfig('basic.notCheckPluginVersion', true);
-        await manager.installFromUrl('https://ex/ok.js');
-
-        expect(manager.getByPlatform('okp')).toBe(before);
-    });
-
-    it('live 列表缺项时不由兼容闸复活，避免拼出残缺列表', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-            'https://ex/ok.js': pluginSource('okp', '1.0.0'),
-        });
-        await manager.installFromUrl('https://ex/inc.js');
-        await manager.installFromUrl('https://ex/ok.js');
-
-        // 模拟对账中途失败：注册表仍完整，live 列表却空了
-        setPlugins(new Map());
-        setConfig('plugin.ignoreAppVersion', false);
-        await manager.installFromUrl('https://ex/ok.js');
-
-        // 只把「判死的那个」塞回来会得到一份没有可用插件的残缺列表
-        expect(manager.getAll()).toEqual([]);
     });
 });
 
@@ -1212,32 +1118,6 @@ describe('restorePlugins', () => {
         expect(manager.getByPlatform('a')?.version).toBe('1.0.0');
         // 备份的 enabled:false 未覆盖本机现有插件（仍启用）
         expect(manager.isEnabled('a')).toBe(true);
-    });
-
-    it('platform 已装 + 源码声明不兼容 appVersion：仍跳过、不误报失败', async () => {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/a.js': pluginSource('a', '1.0.0'),
-            'https://ex/a-newapp.js': JSON.stringify({
-                platform: 'a',
-                version: '2.0.0',
-                appVersion: '>=99.0.0',
-            }),
-        });
-        await manager.installFromUrl('https://ex/a.js');
-
-        const result = await manager.restorePlugins(
-            transfer({
-                installed: [
-                    { srcUrl: 'https://ex/a-newapp.js', enabled: true },
-                ],
-            }),
-        );
-
-        // platform 已占 → 跳过（早于 appVersion 判断），不进失败通道
-        expect(result.pluginsSkipped).toBe(1);
-        expect(result.pluginInstallFailures).toEqual([]);
-        expect(manager.getByPlatform('a')?.version).toBe('1.0.0');
     });
 
     it('批内同 platform 不同 srcUrl：第二条跳过、先到者胜', async () => {
