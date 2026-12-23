@@ -28,7 +28,11 @@ function setup() {
             }),
     );
     const setParam = jest.fn();
-    const sync = new EngineSync({ setChain, setParam });
+    const sync = new EngineSync({
+        setChain,
+        setParam,
+        isPlaying: () => true,
+    });
     const settle = async () => {
         // 逐个放行在途的整链；放行后让出几拍，让补发（若有）挂上新的 resolver
         for (;;) {
@@ -143,6 +147,7 @@ describe('EngineSync', () => {
                 throw new Error('no native');
             },
             setParam: () => undefined,
+            isPlaying: () => true,
         });
         expect(() => sync.push(chainWith(BASE))).not.toThrow();
         await expect(sync.idle()).resolves.toBeUndefined();

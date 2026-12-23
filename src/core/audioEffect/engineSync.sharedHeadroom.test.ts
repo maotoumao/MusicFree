@@ -3,7 +3,7 @@
  * 积压的增益余量参数不能落到新链上：
  * - 关态链的共用余量用独立 id _sharedHeadroom
  * - 开态链的余量 id 带中间节点结构的哈希（_headroom.<hash>），结构变了 id 跟着变，引擎按 id 找不到就丢
- * 积压的均衡段参数仍会落到新链同 id 节点（引擎层既有欠账），这里不测
+ * 以上防的是暂停前一刻才发出、还没被取走的参数；暂停之后的拖动改走整链，不再往队列里发
  */
 import { EngineSync } from './engineSync';
 import { builtinEffectPreset, parseBuiltinList } from './spec/builtins';
@@ -33,11 +33,12 @@ function chainWith(
     );
 }
 
-function setup() {
+function setup(playing = true) {
     const engine = new PausedEngine();
     const sync = new EngineSync({
         setChain: json => engine.setChain(json),
         setParam: (node, param, value) => engine.setParam(node, param, value),
+        isPlaying: () => playing,
     });
     return { engine, sync };
 }
@@ -98,7 +99,7 @@ describe('EngineSync：新链不被积压的 _headroom 参数改写', () => {
         const base = [0, 0, 0, -1, 0, 0, 0, 0, 0, 0];
         sync.push(chainWith(base));
         await sync.idle();
-        // 暂停中拖动：参数差（含 _headroom.<hash>.db）进了引擎队列
+        // 暂停前一刻拖动：参数差（含 _headroom.<hash>.db）还在引擎队列里
         sync.preview(chainWith([0, 0, 0, 12, 0, 0, 0, 0, 0, 0]));
         const queued = engine.queue.map(([node]) => node);
         expect(queued.some(isHeadroomNodeId)).toBe(true);
@@ -117,7 +118,7 @@ describe('EngineSync：新链不被积压的 _headroom 参数改写', () => {
         const dragged = [0, 0, 0, 12, 0, 0, 0, 0, 0, 0];
         sync.push(chainWith([0, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
         await sync.idle();
-        // 暂停中拖动：增益余量参数进了引擎队列
+        // 暂停前一刻拖动：增益余量参数还在引擎队列里
         sync.preview(chainWith(dragged));
         const queuedHeadroom = engine.queue.filter(([node]) =>
             isHeadroomNodeId(node),
@@ -156,4 +157,46 @@ describe('EngineSync：新链不被积压的 _headroom 参数改写', () => {
             expect(engine.chain).toEqual(chainWith(gains, undefined, 1));
         },
     );
+});
+
+describe('EngineSync：没在播放时拖动走整链', () => {
+    const band3 = (gain: number) => [0, 0, 0, gain, 0, 0, 0, 0, 0, 0];
+
+    it('提升 2 → 拖均衡 → 提升 3 → 拖均衡 → 提升 2：余量与均衡段都是最后的值', async () => {
+        const { engine, sync } = setup(false);
+        sync.push(chainWith(band3(1), undefined, 2));
+        await sync.idle();
+        for (const [gain, boost] of [
+            [12, 2],
+            [12, 3],
+            [4, 3],
+            [4, 2],
+        ] as const) {
+            sync.preview(chainWith(band3(gain), undefined, boost));
+            await sync.idle();
+        }
+        expect(engine.queue).toEqual([]);
+        engine.resume();
+        expect(engine.chain).toEqual(chainWith(band3(4), undefined, 2));
+    });
+
+    it('连续拖动合并成最新一份；再换音效并改同一段，恢复后是新值', async () => {
+        const { engine, sync } = setup(false);
+        const setChain = jest.spyOn(engine, 'setChain');
+        sync.push(chainWith(band3(1)));
+        await sync.idle();
+        for (let i = 0; i < 300; i += 1) {
+            sync.preview(chainWith(band3((i % 24) - 12)));
+        }
+        await sync.idle();
+        // 第一份在途，其余只补发最新一份
+        expect(setChain).toHaveBeenCalledTimes(3);
+        expect(engine.chain).toEqual(chainWith(band3((299 % 24) - 12)));
+        const target = chainWith(band3(3), 'builtin/fx.concert');
+        sync.push(target);
+        await sync.idle();
+        expect(engine.queue).toEqual([]);
+        engine.resume();
+        expect(engine.chain).toEqual(target);
+    });
 });

@@ -1,6 +1,6 @@
 /**
  * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 音量提升 / 已安装包）的业务属主
- * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」+ 音量提升 0 组出关态链（只有共用余量 −3 dB）即关闭；拖动走 fxSetParam（音量提升每格换整链），松手才落库并整链同步（见 EngineSync）
+ * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」+ 音量提升 0 组出关态链（只有共用余量 −3 dB）即关闭；播放中拖动走 fxSetParam（音量提升每格换整链），没在播放时换整链，松手才落库并整链同步（见 EngineSync）
  * config 是持久化真相源，atoms 是反应式镜像（读写见 SelectionStore）；外部改了这些键（备份恢复）时重新读回
  * 只在 Android 提供（iOS 无原生实现，available 为 false）；引擎不可用（未授权 / 缺库）时选择照常落库，只是不发链
  *（冷启动先推的那一条关态链（有音量提升时带上它）会被原生拒绝，等同一次探测）
@@ -56,9 +56,7 @@ class AudioEffect implements IAudioEffect {
     readonly #importer: PackImporter;
     readonly #selection: SelectionStore;
     readonly #imports: ImportFlow;
-    readonly #engine = new EngineLink(status =>
-        atomStore.set(engineStatusAtom, status),
-    );
+    readonly #engine: EngineLink;
     #setupPromise: Promise<void> | null = null;
     /** 包列表是完整读回的：之前包里的预设查不到才算失效 */
     #packsKnown = false;
@@ -69,6 +67,9 @@ class AudioEffect implements IAudioEffect {
 
     constructor(deps: AudioEffectDeps) {
         this.#config = deps.config;
+        this.#engine = new EngineLink(deps.isPlaying, status =>
+            atomStore.set(engineStatusAtom, status),
+        );
         this.#packs = new PackStore(deps.config);
         this.#importer = new PackImporter(this.#packs);
         this.#selection = new SelectionStore(deps.config);
@@ -389,7 +390,7 @@ class AudioEffect implements IAudioEffect {
         this.#push();
     }
 
-    /** 拖动中结构不变只发参数差、变了换整链；松手落库并整链同步（增益余量等随之落定） */
+    /** 拖动：播放中且结构不变只发参数差，否则换整链；松手落库并整链同步（增益余量等随之落定） */
     #afterEdit(commit: boolean, eqExplicit = false): void {
         if (commit) {
             this.#commit(eqExplicit);

@@ -55,7 +55,7 @@ async function start(initial: Record<string, unknown> = {}) {
     stored = new Map(Object.entries(initial));
     notify = () => undefined;
     const { AudioEffect } = require('./index') as typeof import('./index');
-    fx = new AudioEffect({ config: makeConfig() });
+    fx = new AudioEffect({ config: makeConfig(), isPlaying: () => true });
     await fx.setup();
     await fx.whenSynced();
 }
