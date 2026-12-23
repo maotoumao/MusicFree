@@ -1322,7 +1322,7 @@
             "invalidUrl": "Enter a valid URL",
             "installing": "Installing plugin…"
         },
-        "loadFailed": "Failed to load. Will retry when the app restarts",
+        "loadFailed": "Failed to load. Restart the app to try again",
         "suspended": "Paused after two freezes. Restart the app or update the plugin",
         "installResult": {
             "updateSuccess": "Updated to the latest version",

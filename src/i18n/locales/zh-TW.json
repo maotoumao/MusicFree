@@ -1270,7 +1270,7 @@
             "invalidUrl": "請輸入有效的網路位址",
             "installing": "正在安裝插件…"
         },
-        "loadFailed": "載入失敗，重新啟動 App 後會重試",
+        "loadFailed": "載入失敗，可重新啟動 App 再試",
         "suspended": "卡住兩次，已暫時停用，重新啟動 App 或更新插件可恢復",
         "installResult": {
             "updateSuccess": "已更新到最新版本",

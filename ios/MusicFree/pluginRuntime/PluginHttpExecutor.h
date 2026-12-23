@@ -1,9 +1,8 @@
 //
 //  PluginHttpExecutor.h
-//  MusicFree —— 执行插件的网络请求：授权、排队、超时、重定向、内存额度
+//  MusicFree —— 执行插件的网络请求：授权、排队、超时、重定向、Cookie、内存额度
 //
-//  规则与安卓（android/…/pluginrt/）、桌面同一套。Cookie 罐还没有接入：
-//  手写的 Cookie 照常发，响应种的只交给插件、不保存。
+//  规则与安卓（android/…/pluginrt/）、桌面同一套。
 //
 
 #import <Foundation/Foundation.h>

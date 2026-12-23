@@ -497,6 +497,15 @@ test('宿主反复崩溃：有调用在跑的记一笔，闲着的不记', async
     expect(t.pool.refusalOf('idle')).toBeUndefined();
     for (let i = 0; i < 2; i++) await crash('busy', true);
     expect(t.pool.refusalOf('busy')).toBe('PLUGIN_SUSPENDED');
+
+    // 还没加载完就崩的也算它的
+    t.register('loading');
+    for (let i = 0; i < 2; i++) {
+        t.pool.load('loading', 'v1').catch(() => undefined);
+        await t.flush();
+        t.fault(t.lastLoad('loading'), 'crash');
+    }
+    expect(t.pool.refusalOf('loading')).toBe('PLUGIN_SUSPENDED');
 });
 
 const write = (

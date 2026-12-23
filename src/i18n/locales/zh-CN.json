@@ -1270,7 +1270,7 @@
             "invalidUrl": "请输入有效的网络地址",
             "installing": "正在安装插件…"
         },
-        "loadFailed": "加载失败，重启 App 后会重试",
+        "loadFailed": "加载失败，可重启 App 再试",
         "suspended": "卡住两次，已暂时停用，重启 App 或更新插件可恢复",
         "installResult": {
             "updateSuccess": "已更新到最新版本",
