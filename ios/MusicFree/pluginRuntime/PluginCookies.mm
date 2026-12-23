@@ -24,15 +24,6 @@ void put(NSHTTPCookieStorage *storage, NSString *line, NSURL *url) {
         mainDocumentURL:nil];
 }
 
-/// 系统没有公开的公共后缀表，但不肯给公共后缀种 Cookie
-BOOL isPublicSuffix(NSString *domain) {
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://x.%@/", domain]];
-    if (!url) return YES;
-    NSHTTPCookieStorage *storage = memoryStorage();
-    put(storage, [NSString stringWithFormat:@"a=1; Domain=%@", domain], url);
-    return [storage cookiesForURL:url].count == 0;
-}
-
 /// 插件 id 是插件自己声明的任意字符串，不能直接当文件名
 NSString *fileName(NSString *pluginId) {
     NSData *data = [pluginId dataUsingEncoding:NSUTF8StringEncoding];
@@ -56,7 +47,15 @@ BOOL isSameSite(NSURL *a, NSURL *b) {
     while (same < MIN(p.count, q.count) && [p[p.count - 1 - same] isEqualToString:q[q.count - 1 - same]]) same++;
     if (same < 2) return NO;
     NSArray<NSString *> *common = [p subarrayWithRange:NSMakeRange(p.count - same, same)];
-    return !isPublicSuffix([common componentsJoinedByString:@"."]);
+    // 系统没有公开的公共后缀表，但不肯给公共后缀种 Cookie：a 能种下 b 也能带的 Cookie 才是同站
+    NSURLComponents *from = [NSURLComponents new], *to = [NSURLComponents new];
+    from.scheme = to.scheme = @"https";
+    from.host = x;
+    to.host = y;
+    if (!from.URL || !to.URL) return NO;
+    NSHTTPCookieStorage *storage = memoryStorage();
+    put(storage, [@"a=1; Path=/; Domain=" stringByAppendingString:[common componentsJoinedByString:@"."]], from.URL);
+    return [storage cookiesForURL:to.URL].count > 0;
 }
 
 NSArray<NSString *> *splitSetCookie(NSString *joined) {
@@ -95,8 +94,12 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
     if (![saved isKindOfClass:NSArray.class]) return self;
     for (id properties in saved) {
         if (![properties isKindOfClass:NSDictionary.class]) continue;
-        NSHTTPCookie *cookie = [NSHTTPCookie cookieWithProperties:properties];
-        if (cookie) [_storage setCookie:cookie];
+        @try {
+            NSHTTPCookie *cookie = [NSHTTPCookie cookieWithProperties:properties];
+            if (cookie) [_storage setCookie:cookie];
+        } @catch (NSException *) {
+            // 字段类型不对时系统会抛异常，跳过这一条
+        }
     }
     return self;
 }
@@ -112,7 +115,7 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
 - (void)storeFrom:(NSHTTPURLResponse *)response URL:(NSURL *)url {
     NSString *received = [response valueForHTTPHeaderField:@"Set-Cookie"];
     if (!received || _discarded) return;
-    NSArray *before = self.persistent;
+    NSArray *before = _saving ? nil : self.persistent;
     for (NSString *line in splitSetCookie(received)) put(_storage, line, url);
     [self trim];
     if (_saving || [self.persistent isEqualToArray:before]) return;
@@ -124,7 +127,6 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
 
 - (void)discard {
     _discarded = YES;
-    [NSFileManager.defaultManager removeItemAtURL:_file error:nil];
 }
 
 /// 超过上限时去掉最早的
@@ -178,18 +180,20 @@ NSArray<NSString *> *splitSetCookie(NSString *joined) {
     return self;
 }
 
+- (NSURL *)fileFor:(NSString *)pluginId {
+    return [_directory URLByAppendingPathComponent:fileName(pluginId)];
+}
+
 - (PluginCookieJar *)jarFor:(NSString *)pluginId {
     PluginCookieJar *jar = _jars[pluginId];
-    if (!jar) {
-        NSURL *file = [_directory URLByAppendingPathComponent:fileName(pluginId)];
-        jar = _jars[pluginId] = [[PluginCookieJar alloc] initWithFile:file queue:_queue];
-    }
+    if (!jar) jar = _jars[pluginId] = [[PluginCookieJar alloc] initWithFile:[self fileFor:pluginId] queue:_queue];
     return jar;
 }
 
 - (void)clear:(NSString *)pluginId {
-    [[self jarFor:pluginId] discard];
+    [_jars[pluginId] discard];
     [_jars removeObjectForKey:pluginId];
+    [NSFileManager.defaultManager removeItemAtURL:[self fileFor:pluginId] error:nil];
 }
 
 @end

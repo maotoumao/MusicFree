@@ -24,8 +24,11 @@
 namespace musicfree::pluginrt {
 namespace {
 
+/// NSString 自己的转换会去掉开头的 U+FEFF，两个不同的插件 id 就会变成同一个
 NSString *toNSString(const std::string &text) {
-    return [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding] ?: @"";
+    auto bytes = reinterpret_cast<const UInt8 *>(text.data());
+    return (__bridge_transfer NSString *)CFStringCreateWithBytes(
+               kCFAllocatorDefault, bytes, (CFIndex)text.size(), kCFStringEncodingUTF8, false) ?: @"";
 }
 
 /// 把不成对的 \uD800～\uDFFF 转义换成 U+FFFD：系统的 JSON 解析器遇到它们会拒收整段

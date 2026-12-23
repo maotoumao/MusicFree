@@ -652,6 +652,20 @@ test('运行时建不起来：每个等待者都收到 RUNTIME_FAULT，名额归
     await expect(loaded).resolves.toMatchObject({ meta: { platform: 'a' } });
 });
 
+test('内存紧张：正在读源码、等着加载完成的插件所在坑位不关', async () => {
+    const t = setup();
+    t.register('a');
+    const loading = t.pool.load('a', 'v1');
+    t.pool.trim();
+    await t.flush();
+    t.pool.trim();
+    expect(t.closed).toEqual([]);
+    await t.finish('a');
+    await expect(loading).resolves.toMatchObject({ meta: { platform: 'a' } });
+    t.pool.trim();
+    expect(t.closed).toEqual([t.lastLoad('a').rt]);
+});
+
 test('内存紧张：闲着的坑位关掉，播放中的来源和有在途调用的留着；之后照常用', async () => {
     const t = setup();
     await t.start('a', 'b', 'c', 'd', 'e');
@@ -660,10 +674,8 @@ test('内存紧张：闲着的坑位关掉，播放中的来源和有在途调�
     const rtOf = (name: string) => t.lastLoad(name).rt;
     t.reply(t.lastLoad('c'), write('s', '1', 'session'));
     const [cOld, dOld] = [rtOf('c'), rtOf('d')];
-    const pending = t.pool.load('f', 'v1').catch((e: unknown) => e);
     t.pool.trim();
     expect(t.closed).toEqual([cOld, dOld]);
-    await expect(pending).resolves.toBeInstanceOf(Error);
 
     t.reply(busy.sent, {
         t: 'result',
