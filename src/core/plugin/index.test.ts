@@ -103,8 +103,9 @@ jest.mock('./localPlugin', () => ({
 const mockRuntime = {
     register: jest.fn(),
     refusalOf: () => undefined,
+    failureStreakOf: () => 0,
     remove: jest.fn(),
-    disable: jest.fn(),
+    setEnabled: jest.fn(),
     pushUserVariables: jest.fn(),
     drain: async () => undefined,
     probe: jest.fn(async (source: string) => {

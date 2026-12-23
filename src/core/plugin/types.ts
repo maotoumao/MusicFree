@@ -71,12 +71,11 @@ export type PluginState = 'pending' | 'ready' | 'error';
 
 /**
  * sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败
- * loadFailed = 加载超时、运行时故障；suspended = 多次卡死，本次启动内停用。都与源码是否有效无关
+ * loadFailed = 加载超时、运行时故障，与源码是否有效无关
  */
 export type PluginErrorReason =
     | 'versionMismatch'
     | 'loadFailed'
-    | 'suspended'
     | 'parseError'
     | 'sourceUnavailable';
 
@@ -154,6 +153,8 @@ export interface Plugin {
     readonly supportedSearchTypes?: readonly MediaType[];
     readonly state: PluginState;
     readonly errorReason?: PluginErrorReason;
+    /** 连着卡死、弄崩运行时的次数，有一次调用成功就清零；只作提示，插件照常可用 */
+    readonly failureStreak: number;
     /** 懒编译后才有 */
     readonly definition?: PluginDefinition;
     /** 调用时自动 load() + 兜底 */

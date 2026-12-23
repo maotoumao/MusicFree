@@ -1322,8 +1322,11 @@
             "invalidUrl": "Enter a valid URL",
             "installing": "Installing plugin…"
         },
-        "loadFailed": "Failed to load. Restart the app to try again",
-        "suspended": "Paused after two freezes. Restart the app or update the plugin",
+        "loadFailed": "Failed to load. Turn it off and on to retry",
+        "failureStreak": {
+            "one": "This plugin has failed {count} time in a row",
+            "other": "This plugin has failed {count} times in a row"
+        },
         "installResult": {
             "updateSuccess": "Updated to the latest version",
             "alreadyLatest": "Already up to date",

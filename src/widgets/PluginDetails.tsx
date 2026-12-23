@@ -261,6 +261,12 @@ export function PluginDetails({
                 <Text size="sm" color="danger" style={styles.subtitle}>
                     {t(pluginErrorKey[plugin.errorReason ?? 'loadFailed'])}
                 </Text>
+            ) : plugin.failureStreak > 0 ? (
+                <Text size="sm" color="danger" style={styles.subtitle}>
+                    {t('pluginManager.failureStreak', {
+                        count: plugin.failureStreak,
+                    })}
+                </Text>
             ) : isLegacyAppOnly(plugin) ? (
                 <Text size="sm" color="textSecondary" style={styles.subtitle}>
                     {t('pluginManager.legacyAppOnly')}

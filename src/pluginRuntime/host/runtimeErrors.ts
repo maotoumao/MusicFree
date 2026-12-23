@@ -12,7 +12,6 @@ type PluginRuntimeErrorCode =
     | 'WATCHDOG'
     | 'RUNTIME_RESTARTED'
     | 'RUNTIME_FAULT'
-    | 'PLUGIN_SUSPENDED'
     | 'RESULT_INVALID';
 
 class PluginRuntimeError extends Error {

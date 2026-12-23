@@ -10,6 +10,7 @@ const runtime = {
     load: jest.fn(),
     call: jest.fn(),
     refusalOf: jest.fn(),
+    failureStreakOf: jest.fn(),
 };
 
 const makePlugin = (initial?: ConstructorParameters<typeof PluginImpl>[3]) =>
@@ -59,7 +60,6 @@ test.each<[PluginRuntimeErrorCode, string]>([
     ['SOURCE_ERROR', 'parseError'],
     ['SOURCE_UNAVAILABLE', 'sourceUnavailable'],
     ['LOAD_TIMEOUT', 'loadFailed'],
-    ['PLUGIN_SUSPENDED', 'suspended'],
 ])('加载失败 %s 标为 %s，之后成功即恢复', async (code, reason) => {
     const plugin = makePlugin();
     runtime.load.mockRejectedValueOnce(new PluginRuntimeError(code, 'x'));
@@ -81,9 +81,17 @@ test('App 版本不符的插件不加载，方法走兜底', async () => {
     expect(runtime.load).not.toHaveBeenCalled();
 });
 
-test('加载成功过、后来被停用的，状态也显示停用', async () => {
+test('运行时池不再加载的，原因以池里的为准，池里清掉后跟着消失', async () => {
     const plugin = makePlugin();
-    await plugin.load();
-    runtime.refusalOf.mockReturnValue('PLUGIN_SUSPENDED');
-    expect([plugin.state, plugin.errorReason]).toEqual(['error', 'suspended']);
+    // 之前读源码失败留下的原因不能盖住它
+    const unread = new PluginRuntimeError('SOURCE_UNAVAILABLE', 'x');
+    runtime.load.mockRejectedValueOnce(unread);
+    await expect(plugin.load()).rejects.toBe(unread);
+    const error = new PluginRuntimeError('LOAD_TIMEOUT', 'x');
+    runtime.load.mockRejectedValueOnce(error);
+    runtime.refusalOf.mockReturnValue('LOAD_TIMEOUT');
+    await expect(plugin.load()).rejects.toBe(error);
+    expect([plugin.state, plugin.errorReason]).toEqual(['error', 'loadFailed']);
+    runtime.refusalOf.mockReturnValue(undefined);
+    expect([plugin.state, plugin.errorReason]).toEqual(['pending', undefined]);
 });

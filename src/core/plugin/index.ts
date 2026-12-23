@@ -539,7 +539,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     setEnabled(platform: string, enabled: boolean): void {
         this.#meta.setEnabled(platform, enabled);
-        if (!enabled) this.#runtime.disable(platform);
+        this.#runtime.setEnabled(platform, enabled);
     }
 
     // —— 排序（wire 存 Record，API 用有序 platform 数组）——

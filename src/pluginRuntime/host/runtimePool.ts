@@ -26,8 +26,6 @@ import type { PluginRuntimeErrorCode } from './runtimeErrors';
 
 /** 同时进行的加载数，含探测 */
 const MAX_LOADING = 4;
-/** 同一个插件本次启动内卡死 / 弄崩这么多次就停用，免得反复连累同坑位的插件 */
-const MAX_STRIKES = 2;
 /** 更新前最多等这么久，让旧实例写过的存储都落下来 */
 const DRAIN_MS = 1000;
 
@@ -53,8 +51,8 @@ interface RuntimePoolOptions {
     getPlayingPlatform(): string | undefined;
     /** 每次调用结束时问一下：插件占的内存太多了吗 */
     isMemoryTight?(): boolean;
-    /** 插件本次启动内不再加载了，原因见 refusalOf */
-    onRefuse?(platform: string): void;
+    /** refusalOf 或 failureStreakOf 的结果变了 */
+    onStatusChange?(platform: string): void;
     /** platform 为空表示插件还在探测 */
     onLog(platform: string | undefined, level: LogLevel, args: string[]): void;
 }
@@ -83,8 +81,9 @@ interface Tenant {
     slot?: Slot;
     /** 是否算进坑位里的插件数：停用、加载失败的不算 */
     counted: boolean;
-    strikes: number;
-    /** 本次启动内不再加载的原因 */
+    /** 连着卡死、弄崩运行时的次数，有一次调用成功就清零；只给界面提示 */
+    failureStreak: number;
+    /** 不再加载的原因 */
     refusal?: PluginRuntimeError;
     instance?: Instance;
 }
@@ -102,9 +101,7 @@ class RuntimePool {
     readonly #data: PluginData;
     readonly #slots: Slot[] = Array.from(
         { length: SLOT_COUNT },
-        (_, index) => ({
-            index,
-        }),
+        (_, index) => ({ index }),
     );
     readonly #tenants = new Map<string, Tenant>();
     /** 还没作废的实例，按 igen 找 */
@@ -140,14 +137,14 @@ class RuntimePool {
             this.#tenants.set(source.platform, {
                 source,
                 counted: false,
-                strikes: 0,
+                failureStreak: 0,
             });
             return;
         }
         const changed = tenant.source.hash !== source.hash;
         tenant.source = source;
         if (!changed) return;
-        tenant.strikes = 0;
+        tenant.failureStreak = 0;
         tenant.refusal = undefined;
         this.#evict(tenant, '插件已更新');
         this.#data.clearSession(source.platform);
@@ -165,15 +162,22 @@ class RuntimePool {
         this.#options.bridge.clearCookies(platform);
     }
 
-    /** 用户停用：坑位留着，再用到时回原处 */
-    disable(platform: string): void {
+    /** 停用：坑位留着，再用到时回原处。启用：加载超时的可以再试 */
+    setEnabled(platform: string, enabled: boolean): void {
         const tenant = this.#tenants.get(platform);
-        if (!tenant) return;
-        this.#evict(tenant, '插件已停用');
-        this.#leave(tenant);
+        if (tenant && !enabled) {
+            this.#evict(tenant, '插件已停用');
+            this.#leave(tenant);
+        }
+        if (!enabled || tenant?.refusal?.code !== 'LOAD_TIMEOUT') return;
+        tenant.refusal = undefined;
+        this.#options.onStatusChange?.(platform);
     }
 
-    /** 本次启动内不再加载这个插件的原因 */
+    failureStreakOf(platform: string): number {
+        return this.#tenants.get(platform)?.failureStreak ?? 0;
+    }
+
     refusalOf(platform: string): PluginRuntimeErrorCode | undefined {
         return this.#tenants.get(platform)?.refusal?.code;
     }
@@ -460,11 +464,17 @@ class RuntimePool {
             if (ping.rt === rt) ping.done();
     }
 
-    /** 本次启动内不再加载 */
+    /** 不再加载，直到插件更新、App 重启；加载超时的重新启用也行 */
     #refuse(tenant: Tenant, error: PluginRuntimeError): void {
         tenant.refusal = error;
         this.#leave(tenant);
-        this.#options.onRefuse?.(tenant.source.platform);
+        this.#options.onStatusChange?.(tenant.source.platform);
+    }
+
+    #setFailureStreak(tenant: Tenant | undefined, count: number): void {
+        if (!tenant || tenant.failureStreak === count) return;
+        tenant.failureStreak = count;
+        this.#options.onStatusChange?.(tenant.source.platform);
     }
 
     #onMessage(rt: number, from: InstanceId, message: RuntimeMessage): void {
@@ -499,10 +509,11 @@ class RuntimePool {
                     this.#options.onLog(platform, level, args);
                 return;
             }
-            case 'result':
-                return this.#settle(instance, message.cid)?.resolve(
-                    message.value,
-                );
+            case 'result': {
+                const pending = this.#settle(instance, message.cid);
+                if (pending) this.#setFailureStreak(instance.tenant, 0);
+                return pending?.resolve(message.value);
+            }
             case 'error':
                 return this.#settle(instance, message.cid)?.reject(
                     methodError(message),
@@ -577,21 +588,11 @@ class RuntimePool {
             else if (isCulprit)
                 error = kind === 'load' || !tenant ? loadTimeout() : stuck();
             this.#retire(instance, error);
-            if (isCulprit && tenant) this.#blame(tenant, kind);
+            if (!isCulprit || !tenant) continue;
+            if (kind === 'load') this.#refuse(tenant, loadTimeout());
+            if (kind === 'cpu' || kind === 'crash')
+                this.#setFailureStreak(tenant, tenant.failureStreak + 1);
         }
-    }
-
-    #blame(tenant: Tenant, kind: RuntimeFault): void {
-        if (kind === 'load') this.#refuse(tenant, loadTimeout());
-        if (kind !== 'cpu' && kind !== 'crash') return;
-        if (++tenant.strikes >= MAX_STRIKES)
-            this.#refuse(
-                tenant,
-                new PluginRuntimeError(
-                    'PLUGIN_SUSPENDED',
-                    '插件多次卡死，本次启动内不再使用',
-                ),
-            );
     }
 }
 

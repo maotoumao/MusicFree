@@ -22,7 +22,10 @@ import type { MediaType, PluginDefinition, UserVariable } from '@/types';
 
 /** Plugin 运行期依赖（由 PluginManager 装配：源码读取来自 store，用户变量来自 meta） */
 export interface PluginRuntimeDeps {
-    runtime: Pick<RuntimePool, 'register' | 'load' | 'call' | 'refusalOf'>;
+    runtime: Pick<
+        RuntimePool,
+        'register' | 'load' | 'call' | 'refusalOf' | 'failureStreakOf'
+    >;
     /** 读源码（按注册表 file 名） */
     readSource(file: string): Promise<string>;
     /** 该插件的用户变量（注入插件 env） */
@@ -36,7 +39,6 @@ const ERROR_REASONS: Partial<
 > = {
     SOURCE_ERROR: 'parseError',
     SOURCE_UNAVAILABLE: 'sourceUnavailable',
-    PLUGIN_SUSPENDED: 'suspended',
 };
 
 export class PluginImpl implements Plugin {
@@ -105,9 +107,12 @@ export class PluginImpl implements Plugin {
 
     get errorReason(): PluginErrorReason | undefined {
         if (this.#errorReason) return this.#errorReason;
-        // 加载成功过的，后来也可能被停用
         const refusal = this.#deps.runtime.refusalOf(this.platform);
         return refusal && (ERROR_REASONS[refusal] ?? 'loadFailed');
+    }
+
+    get failureStreak(): number {
+        return this.#deps.runtime.failureStreakOf(this.platform);
     }
 
     get definition(): PluginDefinition | undefined {
@@ -141,6 +146,12 @@ export class PluginImpl implements Plugin {
             this.#state = 'ready';
             this.#errorReason = undefined;
         } catch (e) {
+            // 运行时池不再加载的由 refusalOf 给出原因，重新启用后会跟着消失，这里不另记
+            if (runtime.refusalOf(this.platform)) {
+                this.#state = 'pending';
+                this.#errorReason = undefined;
+                throw e;
+            }
             this.#state = 'error';
             this.#errorReason =
                 e instanceof PluginRuntimeError

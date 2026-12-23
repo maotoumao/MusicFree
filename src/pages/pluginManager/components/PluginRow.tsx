@@ -77,6 +77,9 @@ function RowBodyView({
 }) {
     const t = useT();
     const alternative = usePluginAlternative(plugin.platform);
+    // 停用会清掉加载超时的状态，跟着重读
+    usePluginEnabled(plugin.platform);
+    const { failureStreak } = plugin;
     const meta = [plugin.version, plugin.author].filter(Boolean).join(' · ');
     const isError = plugin.state === 'error';
     // 能力合并为一行并由 numberOfLines 截断，完整清单在详情面板中展示
@@ -115,6 +118,21 @@ function RowBodyView({
                         {summary || t('pluginManager.noCapabilities')}
                     </Text>
                 )}
+                {!isError && failureStreak > 0 ? (
+                    <View style={styles.statusLine}>
+                        <Icon name="triangle-alert" size="sm" color="danger" />
+                        <Text
+                            size="sm"
+                            color="danger"
+                            numberOfLines={2}
+                            style={styles.statusText}
+                        >
+                            {t('pluginManager.failureStreak', {
+                                count: failureStreak,
+                            })}
+                        </Text>
+                    </View>
+                ) : null}
                 {!isError && isLegacyAppOnly(plugin) ? (
                     <View style={styles.statusLine}>
                         <Icon name="info" size="sm" color="textSecondary" />

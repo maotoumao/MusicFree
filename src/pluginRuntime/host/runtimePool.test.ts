@@ -19,7 +19,7 @@ function setup() {
     const vars: Record<string, Record<string, string>> = {};
     /** 假的持久存储，按插件 */
     const logs: unknown[] = [];
-    const refused: string[] = [];
+    const changed: string[] = [];
     const disk: Record<string, Record<string, string>> = {};
     const clearedCookies: string[] = [];
     const host = {
@@ -65,7 +65,7 @@ function setup() {
         }),
         getPlayingPlatform: () => playing,
         isMemoryTight: () => host.tight,
-        onRefuse: platform => refused.push(platform),
+        onStatusChange: platform => changed.push(platform),
         onLog: (...log) => logs.push(log),
     });
     const flush = async () => {
@@ -143,7 +143,7 @@ function setup() {
         vars,
         disk,
         logs,
-        refused,
+        changed,
         clearedCookies,
         host,
         flush,
@@ -279,27 +279,49 @@ test('卡死：惹事的报 WATCHDOG，室友报重启并在下次调用时回�
     expect(t.lastLoad('a').rt).toBe(rt);
 });
 
-test('第二次卡死后停用，更新后恢复；设备繁忙不计次', async () => {
+test('连续卡死只记次数、照常可用，有一次调用成功或更新后清零；设备繁忙不计次', async () => {
     const t = setup();
     await t.start('a');
-    for (const kind of ['stalled', 'cpu', 'cpu'] as const) {
+    for (const [kind, streak] of [
+        ['stalled', 0],
+        ['cpu', 1],
+        ['cpu', 2],
+        ['cpu', 3],
+    ] as const) {
         const { sent } = await t.call('a');
         t.fault(sent, kind);
-        await t.flush();
-        const next = t.pool.load('a', 'v1');
-        next.catch(() => undefined);
-        if (kind !== 'cpu' || t.count('load') < 3) await t.finish('a');
+        expect(t.pool.failureStreakOf('a')).toBe(streak);
+        t.pool.load('a', 'v1').catch(() => undefined);
+        await t.finish('a');
     }
-    await expect(t.pool.load('a', 'v1')).rejects.toEqual(
-        code('PLUGIN_SUSPENDED'),
-    );
+    expect(t.pool.refusalOf('a')).toBeUndefined();
+    expect(t.changed).toEqual(['a', 'a', 'a']);
+
+    // 插件自己抛错不算成功
+    const failed = await t.call('a');
+    const { cid } = failed.sent.message;
+    t.reply(failed.sent, { t: 'error', cid, name: 'Error', message: 'x' });
+    await expect(failed.result).rejects.toThrow('x');
+    expect(t.pool.failureStreakOf('a')).toBe(3);
+
+    const ok = await t.call('a');
+    t.reply(ok.sent, {
+        t: 'result',
+        cid: ok.sent.message.cid,
+        value: 1,
+        binaries: [],
+    });
+    await expect(ok.result).resolves.toBe(1);
+    expect(t.pool.failureStreakOf('a')).toBe(0);
+    expect(t.changed).toHaveLength(4);
+
+    t.fault((await t.call('a')).sent, 'cpu');
+    expect(t.pool.failureStreakOf('a')).toBe(1);
     t.register('a', 'v2');
-    t.pool.load('a', 'v2').catch(() => undefined);
-    await t.flush();
-    expect(t.lastLoad('a').message.code).toBe('code:a:v2');
+    expect(t.pool.failureStreakOf('a')).toBe(0);
 });
 
-test('加载超时：本次启动不再加载，室友照常重新加载', async () => {
+test('加载超时：不再自动加载，室友照常重新加载', async () => {
     const t = setup();
     await t.start('b', 'c', 'd', 'e');
     const roommate = t.lastLoad('b');
@@ -424,7 +446,7 @@ test('卸载、停用：坑位里没有别的插件就关掉运行时', async ()
     await t.start('a', 'b');
     t.pool.remove('a');
     expect(t.closed).toEqual([t.lastLoad('a').rt]);
-    t.pool.disable('b');
+    t.pool.setEnabled('b', false);
     expect(t.closed).toHaveLength(2);
     t.pool.load('b', 'v1').catch(() => undefined);
     await t.flush();
@@ -494,9 +516,9 @@ test('宿主反复崩溃：有调用在跑的记一笔，闲着的不记', async
         t.fault(t.lastLoad(platform), 'crash');
     };
     for (let i = 0; i < 3; i++) await crash('idle', false);
-    expect(t.pool.refusalOf('idle')).toBeUndefined();
+    expect(t.pool.failureStreakOf('idle')).toBe(0);
     for (let i = 0; i < 2; i++) await crash('busy', true);
-    expect(t.pool.refusalOf('busy')).toBe('PLUGIN_SUSPENDED');
+    expect(t.pool.failureStreakOf('busy')).toBe(2);
 
     // 还没加载完就崩的也算它的
     t.register('loading');
@@ -505,7 +527,7 @@ test('宿主反复崩溃：有调用在跑的记一笔，闲着的不记', async
         await t.flush();
         t.fault(t.lastLoad('loading'), 'crash');
     }
-    expect(t.pool.refusalOf('loading')).toBe('PLUGIN_SUSPENDED');
+    expect(t.pool.failureStreakOf('loading')).toBe(2);
 });
 
 const write = (
@@ -549,7 +571,7 @@ test('存储：作废的实例、探测中的插件写的不算，超过上限�
     const t = setup();
     await t.start('a');
     const old = t.lastLoad('a');
-    t.pool.disable('a');
+    t.pool.setEnabled('a', false);
     t.reply(old, write('late', '1'));
 
     t.pool.probe('code:p:').catch(() => undefined);
@@ -713,17 +735,35 @@ test('内存紧张：闲着的坑位关掉，播放中的来源和有在途调�
     expect(t.closed).not.toContain(rtOf('a'));
 });
 
-test('本次启动内不再加载的，能查到原因并通知一次', async () => {
+test('加载超时能查到原因并通知；关闭再打开后可以重试，源码错误的不行', async () => {
     const t = setup();
-    await t.start('a');
-    expect(t.pool.refusalOf('a')).toBeUndefined();
-    t.fault(t.lastLoad('a'), 'cpu');
-    const again = t.pool.load('a', 'v1');
-    await t.finish('a');
-    await again;
-    t.fault(t.lastLoad('a'), 'cpu');
-    expect(t.pool.refusalOf('a')).toBe('PLUGIN_SUSPENDED');
-    expect(t.refused).toEqual(['a']);
-    t.register('a', 'v2');
-    expect(t.pool.refusalOf('a')).toBeUndefined();
+    for (const platform of ['slow', 'bad']) {
+        t.register(platform);
+        t.pool.load(platform, 'v1').catch(() => undefined);
+    }
+    await t.flush();
+    t.fault(t.lastLoad('slow'), 'load');
+    t.reply(t.lastLoad('bad'), {
+        t: 'loadError',
+        kind: 'source',
+        name: 'SyntaxError',
+        message: 'x',
+    });
+    expect(t.pool.refusalOf('slow')).toBe('LOAD_TIMEOUT');
+    expect(t.pool.refusalOf('bad')).toBe('SOURCE_ERROR');
+    expect(t.changed).toEqual(['slow', 'bad']);
+
+    t.pool.setEnabled('slow', false);
+    t.pool.setEnabled('bad', false);
+    await expect(t.pool.load('slow', 'v1')).rejects.toEqual(
+        code('LOAD_TIMEOUT'),
+    );
+    t.pool.setEnabled('slow', true);
+    t.pool.setEnabled('bad', true);
+    expect(t.pool.refusalOf('slow')).toBeUndefined();
+    expect(t.pool.refusalOf('bad')).toBe('SOURCE_ERROR');
+    expect(t.changed).toEqual(['slow', 'bad', 'slow']);
+    const again = t.pool.load('slow', 'v1');
+    await t.finish('slow');
+    await expect(again).resolves.toBeDefined();
 });

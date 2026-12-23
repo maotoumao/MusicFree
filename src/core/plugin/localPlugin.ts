@@ -108,6 +108,7 @@ export const localPlugin: Plugin = {
         'getLyric',
     ]),
     state: 'ready',
+    failureStreak: 0,
     definition: localDefinition,
     methods: localMethods,
     load: () => Promise.resolve(),

@@ -11,9 +11,9 @@ function pluginQueryKey(
     return ['plugin', platform, ...rest];
 }
 
-const FINAL_CODES = new Set(['WATCHDOG', 'LOAD_TIMEOUT', 'PLUGIN_SUSPENDED']);
+const FINAL_CODES = new Set(['WATCHDOG', 'LOAD_TIMEOUT']);
 
-/** 查询失败后自动重试一次；插件卡死、已停用的不重试，否则用户点一次就算卡住两次，直接被停用 */
+/** 查询失败后自动重试一次；插件卡死、加载超时的不重试，再来一次多半还是占满 CPU 十秒 */
 function retryPluginQuery(failureCount: number, error: unknown): boolean {
     const isFinal =
         error instanceof PluginRuntimeError && FINAL_CODES.has(error.code);

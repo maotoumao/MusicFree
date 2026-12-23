@@ -32,8 +32,9 @@ jest.mock('./sourceStore', () => ({
 const mockRuntime = {
     register: jest.fn(),
     refusalOf: () => undefined,
+    failureStreakOf: () => 0,
     remove: jest.fn(),
-    disable: jest.fn(),
+    setEnabled: jest.fn(),
     pushUserVariables: jest.fn(),
     drain: jest.fn(),
     probe: jest.fn(),
@@ -168,7 +169,7 @@ test('更新后按新源码登记；卸载、停用、改用户变量都通知�
     manager.setUserVariables('a', { k: 'v' });
     expect(mockRuntime.pushUserVariables).toHaveBeenCalledWith('a');
     manager.setEnabled('a', false);
-    expect(mockRuntime.disable).toHaveBeenCalledWith('a');
+    expect(mockRuntime.setEnabled).toHaveBeenCalledWith('a', false);
     await manager.uninstall('a');
     expect(mockRuntime.remove).toHaveBeenCalledWith('a');
 });

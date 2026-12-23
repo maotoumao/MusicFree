@@ -7,7 +7,6 @@ const pluginErrorKey = {
     parseError: 'pluginManager.installResult.parseError',
     loadFailed: 'pluginManager.loadFailed',
     sourceUnavailable: 'pluginManager.loadFailed',
-    suspended: 'pluginManager.suspended',
 } satisfies Record<PluginErrorReason, TranslationKey>;
 
 export { pluginErrorKey };
