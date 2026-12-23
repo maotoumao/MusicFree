@@ -175,7 +175,12 @@ class FormData {
 }
 
 function toFormValue(value: unknown, filename?: string): FormValue {
-    if (!(value instanceof Blob)) return String(value);
+    if (!(value instanceof Blob)) {
+        // React Native 的 { uri } 是读本地文件；不拒绝的话会悄悄传成 [object Object]
+        if (value && typeof value === 'object' && 'uri' in value)
+            throw new TypeError('FormData 不支持 { uri } 形式的本地文件');
+        return String(value);
+    }
     if (value instanceof File && filename === undefined) return value;
     return new File([value], filename ?? 'blob', { type: value.type });
 }

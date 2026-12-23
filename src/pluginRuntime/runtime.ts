@@ -52,6 +52,8 @@ type CallMessage = Extract<HostMessage, { t: 'call' }>;
 const same = (a: InstanceId, b: InstanceId) =>
     a.pid === b.pid && a.igen === b.igen;
 
+const UNKNOWN_ERROR = 'unknown plugin error';
+
 /** 插件可能抛任何东西：字段逐个读，读某个再抛也不影响其余的；文本可能非常长，截断 */
 function describeError(e: unknown): WireError {
     const text = (read: () => unknown) => {
@@ -65,14 +67,17 @@ function describeError(e: unknown): WireError {
         }
     };
     if (!e || typeof e !== 'object')
-        return { name: 'Error', message: text(() => e) ?? String(e) };
+        return {
+            name: 'Error',
+            message: text(() => String(e)) ?? UNKNOWN_ERROR,
+        };
 
     const error = e as Partial<WireError>;
     const code = text(() => error.code);
     const stack = text(() => error.stack);
     return {
         name: text(() => error.name) || 'Error',
-        message: text(() => error.message) ?? 'unknown plugin error',
+        message: text(() => error.message) ?? UNKNOWN_ERROR,
         ...(code === undefined ? {} : { code }),
         ...(stack === undefined ? {} : { stack }),
     };
@@ -210,9 +215,17 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
     const call = (instance: PluginInstance, message: CallMessage) => {
         const { cid, method: name, args } = message;
         const { id, methods, definition } = instance;
+        const settle = (reply: RuntimeMessage) => {
+            try {
+                port.post(id, reply);
+            } catch {
+                // 发不出去也要给个回应，否则这次调用一直悬着
+                port.post(id, { t: 'resultInvalid', cid, reason: 'getter' });
+            }
+        };
         const method = methods.get(name);
         if (!method) {
-            port.post(id, {
+            settle({
                 t: 'error',
                 cid,
                 name: 'Error',
@@ -225,14 +238,13 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
         new Promise(resolve => resolve(method.apply(definition, args))).then(
             value => {
                 const plain = toPlain(value);
-                port.post(
-                    id,
+                settle(
                     'failure' in plain
                         ? { t: 'resultInvalid', cid, reason: plain.failure }
                         : { t: 'result', cid, ...plain },
                 );
             },
-            e => port.post(id, { t: 'error', cid, ...describeError(e) }),
+            e => settle({ t: 'error', cid, ...describeError(e) }),
         );
     };
 

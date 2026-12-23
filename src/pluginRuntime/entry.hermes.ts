@@ -8,6 +8,13 @@ import type { HostMessage, HostPort, RuntimeMessage } from './protocol';
 interface NativeHost {
     /** pid / igen 是独立参数，插件改写消息体也冒充不了别的实例 */
     send(pid: number, igen: number, json: string, binary?: ArrayBuffer): void;
+    /** 网络消息直接交给原生执行器，不经 App 主运行时 */
+    sendNetwork(
+        pid: number,
+        igen: number,
+        json: string,
+        body?: ArrayBuffer,
+    ): void;
     setTimer(timerId: number, ms: number, pid: number, igen: number): void;
     clearTimer(timerId: number): void;
     fillRandom(buffer: ArrayBufferLike, offset: number, length: number): void;
@@ -49,10 +56,18 @@ function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
     return [JSON.stringify({ ...message, binaries: slots }), binary.buffer];
 }
 
+const NETWORK = new Set<RuntimeMessage['t']>([
+    'request',
+    'abort',
+    'responseAck',
+]);
+
 const port: HostPort = {
     reportsSlice: false,
     post: ({ pid, igen }, message) =>
-        native.send(pid, igen, ...encode(message)),
+        NETWORK.has(message.t)
+            ? native.sendNetwork(pid, igen, ...encode(message))
+            : native.send(pid, igen, ...encode(message)),
     setTimer: (id, ms, { pid, igen }) => native.setTimer(id, ms, pid, igen),
     clearTimer: id => native.clearTimer(id),
     fillRandom: bytes =>

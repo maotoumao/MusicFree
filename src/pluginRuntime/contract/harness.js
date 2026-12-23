@@ -33,9 +33,11 @@ var contractHost = (function () {
 
     /** 给手机入口用的原生函数 */
     function installNative() {
+        var emit = (pid, gen, json, binary) =>
+            receive(pid, gen, Object.assign(JSON.parse(json), { binary }));
         globalThis.__mfNative = {
-            send: (pid, gen, json, binary) =>
-                receive(pid, gen, Object.assign(JSON.parse(json), { binary })),
+            send: emit,
+            sendNetwork: emit,
             setTimer: (id, ms) => timers.set(id, clock + ms),
             clearTimer: id => timers.delete(id),
             fillRandom: (buffer, offset, length) =>
@@ -144,7 +146,7 @@ var contractHost = (function () {
                 throw new Error('请求数 ' + requests.length);
             return requests;
         },
-        reply: async function (request, response) {
+        reply: async function (request, response = {}) {
             send({
                 t: response.code ? 'requestError' : 'response',
                 pid: request.pid,

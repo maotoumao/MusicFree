@@ -1,9 +1,9 @@
 /** 桥接版 fetch / Headers / Request / Response，按 React Native（whatwg-fetch）的行为 */
 import { Blob, FormData } from '../globals/blob';
-import { DOMException } from '../globals/events';
+import { AbortController, DOMException } from '../globals/events';
 import { URLSearchParams } from '../globals/url';
 
-import { encodeRequest, resolveCredentials } from './body';
+import { defaultContentType, encodeRequest, resolveCredentials } from './body';
 
 import type { SendRequest } from './client';
 import type { AbortSignal } from '../globals/events';
@@ -61,35 +61,67 @@ class Headers {
     }
 }
 
-/** Request 与 Response 共用的内容读取；内容只能读一次 */
+/** 标记内容是宿主刚交来的、没有别人拿着：读 arrayBuffer 时不用再拷一份 */
+let adopt: <T extends Body>(body: T) => T;
+
+/** Request 与 Response 共用的内容读取；内容只能读一次。与安卓一样没有 body 流 */
 class Body {
     #content: unknown;
+    #owned = false;
     bodyUsed = false;
+    readonly headers: Headers;
 
-    constructor(content: unknown) {
+    static {
+        adopt = body => {
+            body.#owned = true;
+            return body;
+        };
+    }
+
+    constructor(content: unknown, headers?: HeadersInit | null) {
         this.#content = content;
+        this.headers = new Headers(headers);
+        const type = defaultContentType(content);
+        if (type && !this.headers.has('content-type'))
+            this.headers.set('content-type', type);
     }
     protected peek(): unknown {
         if (this.bodyUsed) throw new TypeError('Already read');
         return this.#content;
     }
-    async blob(): Promise<Blob> {
+    /** 交给另一个对象共用 */
+    protected share(): unknown {
+        this.#owned = false;
+        return this.peek();
+    }
+    /** 取出内容，之后不能再读 */
+    take(): unknown {
         const content = this.peek();
         this.bodyUsed = true;
+        return content;
+    }
+    async blob(): Promise<Blob> {
+        const content = this.take();
         if (content instanceof Blob) return content;
+        const type = this.headers.get('content-type') ?? '';
+        if (content instanceof ArrayBuffer)
+            return new Blob([content], { type });
         const { headers, body } = encodeRequest({}, content);
         return new Blob(body === null ? [] : [body], {
-            type: headers['content-type'],
+            type: headers['content-type'] ?? type,
         });
     }
     async arrayBuffer() {
+        const owned = this.#owned && this.peek();
+        if (owned instanceof ArrayBuffer) return this.take() as ArrayBuffer;
         return (await this.blob()).arrayBuffer();
     }
-    async text() {
+    async text(): Promise<string> {
         const content = this.peek();
-        if (typeof content !== 'string') return (await this.blob()).text();
-        this.bodyUsed = true;
-        return content;
+        if (typeof content === 'string') return this.take() as string;
+        if (content instanceof ArrayBuffer)
+            return new TextDecoder().decode(this.take() as ArrayBuffer);
+        return (await this.blob()).text();
     }
     async json() {
         return JSON.parse(await this.text());
@@ -113,21 +145,24 @@ interface RequestInit {
 class Request extends Body {
     readonly url: string;
     readonly method: string;
-    readonly headers: Headers;
-    /** 没指定时为 undefined：是否带 Cookie 要看有没有手写 */
-    readonly credentials?: string;
-    readonly signal?: AbortSignal | null;
+    readonly signal: AbortSignal;
+    #credentials?: string;
 
+    /** 由另一个 Request 构造会取走它的内容；要都能用就先 clone */
     constructor(input: unknown, init: RequestInit = {}) {
         const base = input instanceof Request ? input : undefined;
-        super(init.body ?? base?.peek());
+        super(
+            init.body ??
+                (base && base.peek() != null ? base.take() : undefined),
+            init.headers ?? base?.headers,
+        );
         this.url = base?.url ?? String(input);
         this.method = String(
             init.method ?? base?.method ?? 'GET',
         ).toUpperCase();
-        this.headers = new Headers(init.headers ?? base?.headers);
-        this.credentials = init.credentials ?? base?.credentials;
-        this.signal = init.signal ?? base?.signal;
+        this.#credentials = init.credentials ?? (base && base.#credentials);
+        this.signal =
+            init.signal ?? base?.signal ?? new AbortController().signal;
         const content = this.peek();
         if (
             (this.method === 'GET' || this.method === 'HEAD') &&
@@ -136,14 +171,11 @@ class Request extends Body {
         )
             throw new TypeError('Body not allowed for GET or HEAD requests');
     }
-    /** 取出要发送的内容 */
-    take(): unknown {
-        const content = this.peek();
-        this.bodyUsed = true;
-        return content;
+    get credentials(): string {
+        return this.#credentials ?? 'same-origin';
     }
     clone() {
-        return new Request(this);
+        return new Request(this, { body: this.share() });
     }
 }
 
@@ -160,26 +192,17 @@ class Response extends Body {
     readonly status: number;
     readonly ok: boolean;
     readonly statusText: string;
-    readonly headers: Headers;
     readonly url: string;
-    #stream?: ReadableStream<Uint8Array>;
 
     constructor(content?: unknown, init: ResponseInit = {}) {
-        super(content);
+        super(content, init.headers);
         this.status = init.status ?? 200;
         this.ok = this.status >= 200 && this.status < 300;
         this.statusText = init.statusText ?? '';
-        this.headers = new Headers(init.headers);
         this.url = init.url ?? '';
     }
-    get body(): ReadableStream<Uint8Array> | null {
-        const content = this.peek();
-        if (content === undefined || content === null) return null;
-        const { body } = encodeRequest({}, content);
-        return (this.#stream ??= new Blob([body!]).stream());
-    }
     clone() {
-        return new Response(this.peek(), this);
+        return new Response(this.share(), this);
     }
     static error() {
         return new Response(null, { status: 0 });
@@ -195,7 +218,17 @@ class Response extends Body {
     }
 }
 
+/** 只有这两个值明确说了要不要带 Cookie，其余看有没有手写 */
+const CREDENTIALS: Record<string, boolean> = { include: true, omit: false };
+
 const createAbortError = () => new DOMException('Aborted', 'AbortError');
+
+/** 多条 set-cookie 连成一串 */
+const joinHeaders = (raw: Record<string, string | string[]>) =>
+    Object.entries(raw).map(([name, value]): [string, unknown] => [
+        name,
+        Array.isArray(value) ? value.join(', ') : value,
+    ]);
 
 const createFetch =
     (send: SendRequest) =>
@@ -203,7 +236,7 @@ const createFetch =
         new Promise((resolve, reject) => {
             const request = new Request(input, init);
             const { signal, credentials } = request;
-            if (signal?.aborted) {
+            if (signal.aborted) {
                 reject(createAbortError());
                 return;
             }
@@ -214,8 +247,8 @@ const createFetch =
                 reject(createAbortError());
             };
             const settle = (fn: () => void) => {
-                signal?.removeEventListener('abort', onAbort);
                 fn();
+                signal.removeEventListener('abort', onAbort);
             };
             const abort = send(
                 {
@@ -226,9 +259,7 @@ const createFetch =
                     body,
                     timeout: 0,
                     withCredentials: resolveCredentials(
-                        credentials === undefined
-                            ? undefined
-                            : credentials !== 'omit',
+                        CREDENTIALS[credentials],
                         own,
                     ),
                     responseType: 'binary',
@@ -243,20 +274,14 @@ const createFetch =
                     }) =>
                         settle(() =>
                             resolve(
-                                new Response(data, {
-                                    status,
-                                    statusText,
-                                    // 多条 set-cookie 连成一串
-                                    headers: Object.entries(raw).map(
-                                        ([name, value]): [string, unknown] => [
-                                            name,
-                                            Array.isArray(value)
-                                                ? value.join(', ')
-                                                : value,
-                                        ],
-                                    ),
-                                    url: finalUrl,
-                                }),
+                                adopt(
+                                    new Response(data, {
+                                        status,
+                                        statusText,
+                                        headers: joinHeaders(raw),
+                                        url: finalUrl,
+                                    }),
+                                ),
                             ),
                         ),
                     onError: () =>
@@ -265,7 +290,7 @@ const createFetch =
                         ),
                 },
             );
-            signal?.addEventListener('abort', onAbort);
+            signal.addEventListener('abort', onAbort);
         });
 
 export { createFetch, Headers, Request, Response };

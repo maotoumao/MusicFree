@@ -42,11 +42,17 @@ const workerOptions = { ...common, target: 'chrome108' };
  */
 const FACTORIES = {
     // 用同一个转手的 XMLHttpRequest 求值一次，各插件共用
+    // 盖住 ReadableStream：它求值时会去探测，把懒加载的流库带起来（Response 没有 body 流，用不上）
     axios: {
         entry: 'axios/dist/browser/axios.cjs',
         args: 'XMLHttpRequest',
-        setup: '',
-        bindings: { XMLHttpRequest: 'XMLHttpRequest' },
+        setup: 'const scope = Object.create(globalThis, { ReadableStream: { value: undefined } });',
+        bindings: { XMLHttpRequest: 'XMLHttpRequest', globalThis: 'scope' },
+        // 它按 fetch 等对象永久缓存 fetch adapter，插件卸载后也放不掉；改成不缓存
+        patch: [
+            'seedCache = /* @__PURE__ */ new Map();',
+            'seedCache = { get: () => undefined, set: () => undefined };',
+        ],
     },
     // 按插件求值；它从 globalThis / window / self 上取 fetch
     webdav: {
@@ -61,6 +67,16 @@ const FACTORIES = {
         },
     },
 };
+
+/** 库升级后对不上就让构建失败，不能悄悄不生效 */
+function applyPatch(text, patch) {
+    if (!patch) return text;
+    const parts = text.split(patch[0]);
+    if (parts.length !== 2)
+        throw new Error(`库源码里没有唯一的「${patch[0]}」，请核对补丁`);
+    return parts.join(patch[1]);
+}
+
 const libFactories = {
     name: 'lib-factories',
     setup(api) {
@@ -71,7 +87,7 @@ const libFactories = {
         api.onLoad(
             { filter: /.*/, namespace: 'lib-factory' },
             async ({ path }) => {
-                const { entry, args, setup, bindings } =
+                const { entry, args, setup, bindings, patch } =
                     FACTORIES[path.slice('mf:'.length, -'-factory'.length)];
                 const { outputFiles } = await build({
                     ...common,
@@ -80,13 +96,14 @@ const libFactories = {
                     write: false,
                     entryPoints: [entry],
                 });
+                const code = applyPatch(outputFiles[0].text, patch);
                 return {
                     loader: 'js',
                     contents: `module.exports = function (${args}) {
     ${setup}
     const module = { exports: {} };
     (function (module, exports, ${Object.keys(bindings).join(', ')}) {
-${outputFiles[0].text}
+${code}
     })(module, module.exports, ${Object.values(bindings).join(', ')});
     return module.exports;
 };`,

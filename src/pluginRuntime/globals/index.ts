@@ -71,10 +71,6 @@ function installGlobals(target: object, parts: GlobalParts) {
         ),
     );
     define('cancelIdleCallback', timers.clearTimeout);
-    if (typeof queueMicrotask !== 'function')
-        define('queueMicrotask', (fn: () => void) => {
-            Promise.resolve().then(fn);
-        });
 
     define('console', parts.console);
     define('process', { env: {} });

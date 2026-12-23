@@ -17,10 +17,57 @@ type XhrOverrides = Partial<
 const joinValues = (value: string | string[]) =>
     Array.isArray(value) ? value.join(', ') : value;
 
+function parseJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
 const invalidState = (message: string) =>
     new DOMException(message, 'InvalidStateError');
 
-function createXMLHttpRequest(send: SendRequest) {
+/** 只在收发完成时给一次进度：中途的进度没有插件用，不值得为它增加消息 */
+function createProgress(body: unknown, declared?: string | null): Event {
+    const size =
+        typeof body === 'string'
+            ? body.length
+            : (body as ArrayBuffer).byteLength;
+    const total = Number(declared) || size;
+    return Object.assign(new Event('progress'), {
+        lengthComputable: true,
+        loaded: total,
+        total,
+    });
+}
+
+interface XhrKit {
+    XMLHttpRequest: XhrClass;
+    /** 带上附加参数造一个；参数不走构造函数，插件传什么都不影响请求 */
+    createXhr(overrides: XhrOverrides): InstanceType<XhrClass>;
+}
+
+function createXhrKit(send: SendRequest): XhrKit {
+    const XMLHttpRequest = createXMLHttpRequest(send, () => overrides);
+    let overrides: XhrOverrides = {};
+    return {
+        XMLHttpRequest,
+        createXhr(own) {
+            overrides = own;
+            try {
+                return new XMLHttpRequest();
+            } finally {
+                overrides = {};
+            }
+        },
+    };
+}
+
+function createXMLHttpRequest(
+    send: SendRequest,
+    takeOverrides: () => XhrOverrides,
+) {
     return class XMLHttpRequest extends EventTarget {
         static readonly UNSENT = 0;
         static readonly OPENED = 1;
@@ -50,18 +97,16 @@ function createXMLHttpRequest(send: SendRequest) {
         /** 失败原因，axios 桥接据此补错误码 */
         failure?: FailureMessage;
 
-        #overrides: XhrOverrides;
+        #overrides = takeOverrides();
         #method = 'GET';
         #url = '';
         #headers: StringMap = {};
         #credentials: boolean | undefined;
         #response?: ResponseMessage;
-        #abort?: () => void;
-
-        constructor(overrides: XhrOverrides = {}) {
-            super();
-            this.#overrides = overrides;
-        }
+        /** json / blob 只转一次，反复读得到同一个 */
+        #converted?: unknown;
+        /** 有值表示请求进行中；每次 send 都是新的，用来认出「已被取消或重开」 */
+        #cancel?: () => void;
 
         get withCredentials(): boolean {
             return this.#credentials ?? true;
@@ -93,18 +138,12 @@ function createXMLHttpRequest(send: SendRequest) {
                 case 'text':
                     return this.responseText;
                 case 'json':
-                    try {
-                        return JSON.parse(this.responseText);
-                    } catch {
-                        return null;
-                    }
+                    return (this.#converted ??= parseJson(this.responseText));
                 case 'blob':
-                    return body === undefined
-                        ? null
-                        : new Blob([body], {
-                              type:
-                                  this.getResponseHeader('content-type') ?? '',
-                          });
+                    if (body === undefined) return null;
+                    return (this.#converted ??= new Blob([body], {
+                        type: this.getResponseHeader('content-type') ?? '',
+                    }));
                 default:
                     return body ?? null;
             }
@@ -118,13 +157,17 @@ function createXMLHttpRequest(send: SendRequest) {
             this.#url = String(url);
             this.#headers = {};
             this.#response = undefined;
+            this.#converted = undefined;
             this.failure = undefined;
             this.#setReadyState(1);
         }
         setRequestHeader(name: string, value: unknown) {
             if (this.readyState !== 1)
                 throw invalidState('Request has not been opened');
-            this.#headers[String(name).toLowerCase()] = String(value);
+            const key = String(name).toLowerCase();
+            const old = this.#headers[key];
+            this.#headers[key] =
+                old === undefined ? String(value) : `${old}, ${String(value)}`;
         }
         getResponseHeader(name: string): string | null {
             const value = this.#response?.headers[String(name).toLowerCase()];
@@ -146,20 +189,21 @@ function createXMLHttpRequest(send: SendRequest) {
         send(data?: unknown) {
             if (this.readyState !== 1)
                 throw invalidState('Request has not been opened');
-            if (this.#abort)
+            if (this.#cancel)
                 throw invalidState('Request has already been sent');
             const { headers, body } = encodeRequest(this.#headers, data);
             const binary =
                 this.responseType === 'arraybuffer' ||
                 this.responseType === 'blob';
-            this.#abort = send(
+            const timeout = Number(this.timeout);
+            const cancel = send(
                 {
                     kind: 'xhr',
                     method: this.#method,
                     url: this.#url,
                     headers,
                     body,
-                    timeout: Number(this.timeout) || 0,
+                    timeout: timeout > 0 && timeout < Infinity ? timeout : 0,
                     withCredentials: resolveCredentials(
                         this.#credentials,
                         this.#headers,
@@ -169,29 +213,36 @@ function createXMLHttpRequest(send: SendRequest) {
                 },
                 {
                     onResponse: response => {
-                        this.#abort = undefined;
                         this.#response = response;
-                        this.#setReadyState(2);
-                        this.#setReadyState(3);
-                        this.#setReadyState(4);
-                        this.#finish('load');
+                        // 监听器里可能取消或重开，每一步之后都要确认还是这次请求
+                        const live = () => this.#cancel === cancel;
+                        if (body !== null)
+                            this.upload.dispatchEvent(createProgress(body));
+                        if (live()) this.#setReadyState(2);
+                        if (live()) this.#setReadyState(3);
+                        if (live())
+                            this.dispatchEvent(
+                                createProgress(
+                                    response.body,
+                                    this.getResponseHeader('content-length'),
+                                ),
+                            );
+                        if (live()) this.#finish('load');
                     },
                     onError: failure => {
-                        this.#abort = undefined;
                         this.failure = failure;
-                        this.#setReadyState(4);
                         this.#finish('error', failure.message);
                     },
                 },
             );
+            this.#cancel = cancel;
         }
         abort() {
-            if (!this.#abort) return;
-            this.#abort();
-            this.#abort = undefined;
-            this.#setReadyState(4);
+            if (!this.#cancel) return;
+            this.#cancel();
+            this.#response = undefined;
             this.#finish('abort');
-            this.readyState = 0;
+            if (!this.#cancel && this.readyState === 4) this.readyState = 0;
         }
 
         #setReadyState(state: number) {
@@ -199,6 +250,10 @@ function createXMLHttpRequest(send: SendRequest) {
             this.dispatchEvent(new Event('readystatechange'));
         }
         #finish(type: 'load' | 'error' | 'abort', message?: string) {
+            this.#cancel = undefined;
+            this.#setReadyState(4);
+            // 监听器里直接重开了下一次请求
+            if (this.readyState !== 4) return;
             const event = new Event(type);
             // axios 会把 event.message 当作错误信息
             if (message !== undefined) Object.assign(event, { message });
@@ -210,5 +265,5 @@ function createXMLHttpRequest(send: SendRequest) {
 
 type XhrClass = ReturnType<typeof createXMLHttpRequest>;
 
-export { createXMLHttpRequest };
-export type { XhrClass };
+export { createXhrKit };
+export type { XhrClass, XhrKit };

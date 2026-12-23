@@ -12,8 +12,9 @@ const MAX_ARGS = 32;
 
 function formatObject(arg: object): string {
     const plain = toPlain(arg, OBJECT_LIMITS);
-    // 循环引用、太大、太深、getter 抛错
-    return 'failure' in plain ? '[object]' : JSON.stringify(plain.value);
+    // 循环引用、太大、太深、getter 抛错；toJSON 返回 undefined 时没有文本
+    const text = 'failure' in plain ? undefined : JSON.stringify(plain.value);
+    return text ?? '[object]';
 }
 
 function formatArg(arg: unknown): string {

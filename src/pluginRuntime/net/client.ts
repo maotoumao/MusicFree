@@ -21,7 +21,7 @@ interface NetClient {
     /** owner 每次发送时取值：插件实例固定，坑位级全局取当前片段的发起者 */
     createSender(owner: () => InstanceId): SendRequest;
     receive(message: ResponseMessage | FailureMessage): void;
-    /** 实例卸载：宿主会取消它的请求，这里只清登记 */
+    /** 实例卸载或加载失败：宿主会取消它的请求，这里清登记，之后它再发的也不登记 */
     dispose(owner: InstanceId): void;
 }
 
@@ -34,14 +34,17 @@ function createNetClient(
         number,
         { owner: InstanceId; handlers: RequestHandlers }
     >();
+    const disposed = new WeakSet<InstanceId>();
     let lastRid = 0;
 
     return {
         createSender: getOwner => (spec, handlers) => {
             const owner = getOwner();
+            if (disposed.has(owner)) return () => undefined;
             const rid = ++lastRid;
+            // 先发再登记：发送抛错时不会留下登记
+            port.post(owner, { ...spec, t: 'request', rid });
             pending.set(rid, { owner, handlers });
-            port.post(owner, { t: 'request', rid, ...spec });
             return () => {
                 if (pending.delete(rid)) port.post(owner, { t: 'abort', rid });
             };
@@ -52,7 +55,8 @@ function createNetClient(
             if (message.t === 'response')
                 port.post({ pid, igen }, { t: 'responseAck', rid });
             const request = pending.get(rid);
-            if (!request) return;
+            if (request?.owner.pid !== pid || request.owner.igen !== igen)
+                return;
             pending.delete(rid);
             const { owner, handlers } = request;
             run(owner, () =>
@@ -62,6 +66,7 @@ function createNetClient(
             );
         },
         dispose(owner) {
+            disposed.add(owner);
             for (const [rid, request] of pending)
                 if (request.owner === owner) pending.delete(rid);
         },

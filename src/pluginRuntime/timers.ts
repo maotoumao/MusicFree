@@ -13,6 +13,7 @@ interface TimerApi {
     clearTimeout(id?: number): void;
     clearInterval(id?: number): void;
     clearImmediate(id?: number): void;
+    queueMicrotask(fn: () => void): void;
 }
 
 interface Timer {
@@ -27,6 +28,7 @@ interface Timers {
     createApi(owner: () => InstanceId): TimerApi;
     /** 宿主通知到期；已清除的返回 undefined */
     take(timerId: number): Pick<Timer, 'owner' | 'run'> | undefined;
+    /** 实例卸载或加载失败：清掉已有的，之后它再起的也不生效 */
     dispose(owner: InstanceId): void;
 }
 
@@ -43,10 +45,16 @@ function createTimers(
 ): Timers {
     const timers = new Map<number, Timer>();
     const immediates = new Map<number, InstanceId>();
+    const disposed = new WeakSet<InstanceId>();
     let sequence = 0;
 
     const clear = (id?: number) => {
         if (id !== undefined && timers.delete(id)) port.clearTimer(id);
+    };
+
+    // 不用引擎自带的 queueMicrotask：手机没有；回调抛错在桌面是未捕获异常
+    const defer = (by: InstanceId, fn: () => void) => {
+        Promise.resolve().then(() => run(by, fn));
     };
 
     return {
@@ -59,10 +67,12 @@ function createTimers(
             ) => {
                 const id = ++sequence;
                 const delay = Math.max(repeat ? MIN_INTERVAL : 0, toDelay(ms));
-                const timer: Timer = { owner: owner(), run: () => fn(...args) };
+                const by = owner();
+                if (disposed.has(by)) return id;
+                const timer: Timer = { owner: by, run: () => fn(...args) };
                 if (repeat) timer.every = delay;
                 timers.set(id, timer);
-                port.setTimer(id, delay, timer.owner);
+                port.setTimer(id, delay, by);
                 return id;
             };
             return {
@@ -71,9 +81,10 @@ function createTimers(
                 setImmediate: (fn, ...args) => {
                     const id = ++sequence;
                     const by = owner();
+                    if (disposed.has(by)) return id;
                     immediates.set(id, by);
-                    queueMicrotask(() => {
-                        if (immediates.delete(id)) run(by, () => fn(...args));
+                    defer(by, () => {
+                        if (immediates.delete(id)) fn(...args);
                     });
                     return id;
                 },
@@ -81,6 +92,11 @@ function createTimers(
                 clearInterval: clear,
                 clearImmediate: id => {
                     if (id !== undefined) immediates.delete(id);
+                },
+                queueMicrotask: fn => {
+                    if (typeof fn !== 'function')
+                        throw new TypeError('Expected a function');
+                    defer(owner(), fn);
                 },
             };
         },
@@ -92,6 +108,7 @@ function createTimers(
             return timer;
         },
         dispose(owner) {
+            disposed.add(owner);
             for (const [id, timer] of timers)
                 if (timer.owner === owner) clear(id);
             for (const [id, o] of immediates)

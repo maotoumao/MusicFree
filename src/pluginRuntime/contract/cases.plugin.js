@@ -515,7 +515,11 @@
             ]);
         },
         定时器回调抛错只记日志: async t => {
-            for (const start of ['setTimeout', 'setImmediate']) {
+            for (const start of [
+                'setTimeout',
+                'setImmediate',
+                'queueMicrotask',
+            ]) {
                 const m = h.load(
                     `${start}(()=>{throw new Error('炸了 ${start}')},1);` +
                         plugin('search(){return 1}'),

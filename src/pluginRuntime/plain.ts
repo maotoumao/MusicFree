@@ -17,6 +17,33 @@ const DEFAULT_LIMITS: PlainLimits = {
     depth: LIMITS.resultDepth,
 };
 
+/** 每个对象 / 数组、每处二进制按这么多计：JSON 里只有几个字符，内存里却要占上百字节 */
+const NODE_COST = 32;
+const BINARY_COST = 256;
+
+// 取原型上的原版：插件可以在自己的对象上盖掉 slice、类型标签
+const sliceBuffer = ArrayBuffer.prototype.slice;
+const viewName = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    Symbol.toStringTag,
+)!.get!;
+
+/** 拷成独立的标准 ArrayBuffer / TypedArray；Buffer 等子类也归一，宿主侧不认子类 */
+function copyBinary(v: ArrayBuffer | ArrayBufferView): BinarySlot['data'] {
+    if (v instanceof ArrayBuffer) return sliceBuffer.call(v, 0);
+    const { byteOffset, byteLength } = v;
+    const buffer = sliceBuffer.call(
+        v.buffer,
+        byteOffset,
+        byteOffset + byteLength,
+    );
+    const name = (viewName.call(v) as string | undefined) ?? 'DataView';
+    const View = (globalThis as Record<string, unknown>)[name] as new (
+        b: ArrayBuffer,
+    ) => ArrayBufferView;
+    return new View(buffer);
+}
+
 interface PlainResult {
     /** 函数、Symbol、undefined 得 undefined */
     value: unknown;
@@ -46,31 +73,17 @@ function toPlain(
         if (bytes > limits.bytes) fail('size');
     };
 
-    const copyBinary = (
-        v: ArrayBuffer | ArrayBufferView,
-    ): BinarySlot['data'] => {
-        spend(v.byteLength);
-        if (v instanceof ArrayBuffer) return v.slice(0);
-        const buffer = v.buffer.slice(
-            v.byteOffset,
-            v.byteOffset + v.byteLength,
-        );
-        // Buffer 等子类统一成标准 TypedArray，宿主侧不认子类
-        const tag = Object.prototype.toString.call(v).slice(8, -1);
-        const Ctor = (globalThis as Record<string, unknown>)[tag] as new (
-            b: ArrayBufferLike,
-        ) => ArrayBufferView;
-        return new Ctor(buffer);
-    };
-
     // 返回 undefined 表示「JSON 里没有这个值」（函数、Symbol、undefined）
     const visit = (key: string, raw: unknown): unknown => {
         let v = raw;
         if (v !== null && typeof v === 'object') {
             if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
-                // 路径和描述也要写进消息，按大致长度计入
-                spend(path.reduce((n, k) => n + k.length + 3, 64));
-                binaries.push({ path: path.slice(), data: copyBinary(v) });
+                // 路径也要写进消息
+                spend(path.reduce((n, k) => n + k.length + 3, BINARY_COST));
+                if (v.byteLength > limits.bytes) fail('size');
+                const data = copyBinary(v);
+                spend(data.byteLength);
+                binaries.push({ path: path.slice(), data });
                 return null;
             }
             const toJSON = (v as { toJSON?: unknown }).toJSON;
@@ -85,8 +98,9 @@ function toPlain(
                 spend(v.length + 2);
                 return v;
             case 'number':
+                if (!Number.isFinite(v)) v = null;
                 spend(String(v).length);
-                return Number.isFinite(v) ? v : null;
+                return v;
             case 'boolean':
                 spend(5);
                 return v;
@@ -97,7 +111,7 @@ function toPlain(
             default:
                 return undefined;
         }
-        spend(4);
+        spend(v === null ? 4 : NODE_COST);
         if (v === null) return null;
 
         const node = v as object;

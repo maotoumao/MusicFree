@@ -4,12 +4,6 @@ import { URLSearchParams } from '../globals/url';
 
 import type { RequestSpec, StringMap } from '../protocol';
 
-interface EncodedBody {
-    body: RequestSpec['body'];
-    /** 调用方没写 Content-Type 时用 */
-    contentType?: string;
-}
-
 /** 拷贝一份：桌面端发送时会转移底层 buffer，不能动插件手里的 */
 const copyBytes = (bytes: Uint8Array) => bytes.slice().buffer as ArrayBuffer;
 
@@ -17,7 +11,7 @@ const copyBytes = (bytes: Uint8Array) => bytes.slice().buffer as ArrayBuffer;
 const escapeName = (name: string) =>
     name.replace(/\r\n|\r|\n/g, '%0D%0A').replace(/"/g, '%22');
 
-function encodeForm(form: FormData): EncodedBody {
+function encodeForm(form: FormData) {
     const boundary = `----MusicFreeBoundary${Math.random()
         .toString(16)
         .slice(2)}${Date.now().toString(16)}`;
@@ -46,27 +40,27 @@ function encodeForm(form: FormData): EncodedBody {
     };
 }
 
-function encodeBody(data: unknown): EncodedBody {
-    if (data === undefined || data === null) return { body: null };
-    if (data instanceof FormData) return encodeForm(data);
-    if (data instanceof Blob)
-        return {
-            body: copyBytes(bytesOf(data)),
-            contentType: data.type || undefined,
-        };
-    if (data instanceof ArrayBuffer) return { body: data.slice(0) };
+function encodeBody(data: unknown): RequestSpec['body'] {
+    if (data === undefined || data === null) return null;
+    if (data instanceof Blob) return copyBytes(bytesOf(data));
+    if (data instanceof ArrayBuffer) return data.slice(0);
     if (ArrayBuffer.isView(data))
-        return {
-            body: copyBytes(
-                new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-            ),
-        };
-    if (data instanceof URLSearchParams)
-        return {
-            body: data.toString(),
-            contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
-        };
-    return { body: String(data), contentType: 'text/plain;charset=UTF-8' };
+        return copyBytes(
+            new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+        );
+    return String(data);
+}
+
+/** 调用方没写 Content-Type 时用；表单的带分隔符，编码时才知道 */
+function defaultContentType(data: unknown): string | undefined {
+    if (data === undefined || data === null || data instanceof FormData)
+        return undefined;
+    if (data instanceof Blob) return data.type || undefined;
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data))
+        return undefined;
+    return data instanceof URLSearchParams
+        ? 'application/x-www-form-urlencoded;charset=UTF-8'
+        : 'text/plain;charset=UTF-8';
 }
 
 const findHeader = (headers: StringMap, name: string) =>
@@ -77,14 +71,21 @@ function encodeRequest(
     headers: StringMap,
     data: unknown,
 ): Pick<RequestSpec, 'headers' | 'body'> {
-    const { body, contentType } = encodeBody(data);
     const own = findHeader(headers, 'content-type');
-    // 表单一律用这里的：分隔符只有这里知道，axios 还会先填一个不对的缺省值
-    if (!contentType || (own && !(data instanceof FormData)))
-        return { headers, body };
+    if (data instanceof FormData) {
+        // 一律用这里的：分隔符只有这里知道，axios 还会先填一个不对的缺省值
+        const { body, contentType } = encodeForm(data);
+        return {
+            body,
+            headers: { ...headers, [own ?? 'content-type']: contentType },
+        };
+    }
+    const contentType = own === undefined && defaultContentType(data);
     return {
-        body,
-        headers: { ...headers, [own ?? 'content-type']: contentType },
+        body: encodeBody(data),
+        headers: contentType
+            ? { ...headers, 'content-type': contentType }
+            : headers,
     };
 }
 
@@ -92,6 +93,6 @@ function encodeRequest(
 const resolveCredentials = (
     explicit: boolean | undefined,
     headers: StringMap,
-): boolean => explicit ?? !headers[findHeader(headers, 'cookie') ?? ''];
+): boolean => explicit ?? findHeader(headers, 'cookie') === undefined;
 
-export { encodeRequest, resolveCredentials };
+export { defaultContentType, encodeRequest, resolveCredentials };

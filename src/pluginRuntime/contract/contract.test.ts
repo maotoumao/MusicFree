@@ -54,6 +54,7 @@ const script = (
         contract('cases.plugin.js'),
         contract('cases.globals.js'),
         contract('cases.net.js'),
+        contract('cases.robust.js'),
         contract('runner.js'),
         `return runContract(${JSON.stringify(skip)});`,
         '})()',
