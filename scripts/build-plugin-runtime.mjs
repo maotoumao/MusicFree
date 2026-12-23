@@ -122,11 +122,10 @@ const size = file => {
     );
 };
 
-async function buildHermes() {
+async function buildHermes(hbc = join(outDir, 'hermes/pluginRuntime.hbc')) {
     const dir = join(outDir, 'hermes');
     mkdirSync(dir, { recursive: true });
     const js = join(dir, 'pluginRuntime.js');
-    const hbc = join(dir, 'pluginRuntime.hbc');
     await build({
         ...common,
         entryPoints: [join(source, 'entry.hermes.ts')],
@@ -201,6 +200,7 @@ async function buildWorker() {
     );
 }
 
-const target = process.argv[2];
-if (target !== 'worker') await buildHermes();
+// 用法：build-plugin-runtime.mjs [hermes [字节码路径] | worker]；安卓构建由 Gradle 指定路径
+const [target, hbcPath] = process.argv.slice(2);
+if (target !== 'worker') await buildHermes(hbcPath);
 if (target !== 'hermes') await buildWorker();
