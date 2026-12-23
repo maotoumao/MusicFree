@@ -158,6 +158,24 @@ module.exports = {
             to: { path: '^src/(?!utils/|types/).' },
         },
         {
+            name: 'plugin-runtime-isolated',
+            comment:
+                'pluginRuntime 跑在隔离的运行时里、单独打包：禁 import 其他 src 目录',
+            severity: 'error',
+            from: { path: '^src/pluginRuntime/' },
+            to: { path: '^src/(?!pluginRuntime/).' },
+        },
+        {
+            name: 'plugin-runtime-protocol-only',
+            comment: '外部只可引用 pluginRuntime 的协议定义，不碰前导实现',
+            severity: 'error',
+            from: { pathNot: '^src/pluginRuntime/' },
+            to: {
+                path: '^src/pluginRuntime/',
+                pathNot: '^src/pluginRuntime/protocol\\.ts$',
+            },
+        },
+        {
             name: 'infra-only-low-level',
             comment:
                 'infra 是领域无关机制：只可 import infra 自身 / native/specs / utils / types；禁 core・上层・native 非 specs 桥（防反向成环）',

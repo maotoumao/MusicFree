@@ -1,0 +1,81 @@
+/** 手机入口：C++ 在新建的 Hermes 运行时里先装 __mfNative，再执行这份字节码，取走 __mfPreludeExport */
+import { trimGlobals } from './globals/trim';
+import { RUNTIME_ID } from './protocol';
+import { createRuntime } from './runtime';
+
+import type { HostMessage, HostPort, RuntimeMessage } from './protocol';
+
+interface NativeHost {
+    /** pid / igen 是独立参数，插件改写消息体也冒充不了别的实例 */
+    send(pid: number, igen: number, json: string, binary?: ArrayBuffer): void;
+    setTimer(timerId: number, ms: number, pid: number, igen: number): void;
+    clearTimer(timerId: number): void;
+    fillRandom(buffer: ArrayBufferLike, offset: number, length: number): void;
+    nowMs(): number;
+}
+
+const scope = globalThis as unknown as {
+    __mfNative: NativeHost;
+    __mfPreludeExport: object;
+};
+const native = scope.__mfNative;
+trimGlobals(globalThis);
+
+/** 二进制拼成一块随 JSON 一起传，JSON 里记路径、类型和区间 */
+function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
+    if (message.t !== 'result' || !message.binaries.length)
+        return [JSON.stringify(message)];
+    let length = 0;
+    const slots = message.binaries.map(({ path, data }) => {
+        const slot = {
+            path,
+            type: Object.prototype.toString.call(data).slice(8, -1),
+            offset: length,
+            length: data.byteLength,
+        };
+        length += data.byteLength;
+        return slot;
+    });
+    const binary = new Uint8Array(length);
+    message.binaries.forEach(({ data }, i) =>
+        binary.set(
+            // 转纯数据时已经各自拷贝过，区间就是整个底层 buffer
+            new Uint8Array(ArrayBuffer.isView(data) ? data.buffer : data),
+            slots[i]!.offset,
+        ),
+    );
+    return [JSON.stringify({ ...message, binaries: slots }), binary.buffer];
+}
+
+const port: HostPort = {
+    reportsSlice: false,
+    post: ({ pid, igen }, message) =>
+        native.send(pid, igen, ...encode(message)),
+    setTimer: (id, ms, { pid, igen }) => native.setTimer(id, ms, pid, igen),
+    clearTimer: id => native.clearTimer(id),
+    fillRandom: bytes =>
+        native.fillRandom(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    now: () => native.nowMs(),
+};
+
+// esbuild 的 CommonJS 包装是惰性的：没 require 到的库不求值
+const runtime = createRuntime(port, {
+    shared: {
+        cheerio: () => require('cheerio'),
+        'crypto-js': () => require('crypto-js'),
+        dayjs: () => require('dayjs'),
+        'big-integer': () => require('big-integer'),
+        qs: () => require('qs'),
+        he: () => require('he'),
+    },
+    axios: () => require('axios/dist/browser/axios.cjs'),
+    webdav: net => require('mf:webdav-factory')(net),
+    streams: () => require('./globals/textStreams').allStreams,
+});
+
+scope.__mfPreludeExport = {
+    onMessage: (json: string) =>
+        runtime.onMessage(JSON.parse(json) as HostMessage),
+    onTimer: runtime.onTimer,
+};
+port.post(RUNTIME_ID, { t: 'ready' });
