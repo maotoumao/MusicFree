@@ -21,6 +21,7 @@ import {
     useHasBlockingOverlay,
 } from '@/components/overlay';
 import { errorLog } from '@/core/errorLog';
+import { retryPluginQuery } from '@/core/plugin';
 import { useColors } from '@/design';
 import { useScreenReaderEnabled } from '@/hooks/useScreenReaderEnabled';
 import { t } from '@/i18n';
@@ -40,7 +41,7 @@ const queryClient = new QueryClient({
             staleTime: 5 * 60 * 1000,
             // 离屏（无组件订阅）缓存保留时长，之后回收
             gcTime: 10 * 60 * 1000,
-            retry: 1,
+            retry: retryPluginQuery,
             refetchOnWindowFocus: false,
         },
     },

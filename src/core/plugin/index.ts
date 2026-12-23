@@ -1454,7 +1454,7 @@ export {
 export { capabilitiesOf } from './capabilities';
 export { defaultRecommendTagOf, isLegacyAppOnly } from './legacyCompat';
 
-export { pluginQueryKey } from './queryKeys';
+export { pluginQueryKey, retryPluginQuery } from './queryKeys';
 
 export type {
     IPluginManager,
