@@ -2,7 +2,7 @@
  * atob / btoa / TextDecoder 的行为以 Hermes 自带的为准（安卓现状）
  * V8 自带的更宽松或报错不同，桌面用这里的包装收紧到一致
  */
-import { Buffer } from 'buffer/';
+import { Buffer } from './buffer';
 
 /** Hermes 不支持、V8 支持的编码（规范名） */
 const UNSUPPORTED_ENCODINGS = new Set([
@@ -40,7 +40,9 @@ function createHermesLikeEncoding(NativeDecoder: typeof TextDecoder) {
         atob(input: unknown): string {
             const text = String(input).replace(/[\t\n\f\r ]+/g, '');
             const body = text.length % 4 ? text : text.replace(/[=]{1,2}$/, '');
-            if (body.length % 4 === 1 || /[^A-Za-z0-9+/]/.test(body))
+            if (body.length % 4 === 1)
+                throw new Error('Not a valid base64 encoded string length');
+            if (/[^A-Za-z0-9+/]/.test(body))
                 throw new Error(
                     'Found invalid character when decoding base64 string',
                 );

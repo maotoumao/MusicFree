@@ -7,7 +7,7 @@ type SharedLibs = Record<string, () => unknown>;
 interface PluginModules {
     axios: () => unknown;
     webdav: () => unknown;
-    storage: PluginStorage;
+    storage: () => PluginStorage;
 }
 
 /** cookie 由宿主按插件保存，这个模块只为 require 不抛错 */
@@ -45,7 +45,7 @@ function createRequire(
     shared: ReadonlyMap<string, () => unknown>,
     own: PluginModules,
 ): (name: string) => unknown {
-    const storage = once(() => own.storage);
+    const storage = once(own.storage);
     const table = new Map([
         ...shared,
         ['axios', once(own.axios)],

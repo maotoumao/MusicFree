@@ -11,6 +11,24 @@ interface InstanceId {
 
 type StringMap = Record<string, string>;
 
+/** 插件发出的一次请求；宿主据此执行，字段全是可序列化的 */
+interface RequestSpec {
+    kind: 'axios' | 'fetch' | 'xhr';
+    method: string;
+    url: string;
+    headers: StringMap;
+    body: string | ArrayBuffer | null;
+    /** 毫秒；0 = 插件不限时，只受宿主硬顶约束 */
+    timeout: number;
+    /** 不传时跟随重定向，上限由宿主定 */
+    maxRedirects?: number;
+    maxContentLength?: number;
+    /** 是否使用本插件的 CookieJar */
+    withCredentials: boolean;
+    responseType: 'text' | 'binary';
+    family?: number;
+}
+
 type HostMessage =
     | {
           t: 'init';
@@ -38,6 +56,29 @@ type HostMessage =
           igen: number;
           method: string;
           args: unknown[];
+      }
+    | {
+          t: 'response';
+          pid: number;
+          igen: number;
+          rid: number;
+          status: number;
+          statusText: string;
+          /** 名字小写；set-cookie 每条一个元素，其余同名的已合并 */
+          headers: Record<string, string | string[]>;
+          /** responseType 为 text 时是解码后的字符串 */
+          body: string | ArrayBuffer;
+          finalUrl: string;
+      }
+    | {
+          t: 'requestError';
+          pid: number;
+          igen: number;
+          rid: number;
+          code: string;
+          message: string;
+          /** 真实原因，只供排查 */
+          cause?: string;
       }
     | { t: 'vars'; pid: number; igen: number; vars: StringMap }
     | { t: 'env'; lang: string }
@@ -77,6 +118,10 @@ type RuntimeMessage =
           value: string;
       }
     | { t: 'storage'; scope: StorageScope; op: 'remove'; key: string }
+    | ({ t: 'request'; rid: number } & RequestSpec)
+    /** 收到 response 后立即回，宿主据此释放响应占的额度 */
+    | { t: 'responseAck'; rid: number }
+    | { t: 'abort'; rid: number }
     | { t: 'log'; level: LogLevel; args: string[] }
     | { t: 'slice' }
     | { t: 'pong'; seq: number };
@@ -117,6 +162,7 @@ export type {
     InstanceId,
     LogLevel,
     PlainFailure,
+    RequestSpec,
     RuntimeMessage,
     StorageScope,
     StringMap,

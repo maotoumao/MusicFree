@@ -25,6 +25,12 @@ var contractHost = (function () {
         return messages.filter(m => m.t === type).pop();
     }
 
+    /** 测试环境给的 buffer 来自外层上下文，换成这里的；真宿主没有这个问题 */
+    const localBody = body =>
+        body && typeof body === 'object'
+            ? new Uint8Array(new Uint8Array(body)).buffer
+            : body;
+
     /** 给手机入口用的原生函数 */
     function installNative() {
         globalThis.__mfNative = {
@@ -42,13 +48,15 @@ var contractHost = (function () {
         var api = globalThis.__mfPreludeExport;
         delete globalThis.__mfPreludeExport;
         deliver = {
-            message: m => api.onMessage(JSON.stringify(m)),
+            // 响应体单独传，不进 JSON
+            message: ({ body, ...m }) =>
+                api.onMessage(JSON.stringify(m), localBody(body)),
             timer: id => api.onTimer(id),
         };
     }
 
     /** 给桌面入口用的 Worker 环境；libs 是库脚本内容 */
-    function installWorker(libs) {
+    function installWorker(libs, clone) {
         var callbacks = new Map();
         var sequence = 0;
         // 模拟 Worker：能力一部分在自身、一部分在原型上
@@ -58,7 +66,11 @@ var contractHost = (function () {
         });
         Object.setPrototypeOf(globalThis, proto);
         Object.assign(globalThis, {
-            postMessage: data => receive(data.pid, data.igen, data.message),
+            // 和真 postMessage 一样克隆并转移；structuredClone 由测试环境提供
+            postMessage: (data, transfer) => {
+                var copy = clone(data, { transfer: transfer });
+                receive(copy.pid, copy.igen, copy.message);
+            },
             importScripts: url => (0, eval)(libs[url]),
             setTimeout: (fn, ms) => {
                 var id = ++sequence;
@@ -74,8 +86,11 @@ var contractHost = (function () {
         // 真 Worker 里它是存取器：删掉属性不影响已经挂上的监听
         Object.defineProperty(globalThis, 'onmessage', {
             set: listener => {
-                deliver.message = m =>
-                    listener({ data: JSON.parse(JSON.stringify(m)) });
+                deliver.message = m => {
+                    var data = clone(m);
+                    data.body = localBody(data.body);
+                    listener({ data: data });
+                };
             },
             configurable: true,
         });
@@ -105,6 +120,51 @@ var contractHost = (function () {
                 ),
             );
         },
+        /**
+         * 开始调用并等它发出 count 个请求；reply 回应一个请求，result 取调用结果
+         * 请求体的二进制在两端走不同通道，统一放到 body
+         */
+        request: async function (target, method, args, count) {
+            var from = messages.length;
+            var id = ++cid;
+            send({
+                t: 'call',
+                cid: id,
+                pid: target.pid,
+                igen: target.igen,
+                method: method,
+                args: args || [],
+            });
+            await flush();
+            var requests = messages
+                .slice(from)
+                .filter(m => m.t === 'request')
+                .map(m => (m.binary ? { ...m, body: m.binary } : m));
+            if (requests.length !== (count || 1))
+                throw new Error('请求数 ' + requests.length);
+            return requests;
+        },
+        reply: async function (request, response) {
+            send({
+                t: response.code ? 'requestError' : 'response',
+                pid: request.pid,
+                igen: request.igen,
+                rid: request.rid,
+                ...(response.code
+                    ? {}
+                    : {
+                          status: 200,
+                          statusText: 'OK',
+                          headers: {},
+                          body: '',
+                          finalUrl: request.url,
+                      }),
+                ...response,
+            });
+            await flush();
+        },
+        /** 最近一次调用的结果 */
+        result: () => messages.find(m => m.cid === cid && m.t !== 'call'),
         /** 加载一个插件，返回 loaded / loadError；body 是插件源码 */
         load: function (body, options) {
             var o = Object.assign(

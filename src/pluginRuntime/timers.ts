@@ -30,10 +30,17 @@ interface Timers {
     dispose(owner: InstanceId): void;
 }
 
+/** setInterval 的最短间隔，与浏览器一致：间隔 0 不会占满线程 */
+const MIN_INTERVAL = 4;
+
 /** 与浏览器一致：非数字、负数、NaN 当 0 */
 const toDelay = (ms: unknown) => Math.max(0, Number(ms) || 0);
 
-function createTimers(port: HostPort): Timers {
+/** run：以某个实例的名义执行回调（归因、兜住抛错） */
+function createTimers(
+    port: HostPort,
+    run: (owner: InstanceId, fn: () => void) => void,
+): Timers {
     const timers = new Map<number, Timer>();
     const immediates = new Map<number, InstanceId>();
     let sequence = 0;
@@ -51,7 +58,7 @@ function createTimers(port: HostPort): Timers {
                 repeat: boolean,
             ) => {
                 const id = ++sequence;
-                const delay = toDelay(ms);
+                const delay = Math.max(repeat ? MIN_INTERVAL : 0, toDelay(ms));
                 const timer: Timer = { owner: owner(), run: () => fn(...args) };
                 if (repeat) timer.every = delay;
                 timers.set(id, timer);
@@ -63,9 +70,10 @@ function createTimers(port: HostPort): Timers {
                 setInterval: (fn, ms, ...args) => add(fn, ms, args, true),
                 setImmediate: (fn, ...args) => {
                     const id = ++sequence;
-                    immediates.set(id, owner());
+                    const by = owner();
+                    immediates.set(id, by);
                     queueMicrotask(() => {
-                        if (immediates.delete(id)) fn(...args);
+                        if (immediates.delete(id)) run(by, () => fn(...args));
                     });
                     return id;
                 },

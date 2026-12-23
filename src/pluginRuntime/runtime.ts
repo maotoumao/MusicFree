@@ -1,8 +1,16 @@
 /** 插件运行时：处理宿主消息，管理本坑位里的插件实例 */
 import { createConsole } from './console';
-import { installGlobals, URL } from './globals';
-import { createNet } from './net';
-import { PlainError, toPlain } from './plain';
+import { installGlobals } from './globals';
+import { URL } from './globals/url';
+import {
+    createAxiosBridge,
+    createNet,
+    createNetClient,
+    Headers,
+    Request,
+    Response,
+} from './net';
+import { toPlain } from './plain';
 import { createPluginAxios } from './pluginAxios';
 import { loadPlugin } from './pluginInstance';
 import { LIMITS, RUNTIME_ID } from './protocol';
@@ -11,7 +19,7 @@ import { createStorage } from './storage';
 import { createTimers } from './timers';
 
 import type { HostInfo } from './env';
-import type { InstanceNet } from './net';
+import type { AxiosBridge, Net } from './net';
 import type { PluginInstance } from './pluginInstance';
 import type {
     HostMessage,
@@ -26,9 +34,10 @@ import type { AxiosStatic } from 'axios';
 /** 各端提供的库加载方式：手机打在同一份字节码里，桌面首次用到时 importScripts */
 interface RuntimeLibs {
     shared: SharedLibs;
-    axios: () => AxiosStatic;
+    /** 用给定的 XMLHttpRequest 求值 */
+    axios: (XMLHttpRequest: unknown) => AxiosStatic;
     /** 每个插件求值一次：库在求值时就绑定了 fetch */
-    webdav: (net: InstanceNet) => unknown;
+    webdav: (fetch: Net['fetch']) => unknown;
     streams: () => Record<string, unknown>;
 }
 
@@ -43,25 +52,30 @@ type CallMessage = Extract<HostMessage, { t: 'call' }>;
 const same = (a: InstanceId, b: InstanceId) =>
     a.pid === b.pid && a.igen === b.igen;
 
-/** 插件给的错误文本可能非常长 */
-const clip = (value: unknown) => String(value).slice(0, LIMITS.logChars);
-
-/** 插件可能抛任何东西，读它的字段也可能再抛 */
+/** 插件可能抛任何东西：字段逐个读，读某个再抛也不影响其余的；文本可能非常长，截断 */
 function describeError(e: unknown): WireError {
-    try {
-        if (e && typeof e === 'object') {
-            const { name, message, code, stack } = e as Partial<WireError>;
-            return {
-                name: clip(name || 'Error'),
-                message: clip(message ?? ''),
-                ...(code === undefined ? {} : { code: clip(code) }),
-                ...(stack === undefined ? {} : { stack: clip(stack) }),
-            };
+    const text = (read: () => unknown) => {
+        try {
+            const value = read();
+            return value === undefined || value === null
+                ? undefined
+                : String(value).slice(0, LIMITS.logChars);
+        } catch {
+            return undefined;
         }
-        return { name: 'Error', message: clip(e) };
-    } catch {
-        return { name: 'Error', message: 'unknown plugin error' };
-    }
+    };
+    if (!e || typeof e !== 'object')
+        return { name: 'Error', message: text(() => e) ?? String(e) };
+
+    const error = e as Partial<WireError>;
+    const code = text(() => error.code);
+    const stack = text(() => error.stack);
+    return {
+        name: text(() => error.name) || 'Error',
+        message: text(() => error.message) ?? 'unknown plugin error',
+        ...(code === undefined ? {} : { code }),
+        ...(stack === undefined ? {} : { stack }),
+    };
 }
 
 function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
@@ -74,7 +88,6 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
     let verbose = false;
     const instances = new Map<number, PluginInstance>();
     const sharedLibs = createSharedLibs(libs.shared);
-    const timers = createTimers(port);
 
     // 当前片段的发起者：坑位级全局（间接 eval 里的 setTimeout、console 等）按它归属
     let current = RUNTIME_ID;
@@ -95,9 +108,23 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
         args: string[],
     ) => port.post(owner, { t: 'log', level, args });
 
+    const timers = createTimers(port, enter);
+    const client = createNetClient(port, enter);
+    let axiosBridge: AxiosBridge | undefined;
+    const getAxiosBridge = () =>
+        (axiosBridge ??= createAxiosBridge(libs.axios));
+
+    const slotNet = createNet(client.createSender(() => current));
     installGlobals(globalThis, {
         port,
         timers: timers.createApi(() => current),
+        net: {
+            fetch: slotNet.fetch,
+            XMLHttpRequest: slotNet.XMLHttpRequest,
+            Headers,
+            Request,
+            Response,
+        },
         console: createConsole(
             (level, args) => log(current, level, args),
             () => verbose,
@@ -105,11 +132,13 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
         loadStreams: libs.streams,
     });
 
-    const load = ({ code, vars, storage, session, pid, igen }: LoadMessage) => {
-        const id: InstanceId = Object.freeze({ pid, igen });
-        unload(pid);
+    const load = (
+        id: InstanceId,
+        { code, vars, storage, session }: LoadMessage,
+    ) => {
+        unload(id.pid);
         port.post(id, { t: 'loadStart' });
-        const net = createNet();
+        const net = createNet(client.createSender(() => id));
         const pluginConsole = createConsole(
             (level, args) => log(id, level, args),
             () => verbose,
@@ -117,29 +146,36 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
         try {
             const instance = loadPlugin(id, code, {
                 require: createRequire(sharedLibs, {
-                    axios: () => createPluginAxios(libs.axios(), net.adapter),
-                    webdav: () => libs.webdav(net),
-                    storage: createStorage(storage, session, {
-                        set: (scope, key, value) =>
-                            port.post(id, {
-                                t: 'storage',
-                                scope,
-                                op: 'set',
-                                key,
-                                value,
-                            }),
-                        remove: (scope, key) =>
-                            port.post(id, {
-                                t: 'storage',
-                                scope,
-                                op: 'remove',
-                                key,
-                            }),
-                        overflow: (scope, key) =>
-                            pluginConsole.error?.(
-                                `storage(${scope}) 超过上限，写入未生效: ${key}`,
-                            ),
-                    }),
+                    axios: () => {
+                        const bridge = getAxiosBridge();
+                        return createPluginAxios(
+                            bridge.axios,
+                            net.createAxiosAdapter(bridge),
+                        );
+                    },
+                    webdav: () => libs.webdav(net.fetch),
+                    storage: () =>
+                        createStorage(storage, session, {
+                            set: (scope, key, value) =>
+                                port.post(id, {
+                                    t: 'storage',
+                                    scope,
+                                    op: 'set',
+                                    key,
+                                    value,
+                                }),
+                            remove: (scope, key) =>
+                                port.post(id, {
+                                    t: 'storage',
+                                    scope,
+                                    op: 'remove',
+                                    key,
+                                }),
+                            overflow: (scope, key) =>
+                                pluginConsole.error?.(
+                                    `storage(${scope}) 超过上限，写入未生效: ${key}`,
+                                ),
+                        }),
                 }),
                 console: pluginConsole,
                 URL,
@@ -148,7 +184,7 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
                 host,
                 vars,
             });
-            instances.set(pid, instance);
+            instances.set(id.pid, instance);
             port.post(id, {
                 t: 'loaded',
                 meta: instance.meta,
@@ -157,6 +193,7 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
             instance.markInitialized();
         } catch (e) {
             timers.dispose(id);
+            client.dispose(id);
             const { name, message } = describeError(e);
             port.post(id, { t: 'loadError', kind: 'source', name, message });
         }
@@ -167,6 +204,7 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
         if (!instance) return;
         instances.delete(pid);
         timers.dispose(instance.id);
+        client.dispose(instance.id);
     };
 
     const call = (instance: PluginInstance, message: CallMessage) => {
@@ -184,18 +222,18 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
             return;
         }
         // 同步抛错也走同一条拒绝路径
-        new Promise(resolve => resolve(method.apply(definition, args)))
-            .then(value =>
-                port.post(id, { t: 'result', cid, ...toPlain(value) }),
-            )
-            .catch(e =>
+        new Promise(resolve => resolve(method.apply(definition, args))).then(
+            value => {
+                const plain = toPlain(value);
                 port.post(
                     id,
-                    e instanceof PlainError
-                        ? { t: 'resultInvalid', cid, reason: e.reason }
-                        : { t: 'error', cid, ...describeError(e) },
-                ),
-            );
+                    'failure' in plain
+                        ? { t: 'resultInvalid', cid, reason: plain.failure }
+                        : { t: 'result', cid, ...plain },
+                );
+            },
+            e => port.post(id, { t: 'error', cid, ...describeError(e) }),
+        );
     };
 
     /** 宿主发给旧实例的消息直接丢弃 */
@@ -222,10 +260,18 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
                 case 'ping':
                     port.post(RUNTIME_ID, { t: 'pong', seq: message.seq });
                     break;
-                case 'load':
-                    enter({ pid: message.pid, igen: message.igen }, () =>
-                        load(message),
-                    );
+                case 'load': {
+                    // 整个实例只用这一个身份对象：定时器按引用归属
+                    const id = Object.freeze({
+                        pid: message.pid,
+                        igen: message.igen,
+                    });
+                    enter(id, () => load(id, message));
+                    break;
+                }
+                case 'response':
+                case 'requestError':
+                    client.receive(message);
                     break;
                 case 'unload':
                     if (find(message)) unload(message.pid);

@@ -1,9 +1,8 @@
 /** 装配坑位级全局对象（契约附录 A1）；按插件绑定的版本由两层包装的外层形参提供 */
 import { default as cloneFallback } from '@ungap/structured-clone';
-import { Buffer } from 'buffer/';
-import { URL, URLSearchParams } from 'whatwg-url-without-unicode';
 
 import { Blob, File, FileReader, FormData } from './blob';
+import { Buffer } from './buffer';
 import {
     AbortController,
     AbortSignal,
@@ -12,6 +11,7 @@ import {
     Event,
     EventTarget,
 } from './events';
+import { URL, URLSearchParams } from './url';
 
 import type { HostPort } from '../protocol';
 import type { TimerApi } from '../timers';
@@ -37,38 +37,12 @@ const STREAM_NAMES = [
 /** 一帧的时长；没有画面，动画帧只是定时器 */
 const FRAME_MS = 16;
 
-/** Buffer 5.x 没有 base64url，补上编码和解码两个方向 */
-function addBase64Url() {
-    const { toString } = Buffer.prototype;
-    const { from, isEncoding } = Buffer;
-    const isBase64Url = (encoding: unknown) =>
-        typeof encoding === 'string' && encoding.toLowerCase() === 'base64url';
-    Buffer.prototype.toString = function (encoding, ...range) {
-        if (!isBase64Url(encoding))
-            return toString.call(this, encoding, ...range);
-        return toString
-            .call(this, 'base64', ...range)
-            .replace(/\+/g, '-')
-            .replace(/\//g, '_')
-            .replace(/[=]+$/, '');
-    };
-    // buffer 的 base64 解码本来就认 - 和 _
-    Buffer.from = ((value: unknown, encoding: unknown, ...rest: unknown[]) =>
-        (from as (...args: unknown[]) => Buffer).call(
-            Buffer,
-            value,
-            isBase64Url(encoding) ? 'base64' : encoding,
-            ...rest,
-        )) as typeof Buffer.from;
-    Buffer.isEncoding = ((encoding: string) =>
-        isBase64Url(encoding) ||
-        isEncoding(encoding)) as typeof Buffer.isEncoding;
-}
-
 interface GlobalParts {
     port: HostPort;
     timers: TimerApi;
     console: object;
+    /** fetch / XMLHttpRequest / Headers / Request / Response */
+    net: Record<string, unknown>;
     /** 首次访问才求值：体积大、少有插件用 */
     loadStreams: () => Record<string, unknown>;
 }
@@ -126,11 +100,11 @@ function installGlobals(target: object, parts: GlobalParts) {
         },
     });
 
-    addBase64Url();
     const classes = {
         ...{ AbortController, AbortSignal, CustomEvent, DOMException },
         ...{ Event, EventTarget, Blob, File, FileReader, FormData },
         ...{ URL, URLSearchParams, Buffer },
+        ...parts.net,
     };
     for (const [name, value] of Object.entries(classes)) define(name, value);
     if (typeof structuredClone !== 'function')
@@ -152,4 +126,4 @@ function installGlobals(target: object, parts: GlobalParts) {
         });
 }
 
-export { installGlobals, URL };
+export { installGlobals };

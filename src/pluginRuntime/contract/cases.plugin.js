@@ -115,6 +115,13 @@
             );
         },
 
+        'platform 只读一次': async t => {
+            const m = h.load(
+                "var n=0;module.exports={get platform(){if(n++)throw 1;return 'once'}}",
+            );
+            t.equal([m.t, m.meta], ['loaded', { platform: 'once' }]);
+        },
+
         // ───── 调用
         '方法的 this 是插件对象，入参原样': async t => {
             const m = h.load(
@@ -126,7 +133,8 @@
             const m = h.load(
                 plugin(
                     "search(){var e=new RangeError('m');e.code='C';throw e},async getLyric(){throw 'text'}," +
-                        'getTopLists(){return Promise.reject({get message(){throw 1}})}',
+                        'getTopLists(){return Promise.reject({get message(){throw 1},code:401})},' +
+                        'getAlbumInfo(){throw new Proxy({},{get(){throw 1},getPrototypeOf(){throw 1}})}',
                 ),
             );
             const a = await h.call(m, 'search');
@@ -135,10 +143,22 @@
                 ['error', 'RangeError', 'm', 'C'],
             );
             t.equal((await h.call(m, 'getLyric')).message, 'text');
-            t.equal(
-                (await h.call(m, 'getTopLists')).message,
-                'unknown plugin error',
+            const b = await h.call(m, 'getTopLists');
+            t.equal([b.message, b.code], ['unknown plugin error', '401']);
+            // 连类型都不让查的对象也要有回包
+            t.equal((await h.call(m, 'getAlbumInfo')).t, 'error');
+        },
+        '发给旧实例的 vars / unload 不影响新实例': async t => {
+            const old = h.load(
+                plugin('search(){return env.getUserVariables()}'),
             );
+            const now = h.load(
+                plugin('search(){return env.getUserVariables()}'),
+            );
+            const id = { pid: old.pid, igen: old.igen };
+            h.send({ t: 'vars', ...id, vars: { a: '1' } });
+            h.send({ t: 'unload', ...id });
+            t.equal((await h.call(now, 'search')).value, {});
         },
         发给旧实例的调用被丢弃: async t => {
             const old = h.load(plugin('search(){return 1}'));
@@ -148,9 +168,11 @@
         },
         '卸载后定时器停、调用丢弃': async t => {
             const m = h.load(
-                plugin(
-                    'search(){setInterval(()=>console.warn("tick"),10);setTimeout(()=>console.warn("tick"),5)}',
-                ),
+                // 加载时从全局创建的也归它
+                "(0,eval)('setInterval(()=>console.warn(1),10)');" +
+                    plugin(
+                        'search(){setInterval(()=>console.warn("tick"),10);setTimeout(()=>console.warn("tick"),5)}',
+                    ),
             );
             await h.call(m, 'search');
             h.send({ t: 'unload', pid: m.pid, igen: m.igen });
@@ -194,7 +216,8 @@
                 ),
             );
             const { value } = await h.call(m, 'search');
-            t.equal(Object.getPrototypeOf(value) === Object.prototype, true);
+            t.equal(Object.getPrototypeOf(Object.getPrototypeOf(value)), null);
+            t.equal(Object.entries(value), [['__proto__', { x: 1 }]]);
         },
         '转不成纯数据时报 resultInvalid 和原因': async t => {
             const reasons = {
@@ -208,11 +231,22 @@
                 // 每层引用两次同一个对象：展开后指数级增长
                 '(()=>{var a={};for(var i=0;i<60;i++)a={l:a,r:a};return a})()':
                     'size',
+                // 消息按实际写出的长度算：长数字、带长路径的二进制、大量空二进制
+                'Array(8e5).fill(Number.MAX_VALUE)': 'size',
+                "({['k'.repeat(16384)]:Array(1100).fill(new Uint8Array(1))})":
+                    'size',
+                'Array(3e5).fill(new Uint8Array(0))': 'size',
             };
             for (const [expression, reason] of Object.entries(reasons)) {
                 const m = await evaluate(expression);
                 t.equal([m.t, m.reason], ['resultInvalid', reason], expression);
             }
+        },
+        'maxAge: Infinity（永久有效）换成 -1': async t => {
+            t.equal(await evaluate('{maxAge:Infinity,a:Infinity}'), {
+                maxAge: -1,
+                a: null,
+            });
         },
         同一对象出现多次不算循环: async t => {
             t.equal(await evaluate('(()=>{var a={x:1};return [a,a]})()'), [
@@ -348,7 +382,7 @@
         },
         '共享库同一份，axios / webdav / 存储按插件': async t => {
             const code = plugin(
-                "search(){return globalThis.seen=globalThis.seen||[],seen.push(['dayjs','axios','webdav','musicfree/storage'].map(n=>require(n))),seen.length<2?0:seen[0].map((m,i)=>m===seen[1][i])}",
+                "search(){return globalThis.seen=globalThis.seen||[],seen.push([...['dayjs','axios','webdav','musicfree/storage'].map(n=>require(n)),require('axios').AxiosError]),seen.length<2?0:seen[0].map((m,i)=>m===seen[1][i])}",
             );
             const a = h.load(code, { pid: 21 });
             const b = h.load(code, { pid: 22 });
@@ -358,6 +392,7 @@
                 false,
                 false,
                 false,
+                true,
             ]);
         },
         'axios 实例：默认超时、静态成员、create 继承': async t => {
@@ -440,6 +475,16 @@
             );
         },
 
+        '持久存储上限 10 MB，按 UTF-8 算': async t => {
+            const m = h.load(
+                plugin(
+                    // {"a":"…"}：8 个符号字符 + 值；「中」占 3 字节
+                    "search(){var s=require('musicfree/storage'),n=10*1024*1024-8,r=n%3;s.setItem('a','中'.repeat((n-r)/3)+'x'.repeat(r+1));var over=s.getItem('a');s.setItem('a','中'.repeat((n-r)/3)+'x'.repeat(r));return [over,s.getItem('a').length>0]}",
+                ),
+            );
+            t.equal((await h.call(m, 'search')).value, [null, true]);
+        },
+
         // ───── 定时器与执行顺序
         '执行顺序 sync > immediate > promise > microtask > timeout0':
             async t => {
@@ -470,17 +515,31 @@
             ]);
         },
         定时器回调抛错只记日志: async t => {
-            const m = h.load(
-                "setTimeout(()=>{throw new Error('炸了')},1);" +
-                    plugin('search(){return 1}'),
-            );
-            await h.tick(5);
-            const log = h.last('log');
-            t.equal(
-                [log.pid, log.igen, log.level, /炸了/.test(log.args[0])],
-                [m.pid, m.igen, 'error', true],
-            );
-            t.equal((await h.call(m, 'search')).value, 1);
+            for (const start of ['setTimeout', 'setImmediate']) {
+                const m = h.load(
+                    `${start}(()=>{throw new Error('炸了 ${start}')},1);` +
+                        plugin('search(){return 1}'),
+                );
+                await h.tick(5);
+                const log = h.last('log');
+                t.equal(
+                    [log.pid, log.igen, log.level, log.args[0].includes(start)],
+                    [m.pid, m.igen, 'error', true],
+                );
+                t.equal((await h.call(m, 'search')).value, 1);
+            }
+        },
+        '卸载、加载失败后，加载期经全局起的定时器也停': async t => {
+            const top =
+                "(0,eval)('setInterval(()=>console.warn(\\'还在跑\\'),0)');";
+            const m = h.load(top + plugin(''), { pid: 33 });
+            await h.tick(9);
+            t.equal(h.last('log').args, ['还在跑']);
+            h.send({ t: 'unload', pid: m.pid, igen: m.igen });
+            h.load(`${top}throw new Error('坏')`, { pid: 34 });
+            const from = h.messages.length;
+            await h.tick(50);
+            t.equal(h.messages.slice(from), []);
         },
         坑位级全局归属当前片段的发起者: async t => {
             const code = plugin(

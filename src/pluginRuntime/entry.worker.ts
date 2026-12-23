@@ -4,8 +4,9 @@ import { trimGlobals } from './globals/trim';
 import { RUNTIME_ID } from './protocol';
 import { createRuntime } from './runtime';
 
-import type { InstanceNet } from './net';
-import type { HostMessage, HostPort } from './protocol';
+import type { Net } from './net';
+import type { HostMessage, HostPort, RuntimeMessage } from './protocol';
+import type { AxiosStatic } from 'axios';
 
 interface WorkerScope {
     postMessage(data: unknown, transfer: ArrayBufferLike[]): void;
@@ -28,17 +29,21 @@ const stopTimer = scope.clearTimeout.bind(scope);
 const { crypto, performance } = scope;
 const timerHandles = new Map<number, number>();
 
+/** 二进制转移过去，不再拷贝；转纯数据、编码请求体时都已各自拷贝过 */
+function transferables(message: RuntimeMessage): ArrayBufferLike[] {
+    if (message.t === 'result')
+        return message.binaries.map(({ data }) =>
+            ArrayBuffer.isView(data) ? data.buffer : data,
+        );
+    return message.t === 'request' && message.body instanceof ArrayBuffer
+        ? [message.body]
+        : [];
+}
+
 const port: HostPort = {
     reportsSlice: true,
     post: ({ pid, igen }, message) =>
-        post(
-            { pid, igen, message },
-            message.t === 'result'
-                ? message.binaries.map(({ data }) =>
-                      ArrayBuffer.isView(data) ? data.buffer : data,
-                  )
-                : [],
-        ),
+        post({ pid, igen, message }, transferables(message)),
     setTimer: (id, ms) => {
         const handle = startTimer(() => {
             timerHandles.delete(id);
@@ -72,15 +77,15 @@ for (const [name, value] of Object.entries(encoding))
         configurable: true,
     });
 
-let createWebdav: ((net: InstanceNet) => unknown) | undefined;
+let createWebdav: ((fetch: Net['fetch']) => unknown) | undefined;
 const runtime = createRuntime(port, {
     shared: Object.fromEntries(
         ['cheerio', 'crypto-js', 'dayjs', 'big-integer', 'qs', 'he'].map(
             name => [name, () => loadLib(name)],
         ),
     ),
-    axios: () => loadLib('axios'),
-    webdav: net => (createWebdav ??= loadLib('webdav'))!(net),
+    axios: Xhr => loadLib<(Xhr: unknown) => AxiosStatic>('axios')(Xhr),
+    webdav: fetch => (createWebdav ??= loadLib('webdav'))!(fetch),
     streams: () => loadLib('streams'),
 });
 port.post(RUNTIME_ID, { t: 'ready' });

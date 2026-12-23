@@ -12,6 +12,9 @@ function createPluginAxios(
     adapter: AxiosAdapter,
 ): AxiosStatic {
     const decorate = (instance: AxiosStatic): AxiosStatic => {
+        // 占住 0 号：手机上插件首个 use() 一直返回 1，写 if (id) 的插件靠它
+        instance.interceptors.request.use(null);
+        instance.interceptors.response.use(null);
         // 子实例以本实例当前的 defaults 为底（插件常先改 defaults 再 create）；拦截器照 axios 语义不继承
         const create = instance.create.bind(instance);
         instance.create = (config?: CreateAxiosDefaults) =>

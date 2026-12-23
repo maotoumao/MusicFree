@@ -31,8 +31,13 @@ function createScope(
 ): PluginStorage {
     const items = new Map(Object.entries(snapshot));
     // 命名空间 JSON 的字节数 = 花括号 + 各项 + 逗号，与宿主复核口径一致
-    let entries = 0;
-    for (const [k, v] of items) entries += entryBytes(k, v);
+    // 首次写入才数：快照可能有几 MB，多数加载只读不写
+    let entries: number | undefined;
+    const countEntries = () => {
+        let bytes = 0;
+        for (const [k, v] of items) bytes += entryBytes(k, v);
+        return bytes;
+    };
     const total = (bytes: number, count: number) =>
         2 + bytes + Math.max(0, count - 1);
 
@@ -44,7 +49,7 @@ function createScope(
             const old = items.get(key);
             if (old === value) return;
             const next =
-                entries +
+                (entries ??= countEntries()) +
                 entryBytes(key, value) -
                 (old === undefined ? 0 : entryBytes(key, old));
             const count = items.size + (old === undefined ? 1 : 0);
@@ -61,7 +66,7 @@ function createScope(
             const old = items.get(key);
             if (old === undefined) return;
             items.delete(key);
-            entries -= entryBytes(key, old);
+            if (entries !== undefined) entries -= entryBytes(key, old);
             sink.remove(scope, key);
         },
     };

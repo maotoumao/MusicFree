@@ -5,7 +5,7 @@ import { toPlain } from './plain';
 
 import type { EnvControl, HostInfo } from './env';
 import type { Method } from './methods';
-import type { InstanceNet } from './net';
+import type { Net } from './net';
 import type { InstanceId, StringMap } from './protocol';
 import type { TimerApi } from './timers';
 
@@ -13,7 +13,7 @@ interface PluginScope {
     require: (name: string) => unknown;
     console: object;
     URL: unknown;
-    net: InstanceNet;
+    net: Net;
     timers: TimerApi;
     host: HostInfo;
     vars: StringMap;
@@ -31,7 +31,6 @@ interface PluginInstance {
 
 /** 宿主会读的静态字段；文件路径、hash 由宿主登记，不从插件取 */
 const META_FIELDS = [
-    'platform',
     'version',
     'author',
     'description',
@@ -50,8 +49,9 @@ function readMeta(definition: Record<string, unknown>) {
     const meta: Record<string, unknown> = {};
     for (const field of META_FIELDS) {
         try {
-            const { value } = toPlain(definition[field], META_LIMITS);
-            if (value !== undefined) meta[field] = value;
+            const plain = toPlain(definition[field], META_LIMITS);
+            if ('value' in plain && plain.value !== undefined)
+                meta[field] = plain.value;
         } catch {
             // 某个可选字段坏了不影响插件可用；platform 已经单独校验
         }
@@ -85,7 +85,10 @@ function loadPlugin(
     const ensurePluginInitialized = new Promise<void>(resolve => {
         markInitialized = resolve;
     });
-    const module: { exports: unknown } = { exports: {} };
+    const module: { exports: unknown; loaded: boolean } = {
+        exports: {},
+        loaded: false,
+    };
     runSource(source, {
         require: scope.require,
         __musicfree_require: scope.require,
@@ -106,6 +109,8 @@ function loadPlugin(
         ...scope.timers,
     });
 
+    module.loaded = true;
+
     const exported = module.exports as { default?: unknown } | null | undefined;
     const definition = (exported?.default ?? exported) as
         | Record<string, unknown>
@@ -119,7 +124,8 @@ function loadPlugin(
         id,
         definition,
         methods: collectMethods(definition),
-        meta: readMeta(definition),
+        // platform 用校验过的那个，不再读第二次
+        meta: { platform, ...readMeta(definition) },
         setVars,
         markInitialized,
     };

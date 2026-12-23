@@ -1,6 +1,5 @@
 /** Blob / File / FileReader / FormData：纯内存实现，不支持 blob: URL 和本地文件路径 */
-import { Buffer } from 'buffer/';
-
+import { Buffer } from './buffer';
 import { DOMException, Event, EventTarget } from './events';
 
 type BlobPart = string | ArrayBuffer | ArrayBufferView | Blob;
@@ -89,13 +88,20 @@ class FileReader extends EventTarget {
             throw new DOMException('FileReader is busy', 'InvalidStateError');
         this.readyState = 1;
         this.result = null;
+        this.error = null;
         const task = ++this.#task;
         setTimeout(() => {
             if (task !== this.#task) return;
             this.dispatchEvent(new Event('loadstart'));
-            this.result = convert(bytesOf(blob));
+            // loadstart 的监听器里可能已经取消或重新读取
+            if (task !== this.#task) return;
+            try {
+                this.result = convert(bytesOf(blob));
+            } catch (e) {
+                this.error = e as Error;
+            }
             this.readyState = 2;
-            this.dispatchEvent(new Event('load'));
+            this.dispatchEvent(new Event(this.error ? 'error' : 'load'));
             this.dispatchEvent(new Event('loadend'));
         }, 0);
     }
@@ -122,7 +128,7 @@ class FileReader extends EventTarget {
     }
 }
 
-type FormValue = string | Blob;
+type FormValue = string | File;
 
 class FormData {
     #entries: [string, FormValue][] = [];
@@ -185,4 +191,4 @@ for (const [name, Class] of Object.entries({
         configurable: true,
     });
 
-export { Blob, File, FileReader, FormData };
+export { Blob, bytesOf, File, FileReader, FormData };

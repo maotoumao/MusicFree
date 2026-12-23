@@ -23,6 +23,8 @@ trimGlobals(globalThis);
 
 /** 二进制拼成一块随 JSON 一起传，JSON 里记路径、类型和区间 */
 function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
+    if (message.t === 'request' && message.body instanceof ArrayBuffer)
+        return [JSON.stringify({ ...message, body: null }), message.body];
     if (message.t !== 'result' || !message.binaries.length)
         return [JSON.stringify(message)];
     let length = 0;
@@ -68,14 +70,18 @@ const runtime = createRuntime(port, {
         qs: () => require('qs'),
         he: () => require('he'),
     },
-    axios: () => require('axios/dist/browser/axios.cjs'),
-    webdav: net => require('mf:webdav-factory')(net),
+    axios: Xhr => require('mf:axios-factory')(Xhr),
+    webdav: fetch => require('mf:webdav-factory')(fetch),
     streams: () => require('./globals/textStreams').allStreams,
 });
 
 scope.__mfPreludeExport = {
-    onMessage: (json: string) =>
-        runtime.onMessage(JSON.parse(json) as HostMessage),
+    /** 响应体单独传：长文本不必再经一次 JSON 转义和解析 */
+    onMessage: (json: string, body?: string | ArrayBuffer) => {
+        const message = JSON.parse(json) as HostMessage;
+        if (message.t === 'response') message.body = body ?? '';
+        runtime.onMessage(message);
+    },
     onTimer: runtime.onTimer,
 };
 port.post(RUNTIME_ID, { t: 'ready' });

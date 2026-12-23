@@ -33,34 +33,61 @@ const common = {
     absWorkingDir: root,
 };
 
-/** webdav 求值时就绑定 fetch，要按插件求值：先单独打包，再整体包进一个函数，用形参盖住全局 */
-const webdavFactory = {
-    name: 'webdav-factory',
+/** 桌面最旧的运行环境是 Electron 22（旧版 Windows / macOS 包） */
+const workerOptions = { ...common, target: 'chrome108' };
+
+/**
+ * 求值时就绑定网络 API 的库：先单独打包，再包进函数，用形参盖住全局
+ * params 是形参；setup 里可以为形参准备值
+ */
+const FACTORIES = {
+    // 用同一个转手的 XMLHttpRequest 求值一次，各插件共用
+    axios: {
+        entry: 'axios/dist/browser/axios.cjs',
+        args: 'XMLHttpRequest',
+        setup: '',
+        bindings: { XMLHttpRequest: 'XMLHttpRequest' },
+    },
+    // 按插件求值；它从 globalThis / window / self 上取 fetch
+    webdav: {
+        entry: 'webdav',
+        args: 'fetch',
+        setup: 'const scope = Object.assign(Object.create(globalThis), { fetch });',
+        bindings: {
+            fetch: 'fetch',
+            globalThis: 'scope',
+            window: 'scope',
+            self: 'scope',
+        },
+    },
+};
+const libFactories = {
+    name: 'lib-factories',
     setup(api) {
-        api.onResolve({ filter: /^mf:webdav-factory$/ }, ({ path }) => ({
+        api.onResolve({ filter: /^mf:.+-factory$/ }, ({ path }) => ({
             path,
-            namespace: 'webdav-factory',
+            namespace: 'lib-factory',
         }));
         api.onLoad(
-            { filter: /.*/, namespace: 'webdav-factory' },
-            async () => {
+            { filter: /.*/, namespace: 'lib-factory' },
+            async ({ path }) => {
+                const { entry, args, setup, bindings } =
+                    FACTORIES[path.slice('mf:'.length, -'-factory'.length)];
                 const { outputFiles } = await build({
                     ...common,
                     format: 'cjs',
                     minify: false,
                     write: false,
-                    entryPoints: ['webdav'],
+                    entryPoints: [entry],
                 });
                 return {
                     loader: 'js',
-                    contents: `module.exports = function (net) {
-    const scope = Object.assign(Object.create(globalThis), {
-        fetch: net.fetch, Headers: net.Headers, Request: net.Request, Response: net.Response,
-    });
+                    contents: `module.exports = function (${args}) {
+    ${setup}
     const module = { exports: {} };
-    (function (module, exports, globalThis, window, self, WorkerGlobalScope, fetch, Headers, Request, Response) {
+    (function (module, exports, ${Object.keys(bindings).join(', ')}) {
 ${outputFiles[0].text}
-    })(module, module.exports, scope, scope, scope, undefined, net.fetch, net.Headers, net.Request, net.Response);
+    })(module, module.exports, ${Object.values(bindings).join(', ')});
     return module.exports;
 };`,
                 };
@@ -72,7 +99,9 @@ ${outputFiles[0].text}
 const size = file => {
     const bytes = readFileSync(file);
     console.log(
-        `${relative(root, file)}  ${(bytes.length / 1024).toFixed(1)} KB，gzip ${(gzipSync(bytes).length / 1024).toFixed(1)} KB`,
+        `${relative(root, file)}  ${(bytes.length / 1024).toFixed(
+            1,
+        )} KB，gzip ${(gzipSync(bytes).length / 1024).toFixed(1)} KB`,
     );
 };
 
@@ -85,9 +114,13 @@ async function buildHermes() {
         ...common,
         entryPoints: [join(source, 'entry.hermes.ts')],
         outfile: js,
-        plugins: [webdavFactory],
+        plugins: [libFactories],
     });
-    const platform = { darwin: 'osx-bin', linux: 'linux64-bin', win32: 'win64-bin' }[process.platform];
+    const platform = {
+        darwin: 'osx-bin',
+        linux: 'linux64-bin',
+        win32: 'win64-bin',
+    }[process.platform];
     const hermesc = join(
         root,
         'node_modules/hermes-compiler/hermesc',
@@ -114,7 +147,7 @@ async function buildWorker() {
     const dir = join(outDir, 'worker');
     mkdirSync(dir, { recursive: true });
     await build({
-        ...common,
+        ...workerOptions,
         entryPoints: [join(source, 'entry.worker.ts')],
         outfile: join(dir, 'pluginRuntime.js'),
     });
@@ -126,7 +159,7 @@ async function buildWorker() {
         'big-integer': 'big-integer',
         qs: 'qs',
         he: 'he',
-        axios: 'axios/dist/browser/axios.cjs',
+        axios: 'mf:axios-factory',
         webdav: 'mf:webdav-factory',
     };
     const contents = Object.fromEntries(
@@ -141,10 +174,10 @@ async function buildWorker() {
         Object.entries(contents).map(async ([name, code]) => {
             const outfile = join(dir, `lib-${name}.js`);
             await build({
-                ...common,
+                ...workerOptions,
                 stdin: { contents: code, resolveDir: source, loader: 'ts' },
                 outfile,
-                plugins: [webdavFactory],
+                plugins: [libFactories],
             });
             size(outfile);
         }),

@@ -53,6 +53,7 @@ const script = (
         connect,
         contract('cases.plugin.js'),
         contract('cases.globals.js'),
+        contract('cases.net.js'),
         contract('runner.js'),
         `return runContract(${JSON.stringify(skip)});`,
         '})()',
@@ -66,8 +67,8 @@ const hermesScript = (skip: string) =>
         skip,
     );
 
-const runInVm = (code: string): Promise<CaseResult[]> =>
-    vm.runInContext(code, vm.createContext(engineGlobals()));
+const runInVm = (code: string, extra = {}): Promise<CaseResult[]> =>
+    vm.runInContext(code, vm.createContext({ ...engineGlobals(), ...extra }));
 
 test('手机入口（Node vm）', async () => {
     // 编码行为由 Hermes 自带的实现决定，Node 的不一样
@@ -83,11 +84,14 @@ test('桌面入口（Node vm）', async () => {
     expectAllPass(
         await runInVm(
             script(
-                `contractHost.installWorker(${JSON.stringify(libs)});`,
+                `contractHost.installWorker(${JSON.stringify(
+                    libs,
+                )}, hostClone);`,
                 read(dist, 'worker/pluginRuntime.js'),
                 '',
                 '[无]',
             ),
+            { hostClone: structuredClone },
         ),
     );
 });
