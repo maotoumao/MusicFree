@@ -284,6 +284,21 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         if (updateTarget !== undefined && !this.#meta.getMeta(updateTarget)) {
             return { ok: true, platform: updateTarget, skipped: true };
         }
+        const hash = CryptoJS.SHA256(source).toString();
+        // 更新专用：源码没变就不用再执行一遍，只记下这次取到源码的地址
+        const target =
+            updateTarget === undefined
+                ? undefined
+                : this.#meta.getMeta(updateTarget);
+        if (updateTarget !== undefined && target?.hash === hash) {
+            this.#clearTombstone([target.file]);
+            const lastFetchedUrl = srcUrl ?? target.lastFetchedUrl;
+            this.#refreshSourceMeta(updateTarget, target, {
+                ...target,
+                lastFetchedUrl,
+            });
+            return { ok: true, platform: updateTarget, alreadyInstalled: true };
+        }
         let definition;
         let supportedMethods: string[];
         try {
@@ -326,7 +341,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             return { ok: false, reason: 'versionMismatch' };
         }
 
-        const hash = CryptoJS.SHA256(source).toString();
         const sourceMeta = sourceMetaOf(
             definition,
             srcUrl,

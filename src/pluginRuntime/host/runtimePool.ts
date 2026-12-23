@@ -106,6 +106,9 @@ interface Slot {
     rt?: number;
 }
 
+/** 消息内容由插件控制，onLog 会拿它当 console 的方法名 */
+const LOG_LEVELS = new Set(['log', 'info', 'debug', 'warn', 'error']);
+
 class RuntimePool {
     readonly #options: RuntimePoolOptions;
     readonly #data: PluginData;
@@ -460,12 +463,13 @@ class RuntimePool {
                 if (instance.tenant)
                     this.#data.apply(instance.tenant.source.platform, message);
                 return;
-            case 'log':
-                return this.#options.onLog(
-                    instance.tenant?.source.platform,
-                    message.level,
-                    message.args,
-                );
+            case 'log': {
+                const { level, args } = message;
+                const platform = instance.tenant?.source.platform;
+                if (LOG_LEVELS.has(level) && Array.isArray(args))
+                    this.#options.onLog(platform, level, args);
+                return;
+            }
             case 'result':
                 return this.#settle(instance, message.cid)?.resolve(
                     message.value,

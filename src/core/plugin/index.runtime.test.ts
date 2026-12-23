@@ -43,6 +43,11 @@ jest.mock('./localSource', () => ({
     readLocalSource: async (path: string) => path,
 }));
 jest.mock('@/infra/timer', () => ({ delay: async () => undefined }));
+const mockGet = jest.fn();
+jest.mock('axios', () => ({
+    __esModule: true,
+    default: { get: (url: string) => mockGet(url) },
+}));
 jest.mock('@/infra/device', () => ({ appVersion: '1.0.0' }));
 jest.mock('react-native-mmkv', () => ({ createMMKV: jest.fn() }));
 
@@ -192,4 +197,21 @@ test('更新时先等旧实例写过的存储收齐，再切换到新版本', as
     await updating;
     expect(manager.getByPlatform('a')?.version).toBe('1.1.0');
     expect(mockRuntime.register).toHaveBeenCalledTimes(2);
+});
+
+test('更新拿到同样的源码：不再执行一遍', async () => {
+    const manager = await start();
+    mockGet.mockResolvedValue({ data: 'a@1.0.0' });
+    await manager.installFromUrl('https://a.test/a.js');
+    expect(mockRuntime.probe).toHaveBeenCalledTimes(1);
+    await expect(manager.update('a')).resolves.toMatchObject({
+        ok: true,
+        alreadyInstalled: true,
+    });
+    expect(mockRuntime.probe).toHaveBeenCalledTimes(1);
+
+    mockGet.mockResolvedValue({ data: 'a@1.1.0' });
+    await manager.update('a');
+    expect(mockRuntime.probe).toHaveBeenCalledTimes(2);
+    expect(manager.getByPlatform('a')?.version).toBe('1.1.0');
 });

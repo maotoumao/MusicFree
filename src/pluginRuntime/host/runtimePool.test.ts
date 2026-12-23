@@ -18,6 +18,7 @@ function setup() {
     const granted = new Map<string, string>();
     const vars: Record<string, Record<string, string>> = {};
     /** 假的持久存储，按插件 */
+    const logs: unknown[] = [];
     const disk: Record<string, Record<string, string>> = {};
     const clearedCookies: string[] = [];
     const host = { lang: 'zh-CN', broken: false, unreadable: false };
@@ -57,7 +58,7 @@ function setup() {
             verbose: false,
         }),
         getPlayingPlatform: () => playing,
-        onLog: () => undefined,
+        onLog: (...log) => logs.push(log),
     });
     const flush = async () => {
         for (let i = 0; i < 10; i++) await null;
@@ -133,6 +134,7 @@ function setup() {
         granted,
         vars,
         disk,
+        logs,
         clearedCookies,
         host,
         flush,
@@ -538,6 +540,18 @@ test('存储读不出来：这次加载失败，不能当成空的给插件；�
     t.host.unreadable = false;
     await t.start('a');
     expect(t.lastLoad('a').message).toMatchObject({ storage: { k: '1' } });
+});
+
+test('日志：级别或参数不成样子的丢掉', async () => {
+    const t = setup();
+    await t.start('a');
+    const log = (level: string, args: unknown) =>
+        t.reply(t.lastLoad('a'), { t: 'log', level, args } as never);
+    log('warn', ['x']);
+    log('table', ['x']);
+    log('error', 'x');
+    log('error', null);
+    expect(t.logs).toEqual([['a', 'warn', ['x']]]);
 });
 
 test('卸载时删掉存储、session 和 Cookie', async () => {
