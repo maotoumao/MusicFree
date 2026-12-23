@@ -26,7 +26,7 @@
 - `core/` 模块之间**只允许 `import type`**，运行时依赖经 `app/container.ts` 构造注入。模块形态 = class（构造注入）+ `provideX` 装配 + `export let x`，禁「先建空对象、后补注入」。UX 只从 `core/<mod>/index.ts` 引用，禁 deep import。
 - `native/` 是**纯桥**：契约只放 `native/specs/`；副作用（toast / 写 config / 重试）与日志上移到 `core`。
 - `infra/` = 有副作用但领域无关的机制（平台能力、存储、日志、时钟）；`utils/` = 确定性纯计算。litmus：抽掉业务概念还成立 → infra，蒸发 → core。`components/`、`i18n/` 禁碰 `native/infra`。
-- `pluginRuntime/` = 插件隔离运行时里的前导（手机与桌面共用），是独立产物：不依赖 `src/` 其余目录，外部只可引用 `protocol.ts` 和 `wire.ts`（桌面仓库同步的也是这两份）；有自己的 tsconfig，用 `npm run build-plugin-runtime` 打包，插件能看到的一切由 `contract/` 的用例锁定。手机上由 `cpp/plugin-runtime/`（线程、看门狗、消息通道，不含业务）承载，平台相关的部分只经 `Platform.h`。
+- `pluginRuntime/` = 插件隔离运行时里的前导（手机与桌面共用），是独立产物：不依赖 `src/` 其余目录，外部只可引用 `protocol.ts` 和 `wire.ts`（桌面仓库同步的也是这两份）；有自己的 tsconfig，用 `npm run build-plugin-runtime` 打包，插件能看到的一切由 `contract/` 的用例锁定。手机上由 `cpp/plugin-runtime/`（线程、看门狗、消息通道，不含业务）承载，平台相关的部分只经 `Platform.h`（安卓在 `jni/` 与 `pluginrt/`，iOS 在 `ios/MusicFree/pluginRuntime/`）；网络规则安卓、iOS、桌面同一套，改一端要同步另外两端。
 - UI 只用语义 token，禁硬编码色值 / 尺寸；全局 `allowFontScaling={false}`。server state 用 TanStack Query，client state 用 Jotai。
 
 **这东西该放哪：**
@@ -60,7 +60,7 @@
 - release 签名在 `android/keystore.properties`，含密码，**不读取不打印**。
 - 原生工程（settings.gradle / Podfile / MainApplication）手动维护 + expo-modules autolinking，不照抄旧版 Expo 托管配置。
 - JS 打包必须走 Expo CLI（Android `react { bundleCommand = "export:embed" }`、iOS `ios/bundle-with-expo.sh`）：expo 运行时依赖的 polyfill（如 `ReadableStream`）只在 Expo CLI 里注入，`react-native bundle` 打出的包会缺。不要改回，也不要在 metro.config 里手补。本地调试先 `npm start`，再另开终端 `npm run android` / `npm run ios`。新增 iOS `.h` / `.mm` 要加进 `project.pbxproj` 的 target。
-- 自研 C++ 在 `cpp/`；安卓的 app 级 CMake 在 `android/app/src/main/jni/`，其中 `OnLoad.cpp`、`CMakeLists.txt` 照抄 React Native 默认模板再注册自己的 C++ TurboModule，升级 React Native 时要对照新版更新。插件运行时的字节码由 Gradle 任务 `buildPluginRuntime` 生成进 assets，不入库。首次构建前要 `git submodule update --init --recursive`。
+- 自研 C++ 在 `cpp/`；安卓的 app 级 CMake 在 `android/app/src/main/jni/`，其中 `OnLoad.cpp`、`CMakeLists.txt` 照抄 React Native 默认模板再注册自己的 C++ TurboModule，升级 React Native 时要对照新版更新。插件运行时的字节码不入库：安卓由 Gradle 任务 `buildPluginRuntime` 生成进 assets，iOS 由 Xcode 构建阶段（`ios/build-plugin-runtime.sh`）生成进 App 包。首次构建前要 `git submodule update --init --recursive`。
 - 改了构建、打包或目录约定时，同步更新本文件。
 
 ## 插件

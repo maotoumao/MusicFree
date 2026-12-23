@@ -125,7 +125,8 @@
         "NativeAudioTags": "NativeAudioTags",
         "NativeSharedStorage": "NativeSharedStorage",
         "NativeSystem": "NativeSystem",
-        "NativeTimer": "NativeTimer"
+        "NativeTimer": "NativeTimer",
+        "PluginRuntime": "PluginRuntimeProvider"
       }
     }
   }
