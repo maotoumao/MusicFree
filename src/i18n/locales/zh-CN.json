@@ -1270,12 +1270,15 @@
             "invalidUrl": "请输入有效的网络地址",
             "installing": "正在安装插件…"
         },
+        "loadFailed": "加载失败，重启 App 后会重试",
+        "suspended": "卡住两次，已暂时停用，重启 App 或更新插件可恢复",
         "installResult": {
             "updateSuccess": "已更新到最新版本",
             "alreadyLatest": "已是最新版本",
             "olderVersion": "可用版本低于当前版本",
             "versionMismatch": "与当前 App 版本不兼容",
             "parseError": "插件解析失败",
+            "loadFailed": "插件加载失败，请稍后重试",
             "invalid": "无效的插件文件",
             "notPluginSource": "返回了网页，请使用原始文件直链",
             "installedOne": "已安装「{platform}」",

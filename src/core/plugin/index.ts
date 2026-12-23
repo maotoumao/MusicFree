@@ -21,6 +21,7 @@ import { PluginImpl } from './plugin';
 import {
     buildRecord,
     firstHttpUrl,
+    isSourceError,
     probePlugin,
     probeStranger,
     sourceMetaOf,
@@ -285,12 +286,16 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             return { ok: true, platform: updateTarget, skipped: true };
         }
         const hash = CryptoJS.SHA256(source).toString();
-        // 更新专用：源码没变就不用再执行一遍，只记下这次取到源码的地址
+        // 更新专用：源码没变就不用再执行一遍，只记下这次取到源码的地址；旧记录还缺声明地址，要执行才知道
         const target =
             updateTarget === undefined
                 ? undefined
                 : this.#meta.getMeta(updateTarget);
-        if (updateTarget !== undefined && target?.hash === hash) {
+        if (
+            updateTarget !== undefined &&
+            target?.hash === hash &&
+            target.declaredSrcUrl !== undefined
+        ) {
             this.#clearTombstone([target.file]);
             const lastFetchedUrl = srcUrl ?? target.lastFetchedUrl;
             this.#refreshSourceMeta(updateTarget, target, {
@@ -306,8 +311,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 this.#runtime,
                 source,
             ));
-        } catch {
-            return { ok: false, reason: 'parseError' };
+        } catch (e) {
+            const reason = isSourceError(e) ? 'parseError' : 'loadFailed';
+            return { ok: false, reason };
         }
 
         const platform = definition.platform;
@@ -1454,6 +1460,7 @@ export type {
     IPluginManager,
     IPluginTransfer,
     Plugin,
+    PluginErrorReason,
     InstallFailure,
     InstallResult,
     InstalledPluginTransfer,

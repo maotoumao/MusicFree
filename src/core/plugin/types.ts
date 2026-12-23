@@ -71,11 +71,12 @@ export type PluginState = 'pending' | 'ready' | 'error';
 
 /**
  * sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败
- * loadFailed = 加载超时、运行时故障或多次卡死被停用，与源码是否有效无关
+ * loadFailed = 加载超时、运行时故障；suspended = 多次卡死，本次启动内停用。都与源码是否有效无关
  */
 export type PluginErrorReason =
     | 'versionMismatch'
     | 'loadFailed'
+    | 'suspended'
     | 'parseError'
     | 'sourceUnavailable';
 
@@ -182,6 +183,8 @@ export type InstallResult =
               | 'olderVersion'
               | 'versionMismatch'
               | 'parseError'
+              /** 加载超时或运行时故障，不是源码的问题 */
+              | 'loadFailed'
               | 'invalid'
               /** 地址返回的是网页而不是源码（贴了 GitHub 网页链接、CDN / 运营商错误页） */
               | 'notPluginSource';

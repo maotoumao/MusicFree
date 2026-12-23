@@ -1,15 +1,13 @@
 /** 插件的注册记录：探测源码取元数据，拼出要写进注册表的那条 */
 import CryptoJS from 'crypto-js';
 
-import {
-    PluginRuntimeError,
-    type RuntimePool,
-} from '@/pluginRuntime/host/runtimePool';
+import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
 import { isLocalPlatform } from '@/utils/media';
 import { looksLikeHttpUrl } from '@/utils/url';
 
 import type { PluginSourceStore } from './sourceStore';
 import type { PluginMetaRecord } from './types';
+import type { RuntimePool } from '@/pluginRuntime/host/runtimePool';
 import type { PluginDefinition } from '@/types';
 
 /** 来源元数据：注册记录里与「从哪来、往哪更新」有关的字段 */
@@ -93,6 +91,10 @@ async function probePlugin(
     };
 }
 
+/** 源码本身的错；超时、运行时故障不算 */
+const isSourceError = (e: unknown): boolean =>
+    e instanceof PluginRuntimeError && e.code === 'SOURCE_ERROR';
+
 /** 启动时探测没登记过的文件。只有源码本身的错才算损坏；读不出、超时、运行时故障都留着下次启动再试 */
 async function probeStranger(
     runtime: Pick<RuntimePool, 'probe'>,
@@ -117,15 +119,14 @@ async function probeStranger(
         );
         return { ok: true, platform, record } as const;
     } catch (e) {
-        const isBroken =
-            e instanceof PluginRuntimeError && e.code === 'SOURCE_ERROR';
-        return { ok: false, isBroken } as const;
+        return { ok: false, isBroken: isSourceError(e) } as const;
     }
 }
 
 export {
     buildRecord,
     firstHttpUrl,
+    isSourceError,
     probePlugin,
     probeStranger,
     sourceMetaOf,

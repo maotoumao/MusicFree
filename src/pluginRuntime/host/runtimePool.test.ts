@@ -19,9 +19,15 @@ function setup() {
     const vars: Record<string, Record<string, string>> = {};
     /** 假的持久存储，按插件 */
     const logs: unknown[] = [];
+    const refused: string[] = [];
     const disk: Record<string, Record<string, string>> = {};
     const clearedCookies: string[] = [];
-    const host = { lang: 'zh-CN', broken: false, unreadable: false };
+    const host = {
+        lang: 'zh-CN',
+        broken: false,
+        unreadable: false,
+        tight: false,
+    };
     const key = (rt: number, { pid, igen }: InstanceId) =>
         `${rt}/${pid}/${igen}`;
     const pool = new RuntimePool({
@@ -58,6 +64,8 @@ function setup() {
             verbose: false,
         }),
         getPlayingPlatform: () => playing,
+        isMemoryTight: () => host.tight,
+        onRefuse: platform => refused.push(platform),
         onLog: (...log) => logs.push(log),
     });
     const flush = async () => {
@@ -135,6 +143,7 @@ function setup() {
         vars,
         disk,
         logs,
+        refused,
         clearedCookies,
         host,
         flush,
@@ -624,4 +633,59 @@ test('运行时建不起来：每个等待者都收到 RUNTIME_FAULT，名额归
     const loaded = t.pool.load('a', 'v1');
     await t.finish('a');
     await expect(loaded).resolves.toMatchObject({ meta: { platform: 'a' } });
+});
+
+test('内存紧张：闲着的坑位关掉，播放中的来源和有在途调用的留着；之后照常用', async () => {
+    const t = setup();
+    await t.start('a', 'b', 'c', 'd', 'e');
+    t.setPlaying('a');
+    const busy = await t.call('b');
+    const rtOf = (name: string) => t.lastLoad(name).rt;
+    t.reply(t.lastLoad('c'), write('s', '1', 'session'));
+    const [cOld, dOld] = [rtOf('c'), rtOf('d')];
+    const pending = t.pool.load('f', 'v1').catch((e: unknown) => e);
+    t.pool.trim();
+    expect(t.closed).toEqual([cOld, dOld]);
+    await expect(pending).resolves.toBeInstanceOf(Error);
+
+    t.reply(busy.sent, {
+        t: 'result',
+        cid: busy.sent.message.cid,
+        value: 1,
+        binaries: [],
+    });
+    await expect(busy.result).resolves.toBe(1);
+    const again = t.pool.load('c', 'v1');
+    await t.finish('c');
+    await again;
+    expect(rtOf('c')).not.toBe(cOld);
+    expect(t.lastLoad('c').message).toMatchObject({ session: { s: '1' } });
+
+    // 调用结束时超过水位也会触发，结果照常返回
+    t.host.tight = true;
+    const last = await t.call('c');
+    t.reply(last.sent, {
+        t: 'result',
+        cid: last.sent.message.cid,
+        value: 2,
+        binaries: [],
+    });
+    await expect(last.result).resolves.toBe(2);
+    expect(t.closed).toContain(rtOf('c'));
+    expect(t.closed).not.toContain(rtOf('a'));
+});
+
+test('本次启动内不再加载的，能查到原因并通知一次', async () => {
+    const t = setup();
+    await t.start('a');
+    expect(t.pool.refusalOf('a')).toBeUndefined();
+    t.fault(t.lastLoad('a'), 'cpu');
+    const again = t.pool.load('a', 'v1');
+    await t.finish('a');
+    await again;
+    t.fault(t.lastLoad('a'), 'cpu');
+    expect(t.pool.refusalOf('a')).toBe('PLUGIN_SUSPENDED');
+    expect(t.refused).toEqual(['a']);
+    t.register('a', 'v2');
+    expect(t.pool.refusalOf('a')).toBeUndefined();
 });

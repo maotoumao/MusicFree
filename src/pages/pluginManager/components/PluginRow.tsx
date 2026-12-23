@@ -31,6 +31,7 @@ import { useT } from '@/i18n';
 import { firstNonBlank } from '@/utils/text';
 import { showPluginDescriptionPanel } from '@/widgets/overlays/PluginDescriptionPanel';
 import { showPluginDetailsPanel } from '@/widgets/overlays/PluginDetailsPanel';
+import { pluginErrorKey } from '@/widgets/pluginErrorKey';
 
 import type { Plugin } from '@/core/plugin';
 
@@ -103,9 +104,9 @@ function RowBodyView({
                             style={styles.statusText}
                         >
                             {t(
-                                plugin.errorReason === 'versionMismatch'
-                                    ? 'pluginManager.installResult.versionMismatch'
-                                    : 'pluginManager.installResult.parseError',
+                                pluginErrorKey[
+                                    plugin.errorReason ?? 'loadFailed'
+                                ],
                             )}
                         </Text>
                     </View>

@@ -55,6 +55,12 @@ class MainApplication : Application(), ReactApplication {
     PlaybackWidgets.refresh(this)
   }
 
+  override fun onLowMemory() {
+    super.onLowMemory()
+    // RN 在安卓上不发这个事件；JS 侧见 infra/memoryWarning
+    reactHost.currentReactContext?.emitDeviceEvent("memoryWarning")
+  }
+
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)

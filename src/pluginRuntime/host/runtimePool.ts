@@ -5,6 +5,13 @@
  */
 import { pickSlot, SLOT_COUNT } from './placement';
 import { PluginData } from './pluginData';
+import {
+    loadTimeout,
+    methodError,
+    PluginRuntimeError,
+    restarted,
+    stuck,
+} from './runtimeErrors';
 
 import type {
     HostMessage,
@@ -15,6 +22,7 @@ import type {
 } from '../protocol';
 import type { PluginDataStore } from './pluginData';
 import type { RuntimeBridge, RuntimeFault } from './runtimeBridge';
+import type { PluginRuntimeErrorCode } from './runtimeErrors';
 
 /** 同时进行的加载数，含探测 */
 const MAX_LOADING = 4;
@@ -22,30 +30,6 @@ const MAX_LOADING = 4;
 const MAX_STRIKES = 2;
 /** 更新前最多等这么久，让旧实例写过的存储都落下来 */
 const DRAIN_MS = 1000;
-
-/**
- * SOURCE_ERROR 是源码本身的问题，重试也一样；其余都与源码无关，不能当成插件损坏
- * 插件方法自己抛的错不在这里，原样传给调用方
- */
-type PluginRuntimeErrorCode =
-    | 'SOURCE_ERROR'
-    | 'SOURCE_UNAVAILABLE'
-    | 'LOAD_TIMEOUT'
-    | 'WATCHDOG'
-    | 'RUNTIME_RESTARTED'
-    | 'RUNTIME_FAULT'
-    | 'PLUGIN_SUSPENDED'
-    | 'RESULT_INVALID';
-
-class PluginRuntimeError extends Error {
-    readonly code: PluginRuntimeErrorCode;
-
-    constructor(code: PluginRuntimeErrorCode, message: string) {
-        super(message);
-        this.name = 'PluginRuntimeError';
-        this.code = code;
-    }
-}
 
 /** 已登记的插件；platform 是插件身份，hash 是源码身份 */
 interface PluginSource {
@@ -67,6 +51,10 @@ interface RuntimePoolOptions {
     getHostInfo(): Omit<Extract<HostMessage, { t: 'init' }>, 't'>;
     /** 正在给当前歌曲取源的插件 */
     getPlayingPlatform(): string | undefined;
+    /** 每次调用结束时问一下：插件占的内存太多了吗 */
+    isMemoryTight?(): boolean;
+    /** 插件本次启动内不再加载了，原因见 refusalOf */
+    onRefuse?(platform: string): void;
     /** platform 为空表示插件还在探测 */
     onLog(platform: string | undefined, level: LogLevel, args: string[]): void;
 }
@@ -183,6 +171,33 @@ class RuntimePool {
         if (!tenant) return;
         this.#evict(tenant, '插件已停用');
         this.#leave(tenant);
+    }
+
+    /** 本次启动内不再加载这个插件的原因 */
+    refusalOf(platform: string): PluginRuntimeErrorCode | undefined {
+        return this.#tenants.get(platform)?.refusal?.code;
+    }
+
+    /** 内存紧张：关掉闲着的坑位，归属不变，插件下次调用时重新加载；正在播放的来源和有事在做的留着 */
+    trim(): void {
+        const playing = this.#playingSlot();
+        for (const slot of this.#slots) {
+            const residents = [...this.#instances.values()].filter(
+                it => it.tenant?.slot === slot,
+            );
+            const isBusy = residents.some(
+                it =>
+                    it.calls.size ||
+                    it.rt === undefined ||
+                    this.#loading.has(it),
+            );
+            if (slot.rt === undefined || slot === playing || isBusy) continue;
+            this.#close(slot.rt);
+            for (const instance of residents) {
+                instance.rt = undefined;
+                this.#retire(instance, restarted());
+            }
+        }
     }
 
     /** 已加载时立即返回；并发调用只加载一次 */
@@ -330,10 +345,16 @@ class RuntimePool {
         const occupancy = this.#slots.map(() => 0);
         for (const { slot, counted } of this.#tenants.values())
             if (slot && counted) occupancy[slot.index]!++;
+        return this.#slots[
+            pickSlot(occupancy, this.#playingSlot()?.index ?? null)
+        ]!;
+    }
+
+    #playingSlot(): Slot | undefined {
         const playing = this.#options.getPlayingPlatform();
-        const tenant =
-            playing === undefined ? undefined : this.#tenants.get(playing);
-        return this.#slots[pickSlot(occupancy, tenant?.slot?.index ?? null)]!;
+        return playing === undefined
+            ? undefined
+            : this.#tenants.get(playing)?.slot;
     }
 
     #open(): number {
@@ -428,14 +449,22 @@ class RuntimePool {
         if (slot?.rt === undefined) return;
         for (const other of this.#tenants.values())
             if (other.slot === slot && other.counted) return;
-        this.#options.bridge.close(slot.rt);
-        slot.rt = undefined;
+        this.#close(slot.rt);
+    }
+
+    #close(rt: number): void {
+        const slot = this.#slots.find(it => it.rt === rt);
+        if (slot) slot.rt = undefined;
+        this.#options.bridge.close(rt);
+        for (const ping of this.#pings.values())
+            if (ping.rt === rt) ping.done();
     }
 
     /** 本次启动内不再加载 */
     #refuse(tenant: Tenant, error: PluginRuntimeError): void {
         tenant.refusal = error;
         this.#leave(tenant);
+        this.#options.onRefuse?.(tenant.source.platform);
     }
 
     #onMessage(rt: number, from: InstanceId, message: RuntimeMessage): void {
@@ -491,6 +520,7 @@ class RuntimePool {
     #settle(instance: Instance, cid: number): Pending<unknown> | undefined {
         const pending = instance.calls.get(cid);
         instance.calls.delete(cid);
+        if (this.#options.isMemoryTight?.()) this.trim();
         return pending;
     }
 
@@ -529,44 +559,25 @@ class RuntimePool {
         by: InstanceId,
         detail: string,
     ): void {
-        const slot = this.#slots.find(it => it.rt === rt);
-        if (slot) slot.rt = undefined;
-        this.#options.bridge.close(rt);
-        for (const ping of this.#pings.values())
-            if (ping.rt === rt) ping.done();
+        this.#close(rt);
         const isDown = kind === 'start' || kind === 'crash';
         for (const instance of [...this.#instances.values()]) {
             if (instance.rt !== rt) continue;
             const { id, tenant } = instance;
             const isCulprit = id.igen === by.igen;
             instance.rt = undefined;
-            if (isDown)
-                this.#retire(
-                    instance,
-                    new PluginRuntimeError('RUNTIME_FAULT', detail),
-                );
-            else if (!isCulprit) this.#retire(instance, restarted());
-            else
-                this.#retire(
-                    instance,
-                    // 探测期间出的事只算这份源码没加载成功
-                    kind === 'load' || !tenant
-                        ? new PluginRuntimeError('LOAD_TIMEOUT', '插件加载超时')
-                        : new PluginRuntimeError(
-                              'WATCHDOG',
-                              '插件长时间没有响应，已中断',
-                          ),
-                );
+            let error = restarted();
+            if (isDown) error = new PluginRuntimeError('RUNTIME_FAULT', detail);
+            // 探测期间出的事只算这份源码没加载成功
+            else if (isCulprit)
+                error = kind === 'load' || !tenant ? loadTimeout() : stuck();
+            this.#retire(instance, error);
             if (isCulprit && tenant) this.#blame(tenant, kind);
         }
     }
 
     #blame(tenant: Tenant, kind: RuntimeFault): void {
-        if (kind === 'load')
-            this.#refuse(
-                tenant,
-                new PluginRuntimeError('LOAD_TIMEOUT', '插件加载超时'),
-            );
+        if (kind === 'load') this.#refuse(tenant, loadTimeout());
         if (kind !== 'cpu' && kind !== 'crash') return;
         if (++tenant.strikes >= MAX_STRIKES)
             this.#refuse(
@@ -579,21 +590,5 @@ class RuntimePool {
     }
 }
 
-const restarted = (reason = '插件运行时已重启') =>
-    new PluginRuntimeError('RUNTIME_RESTARTED', reason);
-
-/** 插件方法抛的错：名称、文案、code 照旧，内容都由插件控制 */
-function methodError({
-    name,
-    message,
-    code,
-    stack,
-}: Extract<RuntimeMessage, { t: 'error' }>): Error {
-    const error = new Error(String(message));
-    error.name = String(name);
-    if (stack !== undefined) error.stack = String(stack);
-    return code === undefined ? error : Object.assign(error, { code });
-}
-
-export { PluginRuntimeError, RuntimePool };
-export type { LoadedPlugin, PluginRuntimeErrorCode, PluginSource };
+export { RuntimePool };
+export type { LoadedPlugin, PluginSource };

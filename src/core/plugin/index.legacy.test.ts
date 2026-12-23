@@ -1,5 +1,7 @@
 /** 安装相关用例（与 index.test.ts 同一套依赖桩）：content:// 文件安装、0.x appVersion 范围按旧版放行 */
 
+import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
+
 import { setPlugins } from './store';
 
 import { isLegacyAppOnly, PluginManager } from '.';
@@ -94,14 +96,18 @@ jest.mock('./localPlugin', () => ({
 // 运行时池假体：把 axios 返回的 JSON 源码当元数据（驱动真实安装路径的探测步骤）
 const mockRuntime = {
     register: jest.fn(),
+    refusalOf: () => undefined,
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
     drain: async () => undefined,
-    probe: jest.fn(async (source: string) => ({
-        meta: JSON.parse(source),
-        supportedMethods: [],
-    })),
+    probe: jest.fn(async (source: string) => {
+        try {
+            return { meta: JSON.parse(source), supportedMethods: [] };
+        } catch (e) {
+            throw new PluginRuntimeError('SOURCE_ERROR', String(e));
+        }
+    }),
 };
 jest.mock('./runtime', () => ({ createRuntimePool: () => mockRuntime }));
 

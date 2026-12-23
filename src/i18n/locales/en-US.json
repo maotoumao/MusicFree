@@ -1322,12 +1322,15 @@
             "invalidUrl": "Enter a valid URL",
             "installing": "Installing plugin…"
         },
+        "loadFailed": "Failed to load. Will retry when the app restarts",
+        "suspended": "Paused after two freezes. Restart the app or update the plugin",
         "installResult": {
             "updateSuccess": "Updated to the latest version",
             "alreadyLatest": "Already up to date",
             "olderVersion": "The available version is older than the current version",
             "versionMismatch": "Incompatible with the current app version",
             "parseError": "Failed to parse plugin",
+            "loadFailed": "Failed to load plugin. Try again later",
             "invalid": "Invalid plugin file",
             "notPluginSource": "Received a web page; use a direct link to the raw file",
             "installedOne": "Installed “{platform}”",

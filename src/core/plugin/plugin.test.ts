@@ -1,7 +1,7 @@
 import {
     PluginRuntimeError,
     type PluginRuntimeErrorCode,
-} from '@/pluginRuntime/host/runtimePool';
+} from '@/pluginRuntime/host/runtimeErrors';
 
 import { PluginImpl } from './plugin';
 
@@ -9,6 +9,7 @@ const runtime = {
     register: jest.fn(),
     load: jest.fn(),
     call: jest.fn(),
+    refusalOf: jest.fn(),
 };
 
 const makePlugin = (initial?: ConstructorParameters<typeof PluginImpl>[3]) =>
@@ -58,7 +59,7 @@ test.each<[PluginRuntimeErrorCode, string]>([
     ['SOURCE_ERROR', 'parseError'],
     ['SOURCE_UNAVAILABLE', 'sourceUnavailable'],
     ['LOAD_TIMEOUT', 'loadFailed'],
-    ['PLUGIN_SUSPENDED', 'loadFailed'],
+    ['PLUGIN_SUSPENDED', 'suspended'],
 ])('加载失败 %s 标为 %s，之后成功即恢复', async (code, reason) => {
     const plugin = makePlugin();
     runtime.load.mockRejectedValueOnce(new PluginRuntimeError(code, 'x'));
@@ -78,4 +79,11 @@ test('App 版本不符的插件不加载，方法走兜底', async () => {
         data: [],
     });
     expect(runtime.load).not.toHaveBeenCalled();
+});
+
+test('加载成功过、后来被停用的，状态也显示停用', async () => {
+    const plugin = makePlugin();
+    await plugin.load();
+    runtime.refusalOf.mockReturnValue('PLUGIN_SUSPENDED');
+    expect([plugin.state, plugin.errorReason]).toEqual(['error', 'suspended']);
 });

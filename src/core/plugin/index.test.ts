@@ -1,3 +1,7 @@
+import CryptoJS from 'crypto-js';
+
+import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
+
 import { setPlugins } from './store';
 
 import { PluginManager } from '.';
@@ -98,14 +102,18 @@ jest.mock('./localPlugin', () => ({
 // 运行时池假体：把 axios 返回的 JSON 源码当元数据（驱动真实安装路径的探测步骤）
 const mockRuntime = {
     register: jest.fn(),
+    refusalOf: () => undefined,
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
     drain: async () => undefined,
-    probe: jest.fn(async (source: string) => ({
-        meta: JSON.parse(source),
-        supportedMethods: [],
-    })),
+    probe: jest.fn(async (source: string) => {
+        try {
+            return { meta: JSON.parse(source), supportedMethods: [] };
+        } catch (e) {
+            throw new PluginRuntimeError('SOURCE_ERROR', String(e));
+        }
+    }),
 };
 jest.mock('./runtime', () => ({ createRuntimePool: () => mockRuntime }));
 
@@ -586,6 +594,23 @@ describe('更新源', () => {
         await manager.update('pa');
         expect(requested()).toEqual([OFFICIAL, MIRROR]);
         expect(mockRead).not.toHaveBeenCalled();
+    });
+
+    it('旧记录的源码与远端一样，也执行一次补上声明地址；补上后就不再执行', async () => {
+        seedLegacyRecord();
+        const source = declaring('1.0.0');
+        const meta = registry.get('plugin-meta')!;
+        const record = JSON.parse(meta.getString('pa.meta')!);
+        const hash = CryptoJS.SHA256(source).toString();
+        meta.set('pa.meta', JSON.stringify({ ...record, hash }));
+        const manager = await setupFresh();
+        routeHttp({ [MIRROR]: source, [OFFICIAL]: source });
+        mockRuntime.probe.mockClear();
+
+        await manager.update('pa');
+        expect(storedMeta()).toMatchObject({ hash, declaredSrcUrl: OFFICIAL });
+        await manager.update('pa');
+        expect(mockRuntime.probe).toHaveBeenCalledTimes(1);
     });
 
     it('A 安装 → B 更新 → 新版声明 C：C、A 不可达时走最近取到源的 B', async () => {

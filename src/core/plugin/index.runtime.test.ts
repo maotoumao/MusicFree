@@ -1,5 +1,5 @@
 /** 插件管理器与运行时池的配合：探测、作废、用户变量推送，以及运行时故障不当成插件损坏 */
-import { PluginRuntimeError } from '@/pluginRuntime/host/runtimePool';
+import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
 
 import { setPlugins } from './store';
 
@@ -31,6 +31,7 @@ jest.mock('./sourceStore', () => ({
 
 const mockRuntime = {
     register: jest.fn(),
+    refusalOf: () => undefined,
     remove: jest.fn(),
     disable: jest.fn(),
     pushUserVariables: jest.fn(),
@@ -176,6 +177,9 @@ test('安装时加载失败：已装的不受影响', async () => {
     const manager = await start();
     await manager.installFromFile('a@1.0.0');
     await expect(manager.installFromFile('!LOAD_TIMEOUT')).resolves.toEqual([
+        { ok: false, reason: 'loadFailed' },
+    ]);
+    await expect(manager.installFromFile('!SOURCE_ERROR')).resolves.toEqual([
         { ok: false, reason: 'parseError' },
     ]);
     expect(manager.getByPlatform('a')?.version).toBe('1.0.0');

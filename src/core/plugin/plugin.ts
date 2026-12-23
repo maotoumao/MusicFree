@@ -5,8 +5,7 @@
 import {
     PluginRuntimeError,
     type PluginRuntimeErrorCode,
-    type RuntimePool,
-} from '@/pluginRuntime/host/runtimePool';
+} from '@/pluginRuntime/host/runtimeErrors';
 
 import { buildMethods, type MethodAdapter } from './methods';
 import { normalizeSearchTypes } from './normalizer';
@@ -18,11 +17,12 @@ import type {
     PluginMethods,
     PluginState,
 } from './types';
+import type { RuntimePool } from '@/pluginRuntime/host/runtimePool';
 import type { MediaType, PluginDefinition, UserVariable } from '@/types';
 
 /** Plugin 运行期依赖（由 PluginManager 装配：源码读取来自 store，用户变量来自 meta） */
 export interface PluginRuntimeDeps {
-    runtime: Pick<RuntimePool, 'register' | 'load' | 'call'>;
+    runtime: Pick<RuntimePool, 'register' | 'load' | 'call' | 'refusalOf'>;
     /** 读源码（按注册表 file 名） */
     readSource(file: string): Promise<string>;
     /** 该插件的用户变量（注入插件 env） */
@@ -36,6 +36,7 @@ const ERROR_REASONS: Partial<
 > = {
     SOURCE_ERROR: 'parseError',
     SOURCE_UNAVAILABLE: 'sourceUnavailable',
+    PLUGIN_SUSPENDED: 'suspended',
 };
 
 export class PluginImpl implements Plugin {
@@ -99,11 +100,14 @@ export class PluginImpl implements Plugin {
     }
 
     get state(): PluginState {
-        return this.#state;
+        return this.errorReason ? 'error' : this.#state;
     }
 
     get errorReason(): PluginErrorReason | undefined {
-        return this.#errorReason;
+        if (this.#errorReason) return this.#errorReason;
+        // 加载成功过的，后来也可能被停用
+        const refusal = this.#deps.runtime.refusalOf(this.platform);
+        return refusal && (ERROR_REASONS[refusal] ?? 'loadFailed');
     }
 
     get definition(): PluginDefinition | undefined {
