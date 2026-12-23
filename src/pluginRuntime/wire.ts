@@ -1,5 +1,14 @@
-/** 消息在通道上的样子（两端入口共用）：JSON + 一块二进制 */
+/** 消息在通道上的样子：JSON + 一块二进制。两端共用，前导编码、宿主解码 */
+import { LIMITS } from './protocol';
+
 import type { RuntimeMessage } from './protocol';
+
+interface EncodedSlot {
+    path: string[];
+    type: string;
+    offset: number;
+    length: number;
+}
 
 /** 二进制拼成一块随 JSON 一起传，JSON 里记路径、类型和区间 */
 function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
@@ -29,4 +38,67 @@ function encode(message: RuntimeMessage): [string, ArrayBuffer?] {
     return [JSON.stringify({ ...message, binaries: slots }), binary.buffer];
 }
 
-export { encode };
+const hasOwn = (target: unknown, key: string): target is object =>
+    typeof target === 'object' &&
+    target !== null &&
+    Object.prototype.hasOwnProperty.call(target, key);
+
+/** 按路径把二进制放回去；路径不可信，只允许改已有的、值为 null 的自有属性 */
+function restoreBinaries(
+    value: unknown,
+    slots: EncodedSlot[],
+    binary: ArrayBuffer,
+): unknown {
+    const root = { value };
+    let end = 0;
+    for (const { path, type, offset, length } of slots) {
+        // 编码时是紧挨着拼的；不核对的话，重叠的区间能撑出许多份拷贝
+        if (offset !== end) throw new TypeError(`bad binary offset: ${offset}`);
+        end += length;
+        // 其余类型（Float32Array 等）宿主用不到，统一给字节；区间越界时这里抛错
+        const bytes = new Uint8Array(binary, offset, length);
+        const keys = ['value', ...path];
+        const last = keys.pop()!;
+        let target: unknown = root;
+        for (const key of keys)
+            target = hasOwn(target, key) ? Reflect.get(target, key) : undefined;
+        if (!hasOwn(target, last) || Reflect.get(target, last) !== null)
+            throw new TypeError(`bad binary path: ${path.join('.')}`);
+        Object.defineProperty(target, last, {
+            value: type === 'ArrayBuffer' ? binary.slice(offset, end) : bytes,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+        });
+    }
+    return root.value;
+}
+
+/** 不抛错：返回值不成样子时换成 resultInvalid，连消息都不是时返回 null */
+function decode(json: string, binary?: ArrayBuffer): RuntimeMessage | null {
+    let message: RuntimeMessage | null;
+    try {
+        message = JSON.parse(json);
+    } catch {
+        return null;
+    }
+    if (typeof message !== 'object' || !message) return null;
+    if (message.t !== 'result') return message;
+    const { cid, value, binaries } = message;
+    // 前导只是粗算，插件也能绕过，这里再核一次
+    if (json.length + (binary?.byteLength ?? 0) > LIMITS.resultBytes * 2)
+        return { t: 'resultInvalid', cid, reason: 'size' };
+    if (!binary) return message;
+    try {
+        const slots = binaries as unknown as EncodedSlot[];
+        return {
+            ...message,
+            value: restoreBinaries(value, slots, binary),
+            binaries: [],
+        };
+    } catch {
+        return { t: 'resultInvalid', cid, reason: 'malformed' };
+    }
+}
+
+export { decode, encode };

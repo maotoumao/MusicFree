@@ -3,6 +3,7 @@ package `fun`.upup.musicfree.pluginrt
 import okhttp3.Cookie
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -34,7 +35,8 @@ internal class RequestHops(private val source: PluginRequest, private val jar: P
         }
         if (headers["user-agent"] == null) headers["User-Agent"] = userAgent
         next = Request.Builder()
-            .url(source.url)
+            // 直接给字符串的话，OkHttp 会把 ws:// 当成 http:// 发出去
+            .url(source.url.toHttpUrl())
             .headers(headers.build())
             .method(source.method, bodyFor(source.method, source.body))
             .build()
@@ -61,6 +63,8 @@ internal class RequestHops(private val source: PluginRequest, private val jar: P
         // 307 / 308 原样重发，其余的除这几个方法外都改成 GET，与 OkHttp 一致
         if (response.code != 307 && response.code != 308 && next.method !in KEEPS_METHOD)
             builder.method("GET", null).removeHeader("Content-Type").removeHeader("Content-Length")
+        // 插件手写的 Host 只属于第一跳的地址
+        if (from.host != to.host || from.port != to.port) builder.removeHeader("Host")
         val sameSite = isSameSite(from, to)
         if (!sameSite) ownCookie = null
         // 从 https 退到 http 时也不带，避免明文发出凭据

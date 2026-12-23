@@ -15,6 +15,7 @@ class PluginRuntimeModule : public facebook::react::TurboModule {
   static constexpr const char* kModuleName = "PluginRuntime";
 
   explicit PluginRuntimeModule(std::shared_ptr<facebook::react::CallInvoker> jsInvoker);
+  ~PluginRuntimeModule() override;
 
  protected:
   facebook::jsi::Value create(facebook::jsi::Runtime& rt, const facebook::jsi::PropNameID& name) override;

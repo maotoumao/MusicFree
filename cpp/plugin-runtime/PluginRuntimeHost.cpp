@@ -42,9 +42,9 @@ std::shared_ptr<PluginRuntime> PluginRuntimeHost::take(int rt) {
 
 void PluginRuntimeHost::close(int rt) {
   auto runtime = take(rt);
-  if (!runtime) return;
+  // 出故障后已经摘掉的也要撤：授权可能是故障之后才到的
   http_->revokeRuntime(rt);
-  runtime->abandon();
+  if (runtime) runtime->abandon();
 }
 
 size_t PluginRuntimeHost::heapBytes() {

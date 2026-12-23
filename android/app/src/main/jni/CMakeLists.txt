@@ -6,7 +6,6 @@ include(${REACT_ANDROID_DIR}/cmake-utils/ReactNative-application.cmake)
 
 set(PLUGIN_RUNTIME_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../cpp/plugin-runtime)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-        PluginRuntimeAndroid.cpp
         ${PLUGIN_RUNTIME_DIR}/PluginRuntime.cpp
         ${PLUGIN_RUNTIME_DIR}/PluginRuntimeHost.cpp
         ${PLUGIN_RUNTIME_DIR}/PluginRuntimeModule.cpp

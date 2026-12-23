@@ -24,7 +24,7 @@ export interface PluginRuntimeLimits {
 export type PluginRuntimeFault = 'start' | 'load' | 'cpu' | 'stalled';
 
 export interface Spec extends TurboModule {
-    /** 全局只有一对接收方，在主 JS 线程调用；onFault 之后这个 rt 已销毁，不会再有消息 */
+    /** 全局只有一对接收方，在主 JS 线程调用；onFault / close 之后，已在途的消息仍可能到，由上层按 rt 丢弃 */
     setListener(
         onMessage: (
             rt: number,
@@ -57,7 +57,7 @@ export interface Spec extends TurboModule {
     revokeNetwork(rt: number, pid: number, igen: number): void;
     /** 卸载插件时删除它的 Cookie */
     clearCookies(pluginId: string): void;
-    /** 全部插件运行时占用的堆，字节 */
+    /** 全部插件运行时占用的堆，字节；采样值，最多每秒更新一次 */
     heapBytes(): number;
 }
 

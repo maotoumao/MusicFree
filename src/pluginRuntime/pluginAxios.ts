@@ -17,6 +17,8 @@ function createPluginAxios(
     adapter: BridgeAdapter,
 ): AxiosStatic {
     const prepare = (config: InternalAxiosRequestConfig) => {
+        // 插件的拦截器常把 headers 换成普通对象
+        config.headers = base.AxiosHeaders.from(config.headers);
         // 手写了 Cookie 又没指定时不用 jar；自定义 adapter 也看得到
         const cookie = config.headers.get('cookie');
         if (config.withCredentials === undefined && (cookie ?? false) !== false)

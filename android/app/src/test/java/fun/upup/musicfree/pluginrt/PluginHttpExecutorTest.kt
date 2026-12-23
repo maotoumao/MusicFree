@@ -138,7 +138,7 @@ class PluginHttpExecutorTest {
     fun `失败都是 ERR_NETWORK，真实原因在 cause`() {
         val closed = ServerSocket(0).use { it.localPort }
         val http = executor()
-        for (url in listOf("http://127.0.0.1:$closed", "ftp://a", "file:///etc/hosts", "不是地址", "http://no-such-host.invalid")) {
+        for (url in listOf("http://127.0.0.1:$closed", "ftp://a", "ws://127.0.0.1:$closed", "file:///etc/hosts", "不是地址", "http://no-such-host.invalid")) {
             http.send(url)
             val e = failure()
             assertEquals(url, listOf("ERR_NETWORK", "Network Error"), listOf(e.code, e.message))
@@ -172,6 +172,17 @@ class PluginHttpExecutorTest {
     }
 
     @Test
+    fun `排过队的请求也不超过从提交算起的硬顶`(): Unit = TestServer { _, out -> Thread.sleep(600); out.reply() }.use { server ->
+        val start = System.nanoTime()
+        val http = executor(hardLimitMs = 900)
+        repeat(6) { http.send(server.url, timeoutMs = 800) }
+        repeat(5) { response() }
+        // 第 6 个 600 ms 时才轮到，只剩 300 ms
+        assertEquals("ERR_NETWORK", failure().code)
+        assertTrue((System.nanoTime() - start) / 1e6 < 1150)
+    }
+
+    @Test
     fun `重定向：次数、方法、凭据`() {
         lateinit var other: TestServer
         TestServer { q, out ->
@@ -188,7 +199,7 @@ class PluginHttpExecutorTest {
                 val http = executor()
                 fun go(path: String, max: Int? = null, method: String = "GET") {
                     server.received.clear()
-                    http.send(server.url + path, method, mapOf("cookie" to "k=v", "authorization" to "t", "content-type" to "c"), if (method == "GET") null else "b".toByteArray(), maxRedirects = max)
+                    http.send(server.url + path, method, mapOf("cookie" to "k=v", "authorization" to "t", "content-type" to "c", "host" to "own"), if (method == "GET") null else "b".toByteArray(), maxRedirects = max)
                 }
                 go("/n3"); response().let { r -> assertEquals(listOf("end", "${server.url}/n0"), listOf(r.text, r.finalUrl)) }
                 go("/n3", 0); assertEquals(302, response().status)
@@ -204,6 +215,7 @@ class PluginHttpExecutorTest {
                 // 跨站后手写的凭据去掉，跳回来也不再带
                 go("/cross"); response()
                 for (q in listOf(other.received.last(), server.received.last())) assertEquals(listOf(null, null), listOf(q.headers["cookie"], q.headers["authorization"]))
+                assertEquals(listOf("own", "localhost:${other.port}"), listOf(server.received.first(), other.received.last()).map { q -> q.headers["host"] })
             }
         }
     }

@@ -275,7 +275,11 @@ void PluginRuntime::installNatives() {
   });
   // (arrayBuffer, offset, length)
   define("fillRandom", 3, [](jsi::Runtime& rt, const jsi::Value* args, size_t) {
-    auto buffer = args[0].asObject(rt).getArrayBuffer(rt);
+    // 插件能改 TypedArray 原型上的 buffer 等访问器，传来的不一定真是 ArrayBuffer；
+    // getArrayBuffer 在 release 下不检查类型，会把普通对象的属性当成地址去写
+    auto object = args[0].asObject(rt);
+    if (!object.isArrayBuffer(rt)) throw jsi::JSError(rt, "fillRandom: not an ArrayBuffer");
+    auto buffer = object.getArrayBuffer(rt);
     double offset = args[1].asNumber(), length = args[2].asNumber();
     if (!(offset >= 0 && length >= 0 && offset + length <= static_cast<double>(buffer.size(rt))))
       throw jsi::JSError(rt, "fillRandom: out of range");
@@ -336,7 +340,7 @@ void PluginRuntime::deliver(const Inbound& message) {
     } else if (message.isText) {
       onMessage_->call(rt, json, jsi::String::createFromUtf8(rt, message.body->data(), message.body->size()));
     } else {
-      onMessage_->call(rt, json, jsi::ArrayBuffer(rt, std::make_shared<SharedBytes>(message.body)));
+      onMessage_->call(rt, json, shareBytes(rt, message.body));
     }
   });
 }

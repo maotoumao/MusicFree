@@ -62,7 +62,8 @@ internal class PluginCookies(
                 // 已过期 = 服务器要求删除
                 if (cookie.expiresAt > now) cookies.add(cookie)
             }
-            while (cookies.size > MAX_COOKIES) cookies.removeAt(0)
+            cookies.removeAll { it.expiresAt <= now }
+            while (cookies.size > MAX_COOKIES) persistent = cookies.removeAt(0).persistent || persistent
             if (persistent && pendingSave == null)
                 pendingSave = scheduler.schedule(::save, saveDelayMs, TimeUnit.MILLISECONDS)
         }

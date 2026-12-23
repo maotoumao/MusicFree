@@ -45,7 +45,7 @@ class PluginRuntimeModule::Listener : public HostListener, public std::enable_sh
           from.pid,
           from.igen,
           jsi::String::createFromUtf8(runtime, json),
-          binary ? jsi::Value(runtime, jsi::ArrayBuffer(runtime, std::make_shared<SharedBytes>(binary)))
+          binary ? jsi::Value(runtime, shareBytes(runtime, binary))
                  : jsi::Value::undefined());
     });
   }
@@ -77,6 +77,12 @@ PluginRuntimeModule::PluginRuntimeModule(std::shared_ptr<CallInvoker> jsInvoker)
     : TurboModule(kModuleName, jsInvoker),
       listener_(std::make_shared<Listener>(jsInvoker)),
       host_(PluginRuntimeHost::create(listener_)) {}
+
+// 主运行时销毁前先放掉 JS 函数：插件线程可能还拿着 listener_，轮到它释放时主运行时已经没了
+PluginRuntimeModule::~PluginRuntimeModule() {
+  listener_->message.reset();
+  listener_->fault.reset();
+}
 
 jsi::Value PluginRuntimeModule::create(jsi::Runtime& rt, const jsi::PropNameID& propName) {
   auto name = propName.utf8(rt);

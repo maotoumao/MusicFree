@@ -59,6 +59,19 @@
             h.init();
         },
 
+        'console 限频，死循环里打日志撑不爆宿主': async t => {
+            const m = h.load(
+                plugin(
+                    'search(){for(var i=0;i<5000;i++)console.error(i);return 1}',
+                ),
+            );
+            const from = h.messages.length;
+            t.equal((await h.call(m, 'search')).value, 1);
+            const logs = h.messages.slice(from).filter(x => x.t === 'log');
+            t.equal(logs.length <= 200, true);
+            await h.tick(1000);
+        },
+
         'console 遇到巨大或抛错的参数只写类型，不拖慢': async t => {
             const m = h.load(
                 plugin(

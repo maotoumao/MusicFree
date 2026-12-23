@@ -221,6 +221,20 @@
                 1,
             );
         },
+        '[网络] 拦截器把 headers 换成普通对象也照常发出': async t => {
+            const m = load(
+                "search(){return axios.get('http://a').then(r=>r.data)}",
+                AXIOS +
+                    "axios.interceptors.request.use(c=>{c.headers={...c.headers,'X-I':'1',Cookie:'a=1'};return c});",
+            );
+            const [r] = await h.request(m, 'search');
+            t.equal(
+                [r.headers['x-i'], r.headers.cookie, r.withCredentials],
+                ['1', 'a=1', false],
+            );
+            await h.reply(r, { body: '3' });
+            t.equal(h.result().value, 3);
+        },
         '[网络] 并发请求按插件归属，互不串': async t => {
             const code =
                 "search(q){return Promise.all([1,2].map(i=>axios.get('http://a/'+q+i))).then(rs=>rs.map(r=>r.data))}";

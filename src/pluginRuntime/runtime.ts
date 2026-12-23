@@ -107,11 +107,22 @@ function createRuntime(port: HostPort, libs: RuntimeLibs): PluginRuntime {
             log(owner, 'error', [stack ?? message]);
         }
     };
+    let logWindow = 0;
+    let logCount = 0;
+    /** 限频：死循环里打日志时，宿主来不及处理的消息会先把 App 的内存占满 */
     const log = (
         owner: InstanceId,
         level: Extract<RuntimeMessage, { t: 'log' }>['level'],
         args: string[],
-    ) => port.post(owner, { t: 'log', level, args });
+    ) => {
+        const now = port.now();
+        if (now - logWindow >= 1000) {
+            logWindow = now;
+            logCount = 0;
+        }
+        if (++logCount <= LIMITS.logsPerSecond)
+            port.post(owner, { t: 'log', level, args });
+    };
 
     const timers = createTimers(port, enter);
     const client = createNetClient(port, enter);

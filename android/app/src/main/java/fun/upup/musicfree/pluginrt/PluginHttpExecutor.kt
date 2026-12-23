@@ -114,9 +114,8 @@ internal class PluginHttpExecutor(
         val pluginId = grants[from] ?: return
         val task = Task(from, rid, request, pluginId)
         tasks[Key(from.rt, rid)] = task
-        task.start()
         // 登记期间可能刚好被撤销
-        if (!grants.containsKey(from)) task.drop()
+        if (grants.containsKey(from)) task.start() else task.drop()
     }
 
     fun abort(from: InstanceKey, rid: Int) {
@@ -136,6 +135,7 @@ internal class PluginHttpExecutor(
     ) : Callback {
         private val lease = budget.Lease()
         private val begun = AtomicBoolean()
+        private val submittedAt = System.nanoTime()
         /** 已给过回应，或插件已不要了 */
         private val settled = AtomicBoolean()
         private lateinit var hops: RequestHops
@@ -160,8 +160,9 @@ internal class PluginHttpExecutor(
 
         /** 轮到执行时才开始算插件自己的时限，同主机排队的时间不算 */
         fun begin() {
-            if (request.timeoutMs in 1 until hardLimitMs && begun.compareAndSet(false, true))
-                expireAfter(request.timeoutMs)
+            if (!begun.compareAndSet(false, true)) return
+            val left = hardLimitMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - submittedAt)
+            if (request.timeoutMs in 1 until left) expireAfter(request.timeoutMs)
         }
 
         fun cancel() {
@@ -217,6 +218,8 @@ internal class PluginHttpExecutor(
         override fun onFailure(call: Call, e: IOException) = fail(e)
 
         override fun onResponse(call: Call, response: Response) {
+            // 刚好被撤销或取消：不再往 Cookie 罐里写
+            if (synchronized(this) { released }) return response.close()
             try {
                 val redirected = response.use { hops.advance(it).also { follow -> if (!follow) deliver(response) } }
                 if (redirected) enqueue()

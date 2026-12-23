@@ -91,7 +91,7 @@ interface WireError {
     stack?: string;
 }
 
-type PlainFailure = 'getter' | 'cycle' | 'size' | 'depth';
+type PlainFailure = 'getter' | 'cycle' | 'size' | 'depth' | 'malformed';
 type StorageScope = 'local' | 'session';
 type LogLevel = 'log' | 'info' | 'debug' | 'warn' | 'error';
 
@@ -152,6 +152,8 @@ const LIMITS = Object.freeze({
     sessionBytes: 1024 * 1024,
     /** 单个日志参数、错误信息的字符数 */
     logChars: 8192,
+    /** 每个运行时每秒最多几条日志，超出的丢弃 */
+    logsPerSecond: 200,
 });
 
 export { LIMITS, RUNTIME_ID };

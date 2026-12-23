@@ -167,12 +167,12 @@ module.exports = {
         },
         {
             name: 'plugin-runtime-protocol-only',
-            comment: '外部只可引用 pluginRuntime 的协议定义，不碰前导实现',
+            comment: '外部只可引用 pluginRuntime 的协议定义和消息编解码，不碰前导实现',
             severity: 'error',
             from: { pathNot: '^src/pluginRuntime/' },
             to: {
                 path: '^src/pluginRuntime/',
-                pathNot: '^src/pluginRuntime/protocol\\.ts$',
+                pathNot: '^src/pluginRuntime/(protocol|wire)\\.ts$',
             },
         },
         {
