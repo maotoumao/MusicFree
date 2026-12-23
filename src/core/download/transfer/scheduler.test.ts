@@ -356,6 +356,31 @@ describe('入队', () => {
         expect(mockStart).toHaveBeenCalledTimes(1);
     });
 
+    it('升级时插件只给得出不比本地高的音质，不下载、不动已有文件', async () => {
+        const download = await started(
+            makeDeps({
+                config: { 'basic.defaultDownloadQuality': 'super' },
+                downloadedQuality: 'high',
+                plugin: {
+                    platform: 'demo',
+                    methods: {
+                        getMediaSource: async () => ({
+                            url: 'https://a.test/std.mp3',
+                            quality: 'standard',
+                        }),
+                    },
+                },
+            }),
+        );
+
+        expect(download.enqueue([itemOf('1')])).toBe(1);
+        await flush();
+        expect(mockStart).not.toHaveBeenCalled();
+        expect(mockQueue.get(mediaKeyOf('1'))?.failure).toBe(
+            'sourceUnavailable',
+        );
+    });
+
     it('本地已有更高音质则跳过（调低默认档不该静默降级）', async () => {
         const download = await started(
             makeDeps({

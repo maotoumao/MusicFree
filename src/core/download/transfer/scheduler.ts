@@ -692,6 +692,7 @@ export class Scheduler {
             record.item,
             record.requestedQuality,
             this.#config.get('basic.downloadQualityOrder') ?? 'asc',
+            this.#ownedQuality(record.item),
         ] as const;
         const pluginSource = plugin
             ? await withTimeout(
@@ -699,9 +700,7 @@ export class Scheduler {
                   RESOLVE_TIMEOUT_MS,
               ).catch(() => null)
             : null;
-        const source =
-            pluginSource ??
-            resolveEmbeddedSource(...wanted, this.#ownedQuality(record.item));
+        const source = pluginSource ?? resolveEmbeddedSource(...wanted);
         // 解析可能耗时数十秒，期间用户完全可能暂停或取消——那些命令不走本歌的串行锁
         // （否则一次卡住的解析会让所有按钮失灵）。拿解析前的旧快照往下走会把任务复活，
         // 故此处重读：状态变了或已被取消后重新入队（入队时间不同）都就此打住

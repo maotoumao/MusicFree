@@ -107,6 +107,22 @@ describe('resolveDownloadSource', () => {
         expect(r?.url).toBe('https://x/a.mp3');
     });
 
+    it('已有下载好的文件时只问更高的音质，插件给了更低的也不要', async () => {
+        const asked: QualityKey[] = [];
+        const plugin = mkPlugin(async (_m, q) => {
+            asked.push(q);
+            return { url: 'https://x/a.mp3', quality: 'standard' };
+        });
+        const resolve = (owned: QualityKey) =>
+            resolveDownloadSource(plugin, music, 'super', 'desc', owned);
+
+        await expect(resolve('high')).resolves.toBeNull();
+        expect(asked).toEqual(['super']);
+        await expect(resolve('low')).resolves.toMatchObject({
+            resolvedQuality: 'standard',
+        });
+    });
+
     it('并入 userAgent 到 headers', async () => {
         const plugin = mkPlugin(async () => ({
             url: 'https://x/a.mp3',
@@ -145,6 +161,16 @@ describe('resolveEmbeddedSource', () => {
                 'asc',
             ),
         ).toMatchObject({ resolvedQuality: 'standard' });
+    });
+
+    it('地址里有残缺字符时跳过，继续找下一条', () => {
+        const song = songWith({
+            source: { standard: { url: 'https://a.test/\ud800.mp3' } },
+            url: 'https://a.test/top.mp3',
+        });
+        expect(resolveEmbeddedSource(song, 'standard', 'asc')?.url).toBe(
+            'https://a.test/top.mp3',
+        );
     });
 
     it('流媒体和非 http(s) 地址不能下载；什么都没有返回 null', () => {

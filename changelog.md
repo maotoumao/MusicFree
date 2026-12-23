@@ -22,6 +22,10 @@
 - 歌曲自带下载地址时，插件取不到地址也能下载
 - 安装插件不再检查适用的 App 版本
 
+### 修复
+
+- 修复批量下载更高音质时，已有歌曲可能被换成更低音质的问题
+
 ### 安全
 
 - 插件不能再读写 MusicFree 自身的数据或调用内部功能
@@ -54,6 +58,10 @@
 - Recommended playlists now start with a Default category from the plugin
 - Songs with their own download link can be downloaded even if the plugin returns none
 - Plugins can be installed regardless of the app version they declare
+
+### Fixed
+
+- Batch downloads at a higher quality could replace an existing song with a lower-quality file
 
 ### Security
 
