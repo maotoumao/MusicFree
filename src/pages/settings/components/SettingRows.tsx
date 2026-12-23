@@ -223,8 +223,12 @@ export function ActionRow({
             subtitle={subtitleOf(description)}
             trailing={
                 value === undefined ? undefined : (
-                    // 单行截断：预设名来自设备，OEM 可能给很长的名字，换行会把 dense 行撑变形
-                    <Text color="textSecondary" numberOfLines={1}>
+                    // 与选项行一致：放不下时换到第二行，再长才截断（音效包的预设名可能很长）
+                    <Text
+                        color="textSecondary"
+                        numberOfLines={2}
+                        style={styles.value}
+                    >
                         {value}
                     </Text>
                 )

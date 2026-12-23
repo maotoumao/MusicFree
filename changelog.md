@@ -6,9 +6,17 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 支持在音效设置里调高音量（仅 Android）（#780）
+
 ### 变更
 
 - 优化了关闭移动网络播放后的提示，可以直接跳到设置开启（#784）
+
+### Added
+
+- You can now boost the volume in Sound Effects (Android only) (#780)
 
 ### Changed
 

@@ -1,9 +1,9 @@
 /**
- * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 已安装包）的业务属主
- * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」组出关态链（只有共用余量 −3 dB）即关闭；拖动走 fxSetParam，松手才落库并整链同步（见 EngineSync）
+ * 音效模块：用户选择（均衡器 / 音效 + 旋钮 / 音量提升 / 已安装包）的业务属主
+ * 选择 → composeChain（派生成 chainAtom）→ 原生 fxSetChain；不设总开关：「原声」+「无」+ 音量提升 0 组出关态链（只有共用余量 −3 dB）即关闭；拖动走 fxSetParam（音量提升每格换整链），松手才落库并整链同步（见 EngineSync）
  * config 是持久化真相源，atoms 是反应式镜像（读写见 SelectionStore）；外部改了这些键（备份恢复）时重新读回
  * 只在 Android 提供（iOS 无原生实现，available 为 false）；引擎不可用（未授权 / 缺库）时选择照常落库，只是不发链
- *（冷启动先推的那一条关态链会被原生拒绝，等同一次探测）
+ *（冷启动先推的那一条关态链（有音量提升时带上它）会被原生拒绝，等同一次探测）
  * 导入 / 删包见 ImportFlow
  */
 import { os } from '@/infra/device';
@@ -20,7 +20,7 @@ import {
 import { PackImporter } from './pack/importer';
 import { PackStore } from './pack/packStore';
 import { customEq, reconcileSelection, SelectionStore } from './selection';
-import { effectOffChain } from './spec/compose';
+import { flatChain, normalizeVolumeBoost } from './spec/compose';
 import { GRAPHIC_EQ } from './spec/limits';
 import { builtinEqCurve } from './spec/presets';
 import {
@@ -32,6 +32,7 @@ import {
     engineStatusAtom,
     eqStateAtom,
     installedPacksAtom,
+    volumeBoostAtom,
 } from './store';
 
 import type { EffectChain, EffectPreset } from './spec/types';
@@ -105,8 +106,8 @@ class AudioEffect implements IAudioEffect {
         }
         atomStore.set(availableAtom, true);
         this.#selection.subscribe(() => this.#onExternalChange());
-        // 先推关态链（共用余量 −3 dB），免得自动续播开头一段按原音量出声；开着音效的随后由完整链接替
-        this.#engine.push(effectOffChain());
+        // 先推不含均衡、音效的链（共用余量 −3 dB，加上音量提升），免得自动续播开头一段音量不对；开着音效的随后由完整链接替
+        this.#engine.push(flatChain(atomStore.get(volumeBoostAtom)));
         // 异步部分：包索引与引擎探测并行；重建索引（少见）时才等引擎能力
         const builtins = this.#loadBuiltins();
         const packs = this.#packs
@@ -269,6 +270,24 @@ class AudioEffect implements IAudioEffect {
         this.#afterEdit(commit);
     }
 
+    // —— 音量提升 ——
+
+    previewVolumeBoost(db: number): void {
+        this.#editVolumeBoost(db, false);
+    }
+
+    commitVolumeBoost(db: number): void {
+        this.#editVolumeBoost(db, true);
+    }
+
+    #editVolumeBoost(db: number, commit: boolean): void {
+        if (!this.#available() || !Number.isFinite(db)) {
+            return;
+        }
+        atomStore.set(volumeBoostAtom, normalizeVolumeBoost(db));
+        this.#afterEdit(commit);
+    }
+
     // —— 导入 / 导出 / 删除 ——
 
     prepareImport(
@@ -370,7 +389,7 @@ class AudioEffect implements IAudioEffect {
         this.#push();
     }
 
-    /** 拖动中只发参数差；松手落库并整链同步（增益余量等随之落定） */
+    /** 拖动中结构不变只发参数差、变了换整链；松手落库并整链同步（增益余量等随之落定） */
     #afterEdit(commit: boolean, eqExplicit = false): void {
         if (commit) {
             this.#commit(eqExplicit);
@@ -421,9 +440,10 @@ export {
     useInstalledPacks,
     useKnobValue,
     usePendingImport,
+    useVolumeBoost,
 } from './hooks';
 export { FLAT_EQ_PRESET_ID } from './catalog';
-export { GRAPHIC_EQ } from './spec/limits';
+export { GRAPHIC_EQ, VOLUME_BOOST } from './spec/limits';
 export { frequencyGrid } from './spec/response';
 export type {
     AudioEffectStats,

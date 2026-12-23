@@ -503,8 +503,12 @@
     },
     "currentEffectBar": {
         "noneTitle": "No added effects",
-        "noneHint": "Only the equalizer is applied.",
         "adjust": "Adjust"
+    },
+    "volumeBoostRow": {
+        "title": "Volume Boost",
+        "hint": "Quiet songs get louder. Loud ones barely change.",
+        "summary": "Vol {value}"
     },
     "audioEffectQuickPanel": {
         "equalizer": "Equalizer",

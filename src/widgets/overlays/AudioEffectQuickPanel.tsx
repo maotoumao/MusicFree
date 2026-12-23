@@ -1,7 +1,7 @@
 /**
- * 音效快捷面板（播放页入口）：标题；「均衡器」「音效」两行显示当前选择，点了在上面叠开选择面板；
+ * 音效快捷面板（播放页入口）：标题；「均衡器」「音效」两行显示当前选择，点了在上面叠开选择面板；「音量提升」直接在这里拖；
  * 最后是「打开调音台」进音效设置页
- * 没有总开关：均衡选「原声」、音效选「无」即关闭
+ * 没有总开关：均衡选「原声」、音效选「无」、音量提升归 0 即关闭
  * 引擎不是 ready（未授权 / 缺组件 / 探测中）时入口不弹这个面板、直接进页面，由页面解释（见 useOpenAudioEffect）
  * 面板渲染在 OverlayHost 里（导航树之外），跳页走 navigationRef
  */
@@ -24,6 +24,7 @@ import { useT } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
 import { effectIconOf } from '@/widgets/audioEffect/effectIcon';
 import { EqMiniCurve } from '@/widgets/audioEffect/EqMiniCurve';
+import { VolumeBoostRow } from '@/widgets/audioEffect/VolumeBoostRow';
 import { CastLatencyNotice } from '@/widgets/cast/CastLatencyNotice';
 import { usePresetLabel } from '@/widgets/hooks/usePresetLabel';
 import { showEffectPickerPanel } from '@/widgets/overlays/EffectPickerPanel';
@@ -104,6 +105,7 @@ function QuickRow({
 
 function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
     const t = useT();
+    const colors = useColors();
     const presetLabel = usePresetLabel();
     const eqPresetId = useEqPresetId();
     const eqPresets = useEqPresets();
@@ -172,6 +174,9 @@ function AudioEffectQuickPanelView({ close }: OverlayProps<void, void>) {
                     showEffectPickerPanel({ onManagePacks: managePacks })
                 }
             />
+            <VolumeBoostRow
+                style={{ ...styles.boost, borderTopColor: colors.border }}
+            />
             <View style={styles.footer}>
                 <Button
                     variant="filled"
@@ -227,6 +232,11 @@ const styles = StyleSheet.create({
     value: {
         flex: 1,
         textAlign: 'right',
+    },
+    boost: {
+        borderTopWidth: borderWidth.hairline,
+        paddingHorizontal: layout.screenGutter,
+        paddingTop: space.lg,
     },
     footer: {
         paddingHorizontal: layout.screenGutter,

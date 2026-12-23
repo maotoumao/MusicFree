@@ -1,6 +1,6 @@
 /**
  * 当前音效条：左边名称 + 旋钮读数（「宽度 50% · 空间感 45%」），右边「调节」按钮；点整条或按钮打开调节面板
- * 选「无」时只显示「无附加音效」和一句说明，没有按钮
+ * 选「无」时只显示「无附加音效」，没有按钮
  * 没有旋钮的音效，读数位置改放一句描述
  */
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -36,9 +36,6 @@ function CurrentEffectBar() {
                 <View style={styles.copy}>
                     <Text size="lg" weight="bold" numberOfLines={1}>
                         {t('currentEffectBar.noneTitle')}
-                    </Text>
-                    <Text size="sm" color="textSecondary" numberOfLines={2}>
-                        {t('currentEffectBar.noneHint')}
                     </Text>
                 </View>
             </View>

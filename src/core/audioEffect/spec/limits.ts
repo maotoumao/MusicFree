@@ -193,6 +193,9 @@ const GRAPHIC_EQ = {
     maxGain: 12,
 } as const;
 
+/** 「音量提升」的取值（dB）：再高对本来就响的歌几乎没有增益，只会让限幅器压得更狠 */
+const VOLUME_BOOST = { min: 0, max: 6, step: 1 } as const;
+
 /** 链尾固定限幅器 */
 const TAIL_LIMITER = { ceiling: -1, release: 100 } as const;
 
@@ -229,5 +232,6 @@ export {
     SUPPORTED_PACK_FORMAT,
     TAIL_LIMITER,
     TEXT_MAX,
+    VOLUME_BOOST,
 };
 export type { ParamRange };

@@ -18,9 +18,17 @@ const BUILTINS = new Map<string, EffectPreset>(
         .map(p => [p.id, p]),
 );
 
-function chainWith(gains: number[], effectId?: string): EffectChain {
+function chainWith(
+    gains: number[],
+    effectId?: string,
+    volumeBoostDb?: number,
+): EffectChain {
     return composeChain(
-        { eq: { gains }, effect: effectId ? { presetId: effectId } : {} },
+        {
+            eq: { gains },
+            effect: effectId ? { presetId: effectId } : {},
+            volumeBoostDb,
+        },
         id => BUILTINS.get(id),
     );
 }
@@ -130,4 +138,22 @@ describe('EngineSync：新链不被积压的 _headroom 参数改写', () => {
         expect(engine.chain.nodes[0]).toEqual(targetHeadroom);
         expect(engine.chain).toEqual(target);
     });
+
+    it.each([
+        ['原声', Array(10).fill(0)],
+        ['开着均衡', [0, 0, 0, -12, 0, 0, 0, 0, 0, 0]],
+    ])(
+        '音量提升（%s）：暂停中调高 → 归 0 → 调低，恢复后停在最后那格',
+        async (_name, gains) => {
+            const { engine, sync } = setup();
+            sync.push(chainWith(gains, undefined, 2));
+            await sync.idle();
+            for (const boost of [6, 0, 1]) {
+                sync.preview(chainWith(gains, undefined, boost));
+                await sync.idle();
+            }
+            engine.resume();
+            expect(engine.chain).toEqual(chainWith(gains, undefined, 1));
+        },
+    );
 });
