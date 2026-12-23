@@ -136,6 +136,12 @@ class NativeFloatingLyricModule(reactContext: ReactApplicationContext) :
             } else {
                 DEFAULT_POSITION_Y
             },
+            positionX = if (map.hasKey("positionX")) {
+                map.getDouble("positionX").toFloat()
+            } else {
+                DEFAULT_POSITION_X
+            },
+            textShadow = !map.hasKey("textShadow") || map.getBoolean("textShadow"),
             labels = parseLabels(map.getMap("labels")),
         )
 
@@ -182,5 +188,6 @@ class NativeFloatingLyricModule(reactContext: ReactApplicationContext) :
         private const val DEFAULT_TEXT_COLOR = "#FFFFFF"
         private const val DEFAULT_BACKGROUND_OPACITY = 0.55
         private const val DEFAULT_POSITION_Y = 0.18f
+        private const val DEFAULT_POSITION_X = 0.5f
     }
 }

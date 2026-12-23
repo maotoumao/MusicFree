@@ -87,6 +87,9 @@ interface FloatingLyricContent {
     /** 归一化锚点的基准高度：可移动范围 = 安全区高 − 它 */
     fun anchorHeight(): Int
 
+    /** 与内容同高、会挡住它的挖孔（null = 没有）；只有压在状态栏一带的形态需要避让 */
+    fun setCutout(cutout: CutoutRange?, windowWidth: Int) {}
+
     // —— 以下只有可交互形态才有意义，纯展示形态不实现 ——
 
     fun setPlaying(playing: Boolean) {}

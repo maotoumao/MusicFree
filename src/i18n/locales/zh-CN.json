@@ -321,9 +321,11 @@
             "bottom": "底部"
         },
         "positionFine": "纵向微调",
+        "positionX": "横向位置",
         "fontSize": "字号",
         "textColor": "文字颜色",
-        "backgroundOpacity": "背景透明度"
+        "backgroundOpacity": "背景透明度",
+        "textShadow": "文字阴影"
     },
     "playbackNotification": {
         "favorite": "收藏",

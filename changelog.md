@@ -8,6 +8,9 @@
 
 ### 新增
 
+- 支持关闭状态栏歌词的文字阴影（#783）
+- 支持调整状态栏歌词的横向位置（#783）
+- 支持状态栏歌词自动避开前置摄像头挖孔（#783）
 - 支持在音效设置里调高音量（仅 Android）（#780）
 
 ### 变更
@@ -16,6 +19,9 @@
 
 ### Added
 
+- Option to turn off the text shadow for status bar lyrics (#783)
+- Adjustable horizontal position for status bar lyrics (#783)
+- Status bar lyrics now skip around the front camera cutout (#783)
 - You can now boost the volume in Sound Effects (Android only) (#780)
 
 ### Changed

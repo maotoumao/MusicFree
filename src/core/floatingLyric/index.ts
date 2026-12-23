@@ -34,6 +34,8 @@ const FLOATING_LYRIC_KEYS = [
     'floatingLyric.statusBar.fontSize',
     'floatingLyric.statusBar.backgroundOpacity',
     'floatingLyric.statusBar.positionY',
+    'floatingLyric.statusBar.positionX',
+    'floatingLyric.statusBar.textShadow',
     'lyric.showTranslation',
 ] as const satisfies readonly ConfigKey[];
 
@@ -496,6 +498,8 @@ export class FloatingLyric implements IFloatingLyric {
             positionY: statusBar
                 ? c.get('floatingLyric.statusBar.positionY') ?? 0
                 : c.get('floatingLyric.desktop.positionY') ?? 0.18,
+            positionX: c.get('floatingLyric.statusBar.positionX') ?? 0.5,
+            textShadow: c.get('floatingLyric.statusBar.textShadow') ?? true,
             labels: this.#labels,
         };
     }

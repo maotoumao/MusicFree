@@ -75,7 +75,10 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 /** 每个用例建的实例：用例结束时 dispose，免得 AppState 监听串到下一个用例 */
 const instances: FloatingLyric[] = [];
 
-function makeHarness(mode?: 'desktop' | 'statusBar') {
+function makeHarness(
+    mode?: 'desktop' | 'statusBar',
+    settings: Record<string, unknown> = {},
+) {
     let currentCb: ((item: MusicItem | null) => void) | undefined;
     const config = {
         get: (key: string) =>
@@ -83,7 +86,7 @@ function makeHarness(mode?: 'desktop' | 'statusBar') {
                 ? true
                 : key === 'floatingLyric.mode'
                 ? mode
-                : undefined,
+                : settings[key],
         set: jest.fn(),
         subscribe: () => () => undefined,
     } as unknown as IConfig;
@@ -214,5 +217,26 @@ describe('FloatingLyric 前后台', () => {
         await flush();
         expect(native.hide).not.toHaveBeenCalled();
         expect(native.show).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('FloatingLyric 状态栏歌词的横向位置与阴影', () => {
+    it('缺省居中、有阴影', async () => {
+        makeHarness('statusBar').setCurrent(song('t'));
+        await flush();
+        expect(native.show).toHaveBeenCalledWith(
+            expect.objectContaining({ positionX: 0.5, textShadow: true }),
+        );
+    });
+
+    it('按配置下发，0 与 false 不会被缺省值顶掉', async () => {
+        makeHarness('statusBar', {
+            'floatingLyric.statusBar.positionX': 0,
+            'floatingLyric.statusBar.textShadow': false,
+        }).setCurrent(song('t'));
+        await flush();
+        expect(native.show).toHaveBeenCalledWith(
+            expect.objectContaining({ positionX: 0, textShadow: false }),
+        );
     });
 });

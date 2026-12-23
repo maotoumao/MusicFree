@@ -67,6 +67,10 @@ export interface FloatingLyricConfig {
     locked: boolean;
     /** 归一化纵向锚点 0–1 */
     positionY: number;
+    /** 归一化横向位置 0–1，按文字可移动的范围（0.5 = 居中）；仅 statusBar 形态使用 */
+    positionX: number;
+    /** 是否画文字阴影；仅 statusBar 形态使用，桌面歌词卡恒有阴影 */
+    textShadow: boolean;
     /** 浮层内的全部文案（含读屏标签） */
     labels: FloatingLyricLabels;
 }

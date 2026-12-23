@@ -2,7 +2,7 @@
  * 悬浮歌词设置面板：形态 / 显示 / 位置 / 外观
  * 全部即时写 config（core 自动调谐浮层）；关闭沿用通用壳（下滑 / 遮罩 / 返回），不回滚——非事务表单
  * 按形态换内容：状态栏条才有位置项（桌面歌词卡靠拖动定位），锁定行两形态都在——状态栏条恒锁定且禁用
- * 预览按真实形态呈现，状态栏条连纵向位置一起还原
+ * 预览按真实形态呈现，状态栏条连位置一起还原
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -13,11 +13,9 @@ import {
     View,
 } from 'react-native';
 
-import { useSliderPreview } from '@/components/hooks/useSliderPreview';
 import { definePanel } from '@/components/overlay';
 import { ListItem } from '@/components/ui/ListItem';
 import { Section } from '@/components/ui/Section';
-import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
 import { Text } from '@/components/ui/Text';
 import { config, useConfig } from '@/core/config';
@@ -37,6 +35,10 @@ import {
 } from '@/design';
 import { useT } from '@/i18n';
 import { showColorPickerPanel } from '@/widgets/overlays/ColorPickerPanel';
+import {
+    SliderRow,
+    SwitchRow,
+} from '@/widgets/overlays/FloatingLyricSettingRows';
 
 import type { FloatingLyricMode } from '@/types';
 
@@ -119,53 +121,6 @@ function SegmentedRow({
     );
 }
 
-/**
- * 标签 + 实时数值 + 滑杆的一行
- *
- * 单独成组件而不是内联进面板：拖动中每帧要刷新数值，挂在面板上会把整张表连预览一起重渲
- */
-function SliderRow({
-    label,
-    value,
-    min,
-    max,
-    step,
-    format,
-    onChangeEnd,
-}: {
-    label: string;
-    value: number;
-    min: number;
-    max: number;
-    step: number;
-    /** 值 → 展示文案；拖动中喂的是手势值，故不能在外面提前算好 */
-    format: (value: number) => string;
-    onChangeEnd: (value: number) => void;
-}) {
-    const preview = useSliderPreview(value, { onChangeEnd });
-    return (
-        <View style={styles.row}>
-            <Text style={styles.label}>{label}</Text>
-            <Text size="sm" color="textSecondary">
-                {format(preview.displayValue)}
-            </Text>
-            <Slider
-                style={styles.slider}
-                value={value}
-                min={min}
-                max={max}
-                step={step}
-                onChange={preview.onChange}
-                onChangeEnd={preview.onChangeEnd}
-                onChangeCancel={preview.onChangeCancel}
-                accessibilityLabel={label}
-                // 朗读已提交值而非拖动值：读屏用的是加减档（只走 onChangeEnd）
-                accessibilityValueText={format(value)}
-            />
-        </View>
-    );
-}
-
 function FloatingLyricSettingsPanelView() {
     const t = useT();
     const colors = useColors();
@@ -193,6 +148,9 @@ function FloatingLyricSettingsPanelView() {
     const backgroundOpacity = statusBar ? statusBarOpacity : desktopOpacity;
     const locked = useConfig('floatingLyric.desktop.locked') ?? false;
     const positionY = useConfig('floatingLyric.statusBar.positionY') ?? 0;
+    const positionX = useConfig('floatingLyric.statusBar.positionX') ?? 0.5;
+    const textShadow =
+        (useConfig('floatingLyric.statusBar.textShadow') ?? true) || !statusBar;
 
     // 状态栏条恒 1 行只显示原文；卡片恒 2 行，有译文时原文 1 行 + 译文 1 行
     const lineHeight = fontSize * PREVIEW_LINE_HEIGHT_RATIO;
@@ -259,7 +217,7 @@ function FloatingLyricSettingsPanelView() {
                 {t('floatingLyricSettingsPanel.title')}
             </Text>
 
-            {/* 预览：压在模拟壁纸上，仅展示不可拖；状态栏条连纵向位置一起还原 */}
+            {/* 预览：压在模拟壁纸上，仅展示不可拖；状态栏条连位置一起还原 */}
             <LinearGradient
                 colors={[colors.coverVeil, colors.coverScrim]}
                 start={{ x: 0, y: 0 }}
@@ -274,7 +232,14 @@ function FloatingLyricSettingsPanelView() {
                             height: previewHeight,
                             backgroundColor: previewSurface,
                         },
-                        statusBar && { marginTop: previewOffsetY },
+                        statusBar && {
+                            marginTop: previewOffsetY,
+                            // 与原生一致：按「可移动范围 = 舞台宽 − 自身宽」摆放；
+                            // 百分比按扣掉内距后的舞台宽算，左侧内距要自己补
+                            left: `${positionX * 100}%`,
+                            marginLeft: space.sm,
+                            transform: [{ translateX: `${-positionX * 100}%` }],
+                        },
                     ]}
                 >
                     <RNText
@@ -282,6 +247,7 @@ function FloatingLyricSettingsPanelView() {
                         numberOfLines={statusBar || showTranslation ? 1 : 2}
                         style={[
                             styles.previewText,
+                            textShadow && styles.previewTextShadow,
                             { color: textColor, fontSize, lineHeight },
                         ]}
                     >
@@ -293,6 +259,7 @@ function FloatingLyricSettingsPanelView() {
                             numberOfLines={1}
                             style={[
                                 styles.previewText,
+                                styles.previewTextShadow,
                                 {
                                     color: textColor,
                                     fontSize: translationSize,
@@ -481,6 +448,16 @@ function FloatingLyricSettingsPanelView() {
                     format={v => `${Math.round(v * 100)}%`}
                     onChangeEnd={setBackgroundOpacity}
                 />
+
+                {statusBar ? (
+                    <SwitchRow
+                        label={t('floatingLyricSettingsPanel.textShadow')}
+                        checked={textShadow}
+                        onChange={v =>
+                            config.set('floatingLyric.statusBar.textShadow', v)
+                        }
+                    />
+                ) : null}
             </Section>
 
             {/* —— 位置 —— 状态栏条不能拖，面板是它唯一的位置入口 */}
@@ -541,6 +518,22 @@ function FloatingLyricSettingsPanelView() {
                             )
                         }
                     />
+
+                    {/* 步长比纵向粗：便于拖回正中的 50% */}
+                    <SliderRow
+                        label={t('floatingLyricSettingsPanel.positionX')}
+                        value={positionX}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        format={v => `${Math.round(v * 100)}%`}
+                        onChangeEnd={v =>
+                            config.set(
+                                'floatingLyric.statusBar.positionX',
+                                Math.round(v * 20) / 20,
+                            )
+                        }
+                    />
                 </Section>
             ) : null}
         </ScrollView>
@@ -552,10 +545,11 @@ export const showFloatingLyricSettingsPanel = definePanel<void, void>(
     FloatingLyricSettingsPanelView,
 );
 
-// 状态栏条的内距与圆角对齐原生 FloatingLyricBarView
+// 状态栏条的内距、圆角与最小宽度对齐原生 FloatingLyricBarView
 const PREVIEW_BAR_PADDING_H = 10;
 const PREVIEW_BAR_PADDING_V = 3;
 const PREVIEW_BAR_RADIUS = 10;
+const PREVIEW_BAR_MIN_WIDTH = 120;
 
 const styles = StyleSheet.create({
     scroll: {
@@ -580,27 +574,23 @@ const styles = StyleSheet.create({
         paddingHorizontal: space.md,
         paddingVertical: space.sm,
     },
-    // 宽度跟随文字、横向居中，底色不铺满整行；纵向按 positionY 从舞台顶部下移
+    // 宽度跟随文字，底色不铺满整行；左右与纵向按 positionX / positionY 摆放
     previewBar: {
         position: 'absolute',
         top: 0,
-        alignSelf: 'center',
+        minWidth: PREVIEW_BAR_MIN_WIDTH,
         borderRadius: PREVIEW_BAR_RADIUS,
         paddingHorizontal: PREVIEW_BAR_PADDING_H,
         paddingVertical: PREVIEW_BAR_PADDING_V,
     },
     previewText: {
         textAlign: 'center',
-        // 常驻阴影：底色淡出 / 锁定后，浮层就靠它保可读性，预览须一致
+    },
+    // 底色淡出 / 锁定后，浮层就靠阴影保可读性，预览须一致；只有状态栏条能关
+    previewTextShadow: {
         textShadowColor: 'rgba(0,0,0,0.39)',
         textShadowOffset: { width: 0, height: 1 },
         textShadowRadius: 3,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.md,
-        minHeight: layout.hitTarget,
     },
     stackRow: {
         gap: space.sm,
@@ -612,9 +602,6 @@ const styles = StyleSheet.create({
     },
     label: {
         flexShrink: 0,
-    },
-    slider: {
-        flex: 1,
     },
     segments: {
         flexDirection: 'row',

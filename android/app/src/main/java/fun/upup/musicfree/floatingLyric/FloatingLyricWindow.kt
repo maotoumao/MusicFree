@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
@@ -47,6 +48,10 @@ data class FloatingLyricConfig(
     val locked: Boolean,
     /** 归一化纵向锚点 0–1，按安全区内的可移动范围 */
     val positionY: Float,
+    /** 归一化横向位置 0–1，按文字可移动的范围；仅状态栏条使用 */
+    val positionX: Float,
+    /** 文字阴影；仅状态栏条使用 */
+    val textShadow: Boolean,
     val labels: FloatingLyricLabels,
 )
 
@@ -184,6 +189,8 @@ class FloatingLyricWindow(
     private var lockedHint = ""
     /** 安全区快照：拖动热路径不再每帧问系统要 insets */
     private var safeAreaCache: SafeArea? = null
+    /** 屏幕挖孔（屏幕坐标），随安全区一起刷新；低于 API 30 拿不到，恒为空 */
+    private var cutoutRects: List<Rect> = emptyList()
     /** 上次真正下发给 WindowManager 的参数，用于跳过空更新 */
     private var pushed = PushedParams(Int.MIN_VALUE, Int.MIN_VALUE, -1, 0, -1f)
 
@@ -392,7 +399,20 @@ class FloatingLyricWindow(
         val maxTop = safe.top + (safe.height - fullHeight()).coerceAtLeast(0)
         layoutParams.x = safe.left + (safe.width - layoutParams.width) / 2
         layoutParams.y = y.coerceIn(safe.top, maxTop)
+        content.setCutout(cutoutBesideContent(), layoutParams.width)
         syncWindow()
+    }
+
+    /** 与窗口上下重叠的挖孔，换算成窗口内的横向范围；多个孔只认第一个 */
+    private fun cutoutBesideContent(): CutoutRange? {
+        val top = layoutParams.y
+        val bottom = top + fullHeight()
+        return cutoutRects.firstOrNull { it.top < bottom && it.bottom > top }?.let {
+            CutoutRange(
+                (it.left - layoutParams.x).toFloat(),
+                (it.right - layoutParams.x).toFloat(),
+            )
+        }
     }
 
     /**
@@ -474,6 +494,7 @@ class FloatingLyricWindow(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val metrics = windowManager.maximumWindowMetrics
             val bounds = metrics.bounds
+            cutoutRects = metrics.windowInsets.displayCutout?.boundingRects.orEmpty()
             // 状态栏条要能落到系统状态栏那一带，故整屏起算、不扣系统栏内距
             if (content.usesFullBounds) {
                 return SafeArea(bounds.left, bounds.top, bounds.width(), bounds.height())

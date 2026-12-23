@@ -116,6 +116,10 @@ export interface ConfigSchema {
     'floatingLyric.statusBar.backgroundOpacity': number;
     /** 状态栏条：归一化纵向锚点 0–1；此形态不可拖，由设置面板写入 */
     'floatingLyric.statusBar.positionY': number;
+    /** 状态栏条：归一化横向位置 0–1（按文字可移动的范围）；0.5 = 居中 */
+    'floatingLyric.statusBar.positionX': number;
+    /** 状态栏条：文字阴影；浅色背景配深色字时可关 */
+    'floatingLyric.statusBar.textShadow': boolean;
 
     // —— 车机与蓝牙（Android）——
     /** 把当前句写进媒体会话元数据，供车机 / 蓝牙设备显示（锁屏与通知标题随之变为歌词） */
@@ -245,6 +249,8 @@ export const configDefaults: Partial<ConfigSchema> = {
     'floatingLyric.statusBar.fontSize': 14,
     'floatingLyric.statusBar.backgroundOpacity': 0,
     'floatingLyric.statusBar.positionY': 0,
+    'floatingLyric.statusBar.positionX': 0.5,
+    'floatingLyric.statusBar.textShadow': true,
     'sessionLyric.enabled': false,
     // audioEffect.eqEnabled 默认关；eqGains/eqPreset 不列默认 → 读回 undefined，setup 按设备段数拉平并落库
     'audioEffect.eqEnabled': false,
@@ -352,6 +358,8 @@ export const configRules = {
     'floatingLyric.statusBar.fontSize': numberInRange(12, 18),
     'floatingLyric.statusBar.backgroundOpacity': numberInRange(0, 0.9),
     'floatingLyric.statusBar.positionY': isUnitInterval,
+    'floatingLyric.statusBar.positionX': isUnitInterval,
+    'floatingLyric.statusBar.textShadow': isBoolean,
     'sessionLyric.enabled': isBoolean,
     'audioEffect.eqEnabled': isBoolean,
     'audioEffect.eqGains': (
