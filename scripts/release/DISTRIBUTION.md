@@ -8,7 +8,7 @@
 
 ```
 Release New Version（输入版本号；仅仓库拥有者，不审批）
-  1. changelog 的 Unreleased 归到新版本标题下，改 package.json / package-lock.json 版本号，经 PR 合入 master
+  1. 正式版把 changelog 的 Unreleased 归到新版本标题下；改 package.json / package-lock.json 版本号，经 PR 合入 master
   2. 调用 Build（手机版 Build Android）构建该提交
   3. 调用 Publish Release → 发布 GitHub Release（tag 不存在时在该提交上创建）
                         │ 同一工作流内直接调用（GITHUB_TOKEN 发布的 Release 不会触发 release 事件）
@@ -25,13 +25,14 @@ Release New Version（输入版本号；仅仓库拥有者，不审批）
   （Added / Changed / Fixed / Removed / Breaking Changes）。英文可选，正式版缺英文条目时 Release New Version 只提示（`::warning::`），不拦。
   只给开发者看的改动写在「开发者 / Developers」小节，进 changelog 与 Release 说明，不进 App 的更新弹窗。
   条目正文超过中文 40 字、英文 100 字符时也只提示，不拦。
-- 正式版要求 changelog 的 Unreleased 至少有一条列表条目（「开发者」小节的也算；只有开发者条目时 `changeLog` 为空数组，App 弹窗不显示更新内容）；版本号带 `-` 的预发布可以没有（Release 说明用 GitHub 自动生成的）。
-  预发布也会把 Unreleased 的条目挪到预发布标题下，所以发正式版前要把这些条目合并写回 Unreleased。
+- 正式版要求 changelog 的 Unreleased 至少有一条列表条目（「开发者」小节的也算；只有开发者条目时 `changeLog` 为空数组，App 弹窗不显示更新内容）。
   手机版保留空的 `## [Unreleased]`、在下面插入 `## [x.y.z] - 日期`；桌面版把 `## Unreleased` 原地改成 `## x.y.z - 日期`。
+- 版本号带 `-` 的预发布不改 changelog，条目一直留在 Unreleased，所以正式版的小节包含各个预发布的全部改动。
+  预发布的 Release 说明取当时 Unreleased 的全部内容（相对上一个正式版的改动）；Unreleased 为空时用 GitHub 自动生成的。
 - 中途失败：在那次运行页面点 "Re-run failed jobs"；或重新运行并填同一个版本号，package.json 已是这个版本时跳过第 1 步，
   直接构建 master 最新提交。tag 已存在（版本已发布）时拒绝。
 - 想先冒烟测试再发：手动运行 Build，测过后手动运行 Publish Release 并填它的 run_id，发布的就是测过的那份产物。
-  这条路不改 changelog 和版本号，要先自己在 master 上改好。
+  这条路不改 changelog 和版本号，要先自己在 master 上改好（预发布只改版本号）。
 - 测试其他分支：Build 的 Use workflow from 选那个分支即可，release 签名包也能打。
   这类包只用于测试：Publish Release 要求那次构建的提交已在 master 上，否则拒绝。
 

@@ -2,11 +2,11 @@ name: Release New Version
 run-name: 发布新版本 ${{ inputs.version }}
 
 # 一键发版：输入版本号，依次完成
-#   1. 把 changelog.md 的 [Unreleased] 归到新版本标题下、改 package.json / package-lock.json 的版本号，
+#   1. 正式版把 changelog.md 的 [Unreleased] 归到新版本标题下；改 package.json / package-lock.json 的版本号，
 #      由发版 bot 开 PR、GITHUB_TOKEN 核对后合入 master（见 scripts/release/merge-pr.sh）；
 #   2. 构建 release / 全 ABI 的 APK（调用 Build Android）；
 #   3. 发布 GitHub Release、同步 R2、更新清单（调用 Publish Release → Sync R2）。
-# 带 "-" 的版本号（如 1.1.0-beta.1）是预发布：Unreleased 可以为空，不写 release/version.json。
+# 带 "-" 的版本号（如 1.1.0-beta.1）是预发布：不改 changelog.md，Release 说明取 Unreleased 的内容；不写 release/version.json。
 #
 # 只有仓库拥有者能执行（actor 与 triggering_actor 都须是拥有者），不设审批；只能从 master 触发。
 # 中途失败：在本次运行页面点 "Re-run failed jobs" 接着跑；或者重新运行本工作流并填同一个版本号，
@@ -130,7 +130,7 @@ jobs:
           source scripts/release/merge-pr.sh
           rc=0
           merge_via_pr "release-prepare/${TAG}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "$title" \
-            "Release New Version 自动生成并合并：更新 changelog 与版本号。运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "Release New Version 自动生成并合并：更新版本号（正式版同时归档 changelog）。运行记录：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             "modified:changelog.md modified:package-lock.json modified:package.json" \
             "modified:package-lock.json modified:package.json" || rc=$?
           if [ "$rc" -eq 10 ]; then
