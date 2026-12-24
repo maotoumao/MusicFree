@@ -6,23 +6,32 @@ import axios from 'axios';
 import { compareVersions } from 'compare-versions';
 import CryptoJS from 'crypto-js';
 
-import { appVersion } from '@/infra/device';
 import { delay } from '@/infra/timer';
 import { safeParse } from '@/utils/json';
 import { isLocalPlatform } from '@/utils/media';
 import { clamp } from '@/utils/number';
 import { looksLikeHttpUrl } from '@/utils/url';
 
-import { checkAppVersion, createLegacyAdapter } from './legacyCompat';
+import { createLegacyAdapter } from './legacyCompat';
 import { localPlugin } from './localPlugin';
 import { readLocalSource } from './localSource';
 import { PluginMeta } from './meta';
 import { PluginImpl } from './plugin';
-import { compile, createSandboxEnv } from './sandbox';
+import {
+    buildRecord,
+    firstHttpUrl,
+    isSourceError,
+    probePlugin,
+    probeStranger,
+    sourceMetaOf,
+    withoutUndefined,
+} from './pluginRecord';
+import { createRuntimePool } from './runtime';
 import { sourcePluginOf } from './sourcePlugin';
 import { PluginSourceStore } from './sourceStore';
 import { getPlugins, setPlugins } from './store';
 
+import type { SourceMeta } from './pluginRecord';
 import type {
     InstallResult,
     InstalledPluginTransfer,
@@ -39,7 +48,8 @@ import type {
     NetworkFailureDetail,
 } from './types';
 import type { IConfig } from '@/core/config';
-import type { MediaBase, MediaType, PluginDefinition } from '@/types';
+import type { RuntimePool } from '@/pluginRuntime/host/runtimePool';
+import type { MediaBase, MediaType } from '@/types';
 
 /** 待删清单保留期：编译失败的陌生文件超此时长才删（宽限自身 bug 修复发版的周期） */
 const QUARANTINE_RETENTION_MS = 20 * 24 * 60 * 60 * 1000;
@@ -100,20 +110,6 @@ type InstallJob = { url: string; updateTarget?: string };
 /** 一个待更新插件与它的候选来源（按优先级、已去重） */
 type UpdateJob = { platform: string; urls: string[] };
 
-/** 来源元数据：注册记录里与「从哪来、往哪更新」有关的字段 */
-type SourceMeta = Pick<
-    PluginMetaRecord,
-    'srcUrl' | 'installUrl' | 'declaredSrcUrl' | 'lastFetchedUrl'
->;
-
-/** 取值里第一个 http(s) 地址 */
-function firstHttpUrl(...values: unknown[]): string | undefined {
-    return values.find(
-        (value): value is string =>
-            typeof value === 'string' && looksLikeHttpUrl(value),
-    );
-}
-
 /** 按输入顺序返回结果的有界并发 map；最多启动 limit 个 worker，fn 必须自行处理异常 */
 async function mapConcurrent<T, R>(
     items: readonly T[],
@@ -167,38 +163,6 @@ async function* prefetchInOrder<T, R>(
     }
 }
 
-/**
- * 一次安装 / 更新 / 收养后的来源元数据
- * - srcUrl：安装地址（1.0 语义）；更新沿用原值，本地文件装的取插件声明值
- * - installUrl：最初的网络安装地址，更新沿用（旧记录没有该字段，其 srcUrl 就是安装地址）
- * - declaredSrcUrl：本次编译读到的声明值（未声明记 null）
- * - lastFetchedUrl：本次取到源码的地址
- */
-function sourceMetaOf(
-    definition: PluginDefinition,
-    fetchUrl: string | undefined,
-    existing: PluginMetaRecord | undefined,
-    isUpdate: boolean,
-): SourceMeta {
-    return {
-        srcUrl: isUpdate
-            ? existing?.srcUrl ?? fetchUrl
-            : fetchUrl ?? definition.srcUrl,
-        installUrl: isUpdate
-            ? existing?.installUrl ?? existing?.srcUrl ?? fetchUrl
-            : fetchUrl,
-        declaredSrcUrl: firstHttpUrl(definition.srcUrl) ?? null,
-        lastFetchedUrl: fetchUrl,
-    };
-}
-
-/** 去掉值为 undefined 的键：展开覆盖时不把已有字段抹成 undefined */
-function withoutUndefined<T extends object>(value: T): Partial<T> {
-    return Object.fromEntries(
-        Object.entries(value).filter(([, field]) => field !== undefined),
-    ) as Partial<T>;
-}
-
 export class PluginManager implements IPluginManager, IPluginTransfer {
     readonly #config: IConfig;
     readonly #store = new PluginSourceStore();
@@ -211,8 +175,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
     /** 最近一次启动对账是否成功；失败时 snapshotPlugins 拒绝，避免产出残缺备份 */
     #reconcileOk = false;
 
+    readonly #runtime: RuntimePool;
+
     constructor(deps: PluginManagerDeps) {
         this.#config = deps.config;
+        this.#runtime = createRuntimePool(deps, () => {
+            const item = deps.getCurrentMusic();
+            return item ? this.pickSourcePlugin(item)?.platform : undefined;
+        });
         this.#ready = new Promise<void>(resolve => {
             this.#markReady = resolve;
         });
@@ -314,15 +284,35 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         if (updateTarget !== undefined && !this.#meta.getMeta(updateTarget)) {
             return { ok: true, platform: updateTarget, skipped: true };
         }
+        const hash = CryptoJS.SHA256(source).toString();
+        // 更新专用：源码没变就不用再执行一遍，只记下这次取到源码的地址；旧记录还缺声明地址，要执行才知道
+        const target =
+            updateTarget === undefined
+                ? undefined
+                : this.#meta.getMeta(updateTarget);
+        if (
+            updateTarget !== undefined &&
+            target?.hash === hash &&
+            target.declaredSrcUrl !== undefined
+        ) {
+            this.#clearTombstone([target.file]);
+            const lastFetchedUrl = srcUrl ?? target.lastFetchedUrl;
+            this.#refreshSourceMeta(updateTarget, target, {
+                ...target,
+                lastFetchedUrl,
+            });
+            return { ok: true, platform: updateTarget, alreadyInstalled: true };
+        }
         let definition;
         let supportedMethods: string[];
         try {
-            ({ definition, supportedMethods } = compile(
+            ({ definition, supportedMethods } = await probePlugin(
+                this.#runtime,
                 source,
-                createSandboxEnv(() => ({})),
             ));
-        } catch {
-            return { ok: false, reason: 'parseError' };
+        } catch (e) {
+            const reason = isSourceError(e) ? 'parseError' : 'loadFailed';
+            return { ok: false, reason };
         }
 
         const platform = definition.platform;
@@ -343,20 +333,11 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             return { ok: true, platform, alreadyInstalled: true };
         }
         // 仅当不存在才装（恢复恒增量用）：platform 已被任何来源占用 → 跳过，绝不替换现有插件
-        // 早于 appVersion / hash：占用即跳过，不因版本不兼容等再误判成失败
+        // 早于 hash：占用即跳过，不因降级等再误判成失败
         if (skipIfInstalled && existing) {
             return { ok: true, platform, skipped: true };
         }
 
-        // 插件要求的 App 版本不满足 → 拒装（开关开则放行）
-        if (
-            !(this.#config.get('plugin.ignoreAppVersion') ?? false) &&
-            this.#appVersionMismatch(definition.appVersion)
-        ) {
-            return { ok: false, reason: 'versionMismatch' };
-        }
-
-        const hash = CryptoJS.SHA256(source).toString();
         const sourceMeta = sourceMetaOf(
             definition,
             srcUrl,
@@ -389,13 +370,14 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // （文件在、注册表未写、无待删标记 → 启动对账收养恢复；若留着标记会被误当未完成的卸载删掉）
         this.#clearTombstone([file]);
 
-        const record = this.#buildRecord(
+        const record = buildRecord(
             file,
             hash,
             definition,
             supportedMethods,
             sourceMeta,
         );
+        await this.#runtime.drain(platform);
         if (!this.#persistRecord(platform, record)) {
             // 写注册表失败：恢复删除意图再删文件，别留下会被收养的孤儿
             this.#addTombstone([file]);
@@ -428,6 +410,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const next = new Map(getPlugins());
         next.delete(platform);
         setPlugins(next);
+        this.#runtime.remove(platform);
         this.#meta.removeMeta(platform);
         if (record?.file) {
             await this.#deleteTombstoned([record.file]);
@@ -453,6 +436,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         const next = new Map(getPlugins());
         for (const platform of platforms) {
             next.delete(platform);
+            this.#runtime.remove(platform);
             this.#meta.removeMeta(platform);
         }
         setPlugins(next);
@@ -546,6 +530,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     setEnabled(platform: string, enabled: boolean): void {
         this.#meta.setEnabled(platform, enabled);
+        this.#runtime.setEnabled(platform, enabled);
     }
 
     // —— 排序（wire 存 Record，API 用有序 platform 数组）——
@@ -574,6 +559,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     setUserVariables(platform: string, vars: Record<string, string>): void {
         this.#meta.setUserVariables(platform, vars);
+        this.#runtime.pushUserVariables(platform);
     }
 
     getAlternative(platform: string): string | null {
@@ -596,53 +582,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             this.#reconcileOk = true;
         } finally {
             this.#markReady();
-            this.#watchAppVersionGate();
-        }
-    }
-
-    /**
-     * App 兼容闸的开关是运行时可改的，而判定结果烘焙在 Plugin 实例里（判死的实例永久 error、不编译）
-     * 不重建的话，用户关掉检查后被判死的插件依旧是死的，非重启不可
-     * 单例常驻，退订函数不保留；重建走提交链，避免与进行中的安装 / 卸载抢 atom
-     */
-    #watchAppVersionGate(): void {
-        this.#config.subscribe(['plugin.ignoreAppVersion'], () => {
-            this.#enqueueCommit(async () => this.#rebuildVersionGated()).catch(
-                () => undefined,
-            );
-        });
-    }
-
-    /**
-     * 按当前开关重算各插件的 App 兼容判定，只替换判定翻转的那几个
-     * 不整体重建：换掉实例等于丢弃它的惰性编译结果，没翻转的插件没有理由陪绑
-     * 只认 live 列表里已有的插件——注册表有而列表没有（对账中途失败等）属于对账的职责，
-     * 兼容闸顺手「复活」它们只会拼出一份残缺列表
-     */
-    #rebuildVersionGated(): void {
-        const ignoreAppVersion =
-            this.#config.get('plugin.ignoreAppVersion') ?? false;
-        const current = getPlugins();
-        const next = new Map(current);
-        let changed = false;
-        for (const [platform, record] of this.#meta.getAllMeta()) {
-            const existing = current.get(platform);
-            if (!existing) {
-                continue;
-            }
-            const mismatch =
-                !ignoreAppVersion &&
-                this.#appVersionMismatch(record.appVersion);
-            if (mismatch !== (existing.errorReason === 'versionMismatch')) {
-                next.set(
-                    platform,
-                    this.#createPlugin(platform, record, mismatch),
-                );
-                changed = true;
-            }
-        }
-        if (changed) {
-            setPlugins(next);
         }
     }
 
@@ -668,6 +607,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         // 补完中断的卸载：注册表仍指向待删文件（删了文件名却没删成注册表就崩了）→ 一并移除
         for (const [platform, record] of registry) {
             if (tombstone.has(record.file)) {
+                this.#runtime.remove(platform);
                 this.#meta.removeMeta(platform);
                 registry.delete(platform);
             }
@@ -676,76 +616,40 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             [...registry.values()].map(record => record.file),
         );
 
-        // 陌生文件：编译补注册表 / platform 冲突留高版本 / 未被采纳（编译失败或注册表写不进）入待删
+        // 陌生文件：编译补注册表 / platform 冲突留高版本 / 源码坏的入待删；注册表写不进的原样留着，下次启动再收养
         const loserFiles: string[] = [];
         const quarantineFiles: string[] = [];
-        for (const file of files) {
-            if (referenced.has(file)) {
+        // 待删清单上的孤儿文件：绝不收养，留给清理段删除
+        const strangers = [...files].filter(
+            file => !referenced.has(file) && !tombstone.has(file),
+        );
+        for await (const [file, probed] of prefetchInOrder(strangers, 4, it =>
+            probeStranger(this.#runtime, this.#store, it),
+        )) {
+            if (!probed.ok) {
+                if (probed.isBroken) quarantineFiles.push(file);
                 continue;
             }
-            // 待删清单上的孤儿文件：绝不收养，留给清理段删除
-            if (tombstone.has(file)) {
-                continue;
-            }
-            let platform: string;
-            let record: PluginMetaRecord;
-            try {
-                const source = await this.#store.read(file);
-                const hash = CryptoJS.SHA256(source).toString();
-                const { definition, supportedMethods } = compile(
-                    source,
-                    createSandboxEnv(() => ({})),
-                );
-                platform = definition.platform;
-                if (isLocalPlatform(platform)) {
-                    quarantineFiles.push(file);
-                    continue;
-                }
-                record = this.#buildRecord(
-                    file,
-                    hash,
-                    definition,
-                    supportedMethods,
-                    sourceMetaOf(definition, undefined, undefined, false),
-                );
-            } catch {
-                quarantineFiles.push(file);
-                continue;
-            }
+            const { platform, record } = probed;
             const existing = registry.get(platform);
             if (!existing) {
                 if (this.#persistRecord(platform, record)) {
                     registry.set(platform, record);
-                } else {
-                    quarantineFiles.push(file);
                 }
             } else if (this.#isNewer(record.version, existing.version)) {
                 // 新的赢：先确认新 record 落盘，再把旧文件列入待删
                 if (this.#persistRecord(platform, record)) {
                     loserFiles.push(existing.file);
                     registry.set(platform, record);
-                } else {
-                    quarantineFiles.push(file);
                 }
             } else {
                 loserFiles.push(file);
             }
         }
 
-        // 建 Plugin 列表 + 填 atom（免编译从缓存 appVersion 判 versionMismatch）
-        // 开关在这里读而非方法开头：读取与 setPlugins 之间不留 await，
-        // 否则对账期间翻开关会既用不上新值、又赶不上订阅装好（订阅不回放当前值）
-        const ignoreAppVersion =
-            this.#config.get('plugin.ignoreAppVersion') ?? false;
         const plugins = new Map<string, Plugin>();
         for (const [platform, record] of registry) {
-            const versionMismatch =
-                !ignoreAppVersion &&
-                this.#appVersionMismatch(record.appVersion);
-            plugins.set(
-                platform,
-                this.#createPlugin(platform, record, versionMismatch),
-            );
+            plugins.set(platform, this.#createPlugin(platform, record));
         }
         setPlugins(plugins);
 
@@ -818,7 +722,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
                 }
                 if (!result.ok) {
                     // 失败都在提交前判定、无副作用（取不到源、不是插件、编译失败、平台不符、
-                    // App 版本不满足、比已装的旧），换个候选可能就好
+                    // 比已装的旧），换个候选可能就好
                     firstFailure ??= result;
                 } else if (result.alreadyInstalled) {
                     upToDate = result;
@@ -1138,29 +1042,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
 
     // —— 内部 ——
 
-    #buildRecord(
-        file: string,
-        hash: string,
-        definition: PluginDefinition,
-        supportedMethods: string[],
-        sourceMeta: SourceMeta,
-    ): PluginMetaRecord {
-        return {
-            file,
-            hash,
-            version: definition.version,
-            author: definition.author,
-            description: definition.description,
-            ...withoutUndefined(sourceMeta),
-            appVersion: definition.appVersion,
-            supportedMethods,
-            // raw 存（可含 legacy 'sheet'），在方法调用边界归一化
-            defaultSearchType: definition.defaultSearchType,
-            supportedSearchTypes: definition.supportedSearchType,
-            userVariables: definition.userVariables,
-        };
-    }
-
     /** 写注册表 + 读回校验：序列化静默跳过（不可信插件数据）/ 写入抛错都返 false */
     #persistRecord(platform: string, record: PluginMetaRecord): boolean {
         try {
@@ -1218,9 +1099,9 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
             }
             let declaredSrcUrl: string | null;
             try {
-                const { definition } = compile(
+                const { definition } = await probePlugin(
+                    this.#runtime,
                     await this.#store.read(record.file),
-                    createSandboxEnv(() => ({})),
                 );
                 declaredSrcUrl = firstHttpUrl(definition.srcUrl) ?? null;
             } catch {
@@ -1348,11 +1229,6 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         });
     }
 
-    /** 插件要求的 App 版本 vs 当前 App；不满足=true（范围非法则宽容返 false；只声明 0.x 的按兼容放行） */
-    #appVersionMismatch(range?: string): boolean {
-        return checkAppVersion(range, appVersion) === 'incompatible';
-    }
-
     /** a 是否严格新于 b（缺失/非法版本 → false） */
     #isNewer(a?: string, b?: string): boolean {
         if (!a || !b) {
@@ -1365,23 +1241,13 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         }
     }
 
-    #createPlugin(
-        platform: string,
-        record: PluginMetaRecord,
-        versionMismatch = false,
-    ): PluginImpl {
-        return new PluginImpl(
-            platform,
-            record,
-            {
-                readSource: file => this.#store.read(file),
-                getUserVariables: () => this.#meta.getUserVariables(platform),
-                adaptFn: createLegacyAdapter(record),
-            },
-            versionMismatch
-                ? { state: 'error', errorReason: 'versionMismatch' }
-                : undefined,
-        );
+    #createPlugin(platform: string, record: PluginMetaRecord): PluginImpl {
+        return new PluginImpl(platform, record, {
+            runtime: this.#runtime,
+            readSource: file => this.#store.read(file),
+            getUserVariables: () => this.#meta.getUserVariables(platform),
+            adaptFn: createLegacyAdapter(record),
+        });
     }
 
     /**
@@ -1416,7 +1282,7 @@ export class PluginManager implements IPluginManager, IPluginTransfer {
         await this.#reconcileTombstone(referenced);
     }
 
-    /** 待删清单对账：未被采纳的陌生文件（编译失败/注册表写不进）记时留着，超保留期才删（删成功才清计时）；复活则清项 */
+    /** 待删清单对账：源码坏的陌生文件记时留着，超保留期才删（删成功才清计时）；复活则清项 */
     async #reconcileQuarantine(
         quarantineFiles: string[],
         referenced: Set<string>,
@@ -1503,14 +1369,14 @@ export {
 } from './hooks';
 
 export { capabilitiesOf } from './capabilities';
-export { defaultRecommendTagOf, isLegacyAppOnly } from './legacyCompat';
 
-export { pluginQueryKey } from './queryKeys';
+export { pluginQueryKey, retryPluginQuery } from './queryKeys';
 
 export type {
     IPluginManager,
     IPluginTransfer,
     Plugin,
+    PluginErrorReason,
     InstallFailure,
     InstallResult,
     InstalledPluginTransfer,

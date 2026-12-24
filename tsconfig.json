@@ -11,5 +11,5 @@
     "noUncheckedIndexedAccess": true
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["**/node_modules", "**/Pods", "tmp"]
+  "exclude": ["**/node_modules", "**/Pods", "tmp", "src/pluginRuntime/*.ts", "src/pluginRuntime/globals", "src/pluginRuntime/net"]
 }

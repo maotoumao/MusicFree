@@ -30,7 +30,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: TypeScript
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: ESLint
         run: npm run lint

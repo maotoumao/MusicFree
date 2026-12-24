@@ -1,0 +1,65 @@
+{
+    "$comment": "插件坑位放置的共用测试向量（手机、桌面的 pickSlot 都要通过）：occupancy 是各坑位已计数的插件数，playing 是当前播放来源所在坑位（没有为 null）",
+    "cases": [
+        {
+            "name": "全空",
+            "occupancy": [0, 0, 0, 0],
+            "playing": null,
+            "slot": 0
+        },
+        {
+            "name": "放进编号最小的空坑位",
+            "occupancy": [1, 0, 0, 1],
+            "playing": null,
+            "slot": 1
+        },
+        {
+            "name": "卸载后空出来的坑位优先",
+            "occupancy": [3, 2, 0, 2],
+            "playing": 1,
+            "slot": 2
+        },
+        {
+            "name": "空坑位优先于避让",
+            "occupancy": [1, 1, 1, 0],
+            "playing": 0,
+            "slot": 3
+        },
+        {
+            "name": "都有插件，选最少的",
+            "occupancy": [2, 1, 2, 2],
+            "playing": null,
+            "slot": 1
+        },
+        {
+            "name": "一样多取编号最小的",
+            "occupancy": [1, 1, 1, 1],
+            "playing": null,
+            "slot": 0
+        },
+        {
+            "name": "避开播放中的坑位",
+            "occupancy": [1, 1, 1, 1],
+            "playing": 0,
+            "slot": 1
+        },
+        {
+            "name": "播放中的坑位最少也要避开",
+            "occupancy": [5, 1, 5, 4],
+            "playing": 1,
+            "slot": 3
+        },
+        {
+            "name": "避开后仍取编号最小的最少",
+            "occupancy": [2, 3, 2, 2],
+            "playing": 0,
+            "slot": 2
+        },
+        {
+            "name": "播放中的坑位不是最少的，不影响",
+            "occupancy": [1, 4, 2, 2],
+            "playing": 1,
+            "slot": 0
+        }
+    ]
+}

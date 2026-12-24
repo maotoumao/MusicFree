@@ -47,6 +47,14 @@ export function contentKeyVia(
 }
 
 /**
+ * 歌曲自带直链的「解析插件」：直链不同就当成不同文件，不拿一条的 `.part` 接另一条；
+ * `\0` 开头，不会与插件的 platform 撞名
+ */
+export function embeddedVia(url: string): { platform: string } {
+    return { platform: `\0embedded::${url}` };
+}
+
+/**
  * stagingKey：`.part` 临时文件名基；contentKey 已是 SHA256 hex（天然安全文件名），直接复用
  *
  * 这个形态被原生的孤儿清理当作**所属判据**（只删 `<64 位小写 hex>.part`）——落盘目录可以是

@@ -59,7 +59,7 @@ export function useSearchablePlugins(type?: MediaType): Plugin[] {
 /**
  * 实现了指定全部方法的已启用插件（有序）；响应插件增删 / 排序 / 启停
  * 用于「能跑完整流程」的源筛选：插件方法可各自独立声明，故按流程所需方法集取交集（every），
- * 而非按展示能力（capabilitiesOf 的任一命中）——如榜单需 getTopLists + getTopListDetail、推荐需两个 getRecommendPlaylists* 方法
+ * 而非按展示能力（capabilitiesOf 的任一命中）——如榜单需 getTopLists + getTopListDetail
  * methods 传稳定引用（模块级常量）以获得 memo 化
  */
 export function usePluginsWithMethods(

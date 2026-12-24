@@ -18,7 +18,6 @@ import type {
     PlaylistGroup,
     PlaylistInfoResult,
     PlaylistItemBase,
-    PluginDefinition,
     RecommendPlaylistTagsResult,
     RecommendTag,
     RecommendTagGroup,
@@ -252,19 +251,6 @@ function normalizeComments(raw: unknown, withReplies: boolean): Comment[] {
     }
     return out;
 }
-
-/**
- * deprecated 归口方法 → 插件旧方法名（单一源）
- * 老插件只实现旧名时，归口回退调旧名；supportedMethods 探测（sandbox.ts）反用此表识别能力
- */
-export const deprecatedMethodFallbacks = {
-    getPlaylistInfo: 'getMusicSheetInfo',
-    importPlaylist: 'importMusicSheet',
-    getRecommendPlaylistTags: 'getRecommendSheetTags',
-    getRecommendPlaylistsByTag: 'getRecommendSheetsByTag',
-} as const satisfies Partial<
-    Record<keyof PluginMethods, keyof PluginDefinition>
->;
 
 /** 归口出站整形的上下文 */
 interface NormalizeCtx {

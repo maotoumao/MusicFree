@@ -1,4 +1,8 @@
-import { getQualityFallbackOrder, resolveDownloadSource } from './source';
+import {
+    getQualityFallbackOrder,
+    resolveDownloadSource,
+    resolveEmbeddedSource,
+} from './source';
 
 import type { Plugin } from '@/core/plugin';
 import type { MediaSource, MusicItem, QualityKey } from '@/types';
@@ -103,6 +107,22 @@ describe('resolveDownloadSource', () => {
         expect(r?.url).toBe('https://x/a.mp3');
     });
 
+    it('已有下载好的文件时只问更高的音质，插件给了更低的也不要', async () => {
+        const asked: QualityKey[] = [];
+        const plugin = mkPlugin(async (_m, q) => {
+            asked.push(q);
+            return { url: 'https://x/a.mp3', quality: 'standard' };
+        });
+        const resolve = (owned: QualityKey) =>
+            resolveDownloadSource(plugin, music, 'super', 'desc', owned);
+
+        await expect(resolve('high')).resolves.toBeNull();
+        expect(asked).toEqual(['super']);
+        await expect(resolve('low')).resolves.toMatchObject({
+            resolvedQuality: 'standard',
+        });
+    });
+
     it('并入 userAgent 到 headers', async () => {
         const plugin = mkPlugin(async () => ({
             url: 'https://x/a.mp3',
@@ -110,5 +130,79 @@ describe('resolveDownloadSource', () => {
         }));
         const r = await resolveDownloadSource(plugin, music, 'standard', 'asc');
         expect(r?.headers['User-Agent']).toBe('UA/1');
+    });
+});
+
+describe('resolveEmbeddedSource', () => {
+    const songWith = (over: Partial<MusicItem>) => ({ ...music, ...over });
+
+    it('同一档先看 source 再看 qualities，都没有才降档，最后是顶层 url', () => {
+        const full = songWith({
+            source: { high: { url: 'https://a.test/s-high.flac' } },
+            qualities: {
+                high: { url: 'https://a.test/q-high.flac' },
+                standard: { url: 'https://a.test/q-std.mp3' },
+            },
+            url: 'https://a.test/top.mp3',
+        });
+        expect(resolveEmbeddedSource(full, 'high', 'desc')?.url).toBe(
+            'https://a.test/s-high.flac',
+        );
+        expect(
+            resolveEmbeddedSource({ ...full, source: {} }, 'super', 'desc'),
+        ).toMatchObject({
+            url: 'https://a.test/q-high.flac',
+            resolvedQuality: 'high',
+        });
+        expect(
+            resolveEmbeddedSource(
+                songWith({ url: 'https://a.test/top.mp3' }),
+                'super',
+                'asc',
+            ),
+        ).toMatchObject({ resolvedQuality: 'standard' });
+    });
+
+    it('地址里有残缺字符时跳过，继续找下一条', () => {
+        const song = songWith({
+            source: { standard: { url: 'https://a.test/\ud800.mp3' } },
+            url: 'https://a.test/top.mp3',
+        });
+        expect(resolveEmbeddedSource(song, 'standard', 'asc')?.url).toBe(
+            'https://a.test/top.mp3',
+        );
+    });
+
+    it('流媒体和非 http(s) 地址不能下载；什么都没有返回 null', () => {
+        expect(
+            resolveEmbeddedSource(
+                songWith({
+                    source: { standard: { url: 'https://a.test/a.m3u8' } },
+                    url: 'file:///a.mp3',
+                }),
+                'standard',
+                'asc',
+            ),
+        ).toBeNull();
+        expect(resolveEmbeddedSource(music, 'standard', 'asc')).toBeNull();
+    });
+
+    it('已有下载好的文件时只接受更高的音质', () => {
+        const song = songWith({
+            qualities: { super: { url: 'https://a.test/q-super.flac' } },
+            url: 'https://a.test/top.mp3',
+        });
+        const resolve = (owned: QualityKey) =>
+            resolveEmbeddedSource(song, 'super', 'desc', owned);
+        expect(resolve('high')?.resolvedQuality).toBe('super');
+        expect(resolve('super')).toBeNull();
+        expect(
+            resolveEmbeddedSource(
+                songWith({ url: 'https://a.test/top.mp3' }),
+                'super',
+                'desc',
+                'high',
+            ),
+        ).toBeNull();
     });
 });

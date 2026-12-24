@@ -1,3 +1,7 @@
+import CryptoJS from 'crypto-js';
+
+import { PluginRuntimeError } from '@/pluginRuntime/host/runtimeErrors';
+
 import { setPlugins } from './store';
 
 import { PluginManager } from '.';
@@ -19,7 +23,7 @@ interface FakeStore {
     clearAll(): void;
 }
 
-// —— 依赖 mock：绕开原生（MMKV / fs / TagLib / sandbox 库）——
+// —— 依赖 mock：绕开原生（MMKV / fs / TagLib / 插件运行时）——
 
 jest.mock('@/infra/storage', () => {
     const stores = new Map<string, FakeStore>();
@@ -95,14 +99,24 @@ jest.mock('./localPlugin', () => ({
     localPlugin: { platform: '本地', hash: 'local-plugin-hash' },
 }));
 
-// compile 假体：把 axios 返回的 JSON 源码解析成 definition（驱动真实安装路径的编译步骤）
-jest.mock('./sandbox', () => ({
-    compile: jest.fn((source: string) => ({
-        definition: JSON.parse(source),
-        supportedMethods: [],
-    })),
-    createSandboxEnv: jest.fn(() => ({})),
-}));
+// 运行时池假体：把 axios 返回的 JSON 源码当元数据（驱动真实安装路径的探测步骤）
+const mockRuntime = {
+    register: jest.fn(),
+    refusalOf: () => undefined,
+    failureStreakOf: () => 0,
+    remove: jest.fn(),
+    setEnabled: jest.fn(),
+    pushUserVariables: jest.fn(),
+    drain: async () => undefined,
+    probe: jest.fn(async (source: string) => {
+        try {
+            return { meta: JSON.parse(source), supportedMethods: [] };
+        } catch (e) {
+            throw new PluginRuntimeError('SOURCE_ERROR', String(e));
+        }
+    }),
+};
+jest.mock('./runtime', () => ({ createRuntimePool: () => mockRuntime }));
 
 // axios 假体：#fetchText 唯一的网络出口；按注册路由返回源码
 jest.mock('axios', () => ({
@@ -142,7 +156,7 @@ function routeHttp(sources: Record<string, string>): void {
     });
 }
 
-/** 安装源码假体：编码 platform / version，供 compile 假体解析 */
+/** 安装源码假体：编码 platform / version，供运行时池假体解析 */
 function pluginSource(
     platform: string,
     version = '1.0.0',
@@ -197,7 +211,12 @@ function seedPlugins(plugins: Plugin[]): void {
 }
 
 async function setupFresh(): Promise<PluginManager> {
-    const manager = new PluginManager({ config });
+    const manager = new PluginManager({
+        config,
+        getCurrentMusic: () => null,
+        getLocale: () => 'zh-CN',
+        subscribeLocale: () => undefined,
+    });
     await manager.setup();
     return manager;
 }
@@ -299,7 +318,12 @@ describe('snapshotPlugins', () => {
 
     it('对账失败 → 拒绝快照（不产出残缺备份）', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
+        });
         await manager.setup().catch(() => undefined);
 
         await expect(manager.snapshotPlugins()).rejects.toThrow();
@@ -387,7 +411,7 @@ describe('网络地址安装：先看内容再决定怎么装', () => {
         ]);
     });
 
-    it('以 <!-- 起头不被判成网页，照常走编译（本测试的 compile 假体解析不了它，故落 parseError）', async () => {
+    it('以 <!-- 起头不被判成网页，照常走探测（本测试的假体解析不了它，故落 parseError）', async () => {
         const manager = await setupFresh();
         routeHttp({
             'https://ex/c.js': '<!-- header -->\n' + pluginSource('pc'),
@@ -525,7 +549,12 @@ describe('更新源', () => {
         const file = storedMeta().file as string;
         mockList.mockResolvedValue([file]);
         setConfig('basic.autoUpdatePlugin', true);
-        const restarted = new PluginManager({ config });
+        const restarted = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
+        });
         await restarted.setup();
         expect(restarted.getAll()[0]?.definition).toBeUndefined();
         routeHttp({});
@@ -566,6 +595,23 @@ describe('更新源', () => {
         await manager.update('pa');
         expect(requested()).toEqual([OFFICIAL, MIRROR]);
         expect(mockRead).not.toHaveBeenCalled();
+    });
+
+    it('旧记录的源码与远端一样，也执行一次补上声明地址；补上后就不再执行', async () => {
+        seedLegacyRecord();
+        const source = declaring('1.0.0');
+        const meta = registry.get('plugin-meta')!;
+        const record = JSON.parse(meta.getString('pa.meta')!);
+        const hash = CryptoJS.SHA256(source).toString();
+        meta.set('pa.meta', JSON.stringify({ ...record, hash }));
+        const manager = await setupFresh();
+        routeHttp({ [MIRROR]: source, [OFFICIAL]: source });
+        mockRuntime.probe.mockClear();
+
+        await manager.update('pa');
+        expect(storedMeta()).toMatchObject({ hash, declaredSrcUrl: OFFICIAL });
+        await manager.update('pa');
+        expect(mockRuntime.probe).toHaveBeenCalledTimes(1);
     });
 
     it('A 安装 → B 更新 → 新版声明 C：C、A 不可达时走最近取到源的 B', async () => {
@@ -876,11 +922,7 @@ describe('更新源', () => {
     });
 });
 
-describe('两道版本闸互相独立', () => {
-    // legacy 的 notCheckPluginVersion 原意只是「放行降级」，App 兼容检查在 legacy 是无开关的硬拦截；
-    // 重写版把 App 兼容拆到 plugin.ignoreAppVersion，两者不得互相顶替
-    const APP_MISMATCH = '>=99.0.0'; // 假体 appVersion 为 1.0.0
-
+describe('插件版本闸', () => {
     async function installOlder(): Promise<InstallResult[]> {
         const manager = await setupFresh();
         routeHttp({
@@ -891,103 +933,13 @@ describe('两道版本闸互相独立', () => {
         return manager.installFromUrl('https://ex/old.js');
     }
 
-    async function installIncompatible(): Promise<InstallResult[]> {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-        });
-        return manager.installFromUrl('https://ex/inc.js');
-    }
-
-    it('默认两道闸都拦', async () => {
+    it('默认拦降级，notCheckPluginVersion 放行', async () => {
         expect((await installOlder())[0]).toMatchObject({
             ok: false,
             reason: 'olderVersion',
         });
-        expect((await installIncompatible())[0]).toMatchObject({
-            ok: false,
-            reason: 'versionMismatch',
-        });
-    });
-
-    it('notCheckPluginVersion 只放行降级，不放行 App 不兼容', async () => {
         configValues.set('basic.notCheckPluginVersion', true);
-
         expect((await installOlder())[0]).toMatchObject({ ok: true });
-        expect((await installIncompatible())[0]).toMatchObject({
-            ok: false,
-            reason: 'versionMismatch',
-        });
-    });
-
-    it('ignoreAppVersion 只放行 App 不兼容，不放行降级', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-
-        expect((await installIncompatible())[0]).toMatchObject({ ok: true });
-        expect((await installOlder())[0]).toMatchObject({
-            ok: false,
-            reason: 'olderVersion',
-        });
-    });
-
-    it('翻开关即时改判已装插件，不必重启', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-            'https://ex/ok.js': pluginSource('okp', '1.0.0'),
-        });
-        await manager.installFromUrl('https://ex/inc.js');
-        await manager.installFromUrl('https://ex/ok.js');
-        const healthy = manager.getByPlatform('okp');
-        expect(manager.getByPlatform('inc')?.state).not.toBe('error');
-
-        // 关掉忽略 → 不兼容的那个当场被判死
-        setConfig('plugin.ignoreAppVersion', false);
-        await manager.installFromUrl('https://ex/ok.js'); // 排空提交链
-
-        expect(manager.getByPlatform('inc')?.state).toBe('error');
-        expect(manager.getByPlatform('inc')?.errorReason).toBe(
-            'versionMismatch',
-        );
-        // 判定没翻转的插件保持原实例：换掉等于白丢它的惰性编译结果
-        expect(manager.getByPlatform('okp')).toBe(healthy);
-
-        // 再打开 → 复活
-        setConfig('plugin.ignoreAppVersion', true);
-        await manager.installFromUrl('https://ex/ok.js');
-        expect(manager.getByPlatform('inc')?.state).not.toBe('error');
-    });
-
-    it('降级开关变化不触发重建', async () => {
-        const manager = await setupFresh();
-        routeHttp({ 'https://ex/ok.js': pluginSource('okp', '1.0.0') });
-        await manager.installFromUrl('https://ex/ok.js');
-        const before = manager.getByPlatform('okp');
-
-        setConfig('basic.notCheckPluginVersion', true);
-        await manager.installFromUrl('https://ex/ok.js');
-
-        expect(manager.getByPlatform('okp')).toBe(before);
-    });
-
-    it('live 列表缺项时不由兼容闸复活，避免拼出残缺列表', async () => {
-        configValues.set('plugin.ignoreAppVersion', true);
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/inc.js': pluginSource('inc', '1.0.0', APP_MISMATCH),
-            'https://ex/ok.js': pluginSource('okp', '1.0.0'),
-        });
-        await manager.installFromUrl('https://ex/inc.js');
-        await manager.installFromUrl('https://ex/ok.js');
-
-        // 模拟对账中途失败：注册表仍完整，live 列表却空了
-        setPlugins(new Map());
-        setConfig('plugin.ignoreAppVersion', false);
-        await manager.installFromUrl('https://ex/ok.js');
-
-        // 只把「判死的那个」塞回来会得到一份没有可用插件的残缺列表
-        expect(manager.getAll()).toEqual([]);
     });
 });
 
@@ -1168,32 +1120,6 @@ describe('restorePlugins', () => {
         expect(manager.isEnabled('a')).toBe(true);
     });
 
-    it('platform 已装 + 源码声明不兼容 appVersion：仍跳过、不误报失败', async () => {
-        const manager = await setupFresh();
-        routeHttp({
-            'https://ex/a.js': pluginSource('a', '1.0.0'),
-            'https://ex/a-newapp.js': JSON.stringify({
-                platform: 'a',
-                version: '2.0.0',
-                appVersion: '>=99.0.0',
-            }),
-        });
-        await manager.installFromUrl('https://ex/a.js');
-
-        const result = await manager.restorePlugins(
-            transfer({
-                installed: [
-                    { srcUrl: 'https://ex/a-newapp.js', enabled: true },
-                ],
-            }),
-        );
-
-        // platform 已占 → 跳过（早于 appVersion 判断），不进失败通道
-        expect(result.pluginsSkipped).toBe(1);
-        expect(result.pluginInstallFailures).toEqual([]);
-        expect(manager.getByPlatform('a')?.version).toBe('1.0.0');
-    });
-
     it('批内同 platform 不同 srcUrl：第二条跳过、先到者胜', async () => {
         const manager = await setupFresh();
         routeHttp({
@@ -1254,7 +1180,12 @@ describe('restorePlugins', () => {
 
     it('对账失败：整段拒绝，不发起安装', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
+        });
         await manager.setup().catch(() => undefined);
         routeHttp({ 'https://ex/n.js': pluginSource('newp') });
 
@@ -1378,7 +1309,12 @@ describe('autoUpdate', () => {
     it('开关关：不等启动对账即返回', async () => {
         setConfig('basic.autoUpdatePlugin', false);
         // 从不 setup：#ready 永不解除，若开关判定排在其后本用例会超时
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
+        });
 
         await expect(manager.autoUpdate()).resolves.toBeUndefined();
     });
@@ -1395,7 +1331,12 @@ describe('autoUpdate', () => {
 
     it('启动对账失败：不更新也不记账', async () => {
         mockList.mockRejectedValueOnce(new Error('fs 挂了'));
-        const manager = new PluginManager({ config });
+        const manager = new PluginManager({
+            config,
+            getCurrentMusic: () => null,
+            getLocale: () => 'zh-CN',
+            subscribeLocale: () => undefined,
+        });
         await manager.setup().catch(() => undefined);
         seedPlugins([fakePlugin('a', { srcUrl: 'https://ex/a.js' })]);
         routeHttp({ 'https://ex/a.js': pluginSource('a', '2.0.0') });

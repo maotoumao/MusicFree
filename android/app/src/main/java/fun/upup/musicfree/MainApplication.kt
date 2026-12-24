@@ -14,6 +14,7 @@ import `fun`.upup.musicfree.cast.NativeCastPackage
 import `fun`.upup.musicfree.download.NativeDownloadPackage
 import `fun`.upup.musicfree.floatingLyric.NativeFloatingLyricPackage
 import `fun`.upup.musicfree.mediaScanner.NativeMediaScannerPackage
+import `fun`.upup.musicfree.pluginrt.PluginRuntimePlatform
 import `fun`.upup.musicfree.sharedStorage.NativeSharedStoragePackage
 import `fun`.upup.musicfree.system.NativeSystemPackage
 import `fun`.upup.musicfree.tags.NativeAudioTagsPackage
@@ -47,10 +48,17 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    PluginRuntimePlatform.attach(this)
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
     // 进程新起时 JS 尚未接上引擎：小部件先画成快照态（按钮打开 App），接上后自会重画
     PlaybackWidgets.refresh(this)
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    // RN 在安卓上不发这个事件；JS 侧见 infra/memoryWarning
+    reactHost.currentReactContext?.emitDeviceEvent("memoryWarning")
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

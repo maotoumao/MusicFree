@@ -119,9 +119,10 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    // CMakeLists.txt 的路径由 React Native Gradle 插件注入，这里只固定版本
+    // App 自有的 C++（插件运行时），在 React Native 默认的 app 构建上加源文件
     externalNativeBuild {
         cmake {
+            path "src/main/jni/CMakeLists.txt"
             version rootProject.ext.cmakeVersion
         }
     }
@@ -149,6 +150,10 @@ android {
                 keyPassword keystoreProperties['RELEASE_KEY_PASSWORD']
             }
         }
+    }
+    // 插件运行时前导要直接从 APK 里 mmap，不能压缩
+    androidResources {
+        noCompress += "hbc"
     }
     // native 库压缩打包、安装时解压（原 manifest 的 extractNativeLibs="true"；AGP 9 禁止在 manifest 显式声明）
     packaging {
@@ -185,6 +190,43 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
+}
+
+// 插件运行时前导：由 scripts/build-plugin-runtime.mjs 生成字节码，作为资源进包
+abstract class BuildPluginRuntimeTask extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getSources()
+
+    @Internal
+    abstract DirectoryProperty getProjectRoot()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @TaskAction
+    void build() {
+        execOperations.exec {
+            workingDir projectRoot.get().asFile
+            commandLine "node", "scripts/build-plugin-runtime.mjs", "hermes", outputDirectory.file("pluginRuntime.hbc").get().asFile.path
+        }
+    }
+}
+
+def buildPluginRuntime = tasks.register("buildPluginRuntime", BuildPluginRuntimeTask) {
+    def root = rootProject.projectDir.parentFile
+    projectRoot = root
+    sources.from(
+        fileTree(new File(root, "src/pluginRuntime")) { exclude "contract/**" },
+        new File(root, "scripts/build-plugin-runtime.mjs"),
+        // 打进去的库版本
+        new File(root, "package-lock.json")
+    )
+}
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.sources.assets.addGeneratedSourceDirectory(buildPluginRuntime) { it.outputDirectory }
 }
 
 dependencies {

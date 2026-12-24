@@ -1,107 +1,26 @@
 /**
  * 0.x 插件兼容：只放在这里，业务代码不感知
- * App 版本范围判定；按插件实例的调用适配（歌单搜索改发 'sheet'、旧歌词 URL 补拉、方法缺失时的替代结果），
- * 由 PluginManager 按实例建好、经 plugin.ts 装进方法归口（methods.ts 的 adaptFn）；推荐歌单没有分类时的默认分类
+ * 按插件实例的调用适配（歌单搜索改发 'sheet'、旧歌词 URL 补拉、方法缺失时的替代结果），
+ * 由 PluginManager 按实例建好、经 plugin.ts 装进方法归口（methods.ts 的 adaptFn）
  */
 import axios from 'axios';
-import { satisfies } from 'compare-versions';
 
-import { appVersion } from '@/infra/device';
 import { withTimeout } from '@/infra/timer';
-import { isNonEmptyString, isRecord } from '@/utils/guards';
+import { isRecord } from '@/utils/guards';
 import { isLyricUrl, isNonBlankLyric } from '@/utils/media';
 
 import { hasValidId } from './normalizer';
 
 import type { MethodAdapter, PluginFn } from './methods';
-import type { Plugin, PluginMetaRecord } from './types';
-import type { RecommendTag } from '@/types';
+import type { PluginMetaRecord } from './types';
 
 /**
- * 旧版插件常把 App 版本范围写成 0.x（如 `^0.6.0`、`<0.7.0`、`<=0.6.2`）。
- * 当前版本不满足、但 0.6 系列能满足的范围按兼容放行，只在插件页弱提示：
- * 逐个探 0.6 系列发过的版本（含 beta，钉死某个版本的范围也认得出）；0.6.99 兜住 `^0.6.5` 这类上界写到 0.6 之后的范围
- */
-const LEGACY_APP_VERSIONS: readonly string[] = [
-    '0.6.0-beta.1',
-    '0.6.0-beta.2',
-    '0.6.0-beta.3',
-    '0.6.0',
-    '0.6.1',
-    '0.6.2',
-    '0.6.3-beta.0',
-    '0.6.3-beta.1',
-    '0.6.99',
-];
-
-/**
- * compatible：范围满足当前版本，或没声明 / 写坏了（不因插件的脏元数据拒装）
- * legacy：当前版本不满足、0.6 系列满足，按兼容放行、界面弱提示
- * incompatible：都不满足，按不兼容处理
- * 判定直接用 compare-versions 的 satisfies，复合范围（`||`）、prerelease 的口径与它一致
- */
-export type AppVersionCompat = 'compatible' | 'legacy' | 'incompatible';
-
-export function checkAppVersion(
-    range: unknown,
-    currentVersion: string,
-): AppVersionCompat {
-    if (!isNonEmptyString(range)) {
-        return 'compatible';
-    }
-    try {
-        if (satisfies(currentVersion, range)) {
-            return 'compatible';
-        }
-        return LEGACY_APP_VERSIONS.some(version => satisfies(version, range))
-            ? 'legacy'
-            : 'incompatible';
-    } catch {
-        return 'compatible';
-    }
-}
-
-/** 插件只声明支持 0.x 旧版（按兼容放行）：插件行与详情据此给弱提示 */
-export function isLegacyAppOnly(plugin: Pick<Plugin, 'appVersion'>): boolean {
-    return checkAppVersion(plugin.appVersion, appVersion) === 'legacy';
-}
-
-/**
- * 走 0.x 兼容分支的插件：没声明 / 写坏版本范围、或范围容得下 0.6 系列
- * （官方 0.x 模板写的是 `>0.1.0-alpha.0` 这类开放下限，当前版本也满足，不能只看 legacy 判定）；
- * 范围排除了 0.x 的插件（`^1.0.0`、`>=1.0.0`）保持 1.x 原行为
- */
-function coversLegacyApp(range: unknown): boolean {
-    if (!isNonEmptyString(range)) {
-        return true;
-    }
-    try {
-        return LEGACY_APP_VERSIONS.some(version => satisfies(version, range));
-    } catch {
-        return true;
-    }
-}
-
-/**
- * 推荐歌单：插件没给任何分类时，0.x 插件按空 id 的默认分类取（每次现造，插件改了也不串）；
- * 其余插件返回 undefined，照旧不取
- */
-export function defaultRecommendTagOf(
-    plugin: Pick<Plugin, 'appVersion'>,
-): RecommendTag | undefined {
-    return coversLegacyApp(plugin.appVersion) ? { id: '' } : undefined;
-}
-
-/**
- * 按插件实例建方法适配：只发给走兼容分支的插件，其余返回 undefined（归口原样调用）
+ * 按插件实例建方法适配：不看插件声明的 App 版本范围，每个分支只在缺了新写法时才介入
  * 探测出的歌单搜索类型名记在本实例内存里，App 重启或插件重装后重新判断，不落盘
  */
 export function createLegacyAdapter(
-    meta: Pick<PluginMetaRecord, 'appVersion' | 'supportedSearchTypes'>,
-): MethodAdapter | undefined {
-    if (!coversLegacyApp(meta.appVersion)) {
-        return undefined;
-    }
+    meta: Pick<PluginMetaRecord, 'supportedSearchTypes'>,
+): MethodAdapter {
     const memo: SearchMemo = {};
     // 声明了 supportedSearchType 的插件认得 'playlist'，不必探测
     const probeSearch = !Array.isArray(meta.supportedSearchTypes);
@@ -299,8 +218,17 @@ async function legacyLyric(
         ? music.lrc
         : undefined;
     // 补拉失败整体抛出（即便插件给了译文）：只带译文的结果会被当成完整歌词写进缓存，
-    // 网络恢复后也不会再补原文；按暂时性失败处理，下次播放重试
-    const rawLrc = url ? await fetchLegacyLrc(url) : undefined;
+    // 网络恢复后也不会再补原文；按暂时性失败处理，下次播放重试。
+    // 插件已经给了结构化歌词的除外：正文就在 lines 里，不能被一条失效的旧地址拖累
+    const hasLines = Array.isArray(found.lines) && found.lines.length > 0;
+    const rawLrc = url
+        ? await fetchLegacyLrc(url).catch((error: unknown) => {
+              if (hasLines) {
+                  return undefined;
+              }
+              throw error;
+          })
+        : undefined;
     return rawLrc ? { ...found, rawLrc } : raw;
 }
 

@@ -39,6 +39,11 @@ export function getLocale(): Locale {
     return atomStore.get(localeAtom);
 }
 
+/** 语言变了时通知；供非 React 场景用 */
+export function subscribeLocale(onChange: () => void): () => void {
+    return atomStore.sub(localeAtom, onChange);
+}
+
 /** 当前语言 + 源语言（缺失回退）两张翻译表 */
 export function getActiveTranslations(): {
     current: Translations;

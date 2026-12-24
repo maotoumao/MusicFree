@@ -6,7 +6,6 @@ import { showToast } from '@/components/overlay';
 import { PanelRow } from '@/components/ui/PanelRow';
 import { Text } from '@/components/ui/Text';
 import {
-    isLegacyAppOnly,
     pluginManager,
     pluginQueryKey,
     usePlugin,
@@ -26,6 +25,7 @@ import {
 import { showPluginAlternativePanel } from '@/widgets/overlays/PluginAlternativePanel';
 import { showPluginDescriptionPanel } from '@/widgets/overlays/PluginDescriptionPanel';
 import { showPluginVariablesPanel } from '@/widgets/overlays/PluginVariablesPanel';
+import { pluginErrorKey } from '@/widgets/pluginErrorKey';
 
 import type { InstallFailure } from '@/core/plugin';
 import type { TranslationKey } from '@/i18n';
@@ -61,8 +61,8 @@ interface PluginDetailsProps {
 
 const INSTALL_FAIL_KEY = {
     olderVersion: 'pluginManager.installResult.olderVersion',
-    versionMismatch: 'pluginManager.installResult.versionMismatch',
     parseError: 'pluginManager.installResult.parseError',
+    loadFailed: 'pluginManager.installResult.loadFailed',
     invalid: 'pluginManager.installResult.invalid',
     notPluginSource: 'pluginManager.installResult.notPluginSource',
 } satisfies Record<
@@ -257,15 +257,13 @@ export function PluginDetails({
             ) : null}
             {plugin.state === 'error' ? (
                 <Text size="sm" color="danger" style={styles.subtitle}>
-                    {t(
-                        plugin.errorReason === 'versionMismatch'
-                            ? 'pluginManager.installResult.versionMismatch'
-                            : 'pluginManager.installResult.parseError',
-                    )}
+                    {t(pluginErrorKey[plugin.errorReason ?? 'loadFailed'])}
                 </Text>
-            ) : isLegacyAppOnly(plugin) ? (
-                <Text size="sm" color="textSecondary" style={styles.subtitle}>
-                    {t('pluginManager.legacyAppOnly')}
+            ) : plugin.failureStreak > 0 ? (
+                <Text size="sm" color="danger" style={styles.subtitle}>
+                    {t('pluginManager.failureStreak', {
+                        count: plugin.failureStreak,
+                    })}
                 </Text>
             ) : null}
             <ScrollView style={styles.body}>

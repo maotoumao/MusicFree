@@ -49,8 +49,6 @@ export interface PluginMetaRecord {
     declaredSrcUrl?: string | null;
     /** 最近一次成功取到并装上（或确认已装）源码的地址 */
     lastFetchedUrl?: string;
-    /** 插件要求的 app 版本（启动免编译判版本） */
-    appVersion?: string;
     /** 实现了哪些方法（规范名，deprecated 旧名经 fallback 表归一；免编译过滤能力） */
     supportedMethods: string[];
     /** 插件默认搜索类型（原样存，可含 legacy 'sheet'；出站 wire 兼容用，归一化留调用边界） */
@@ -63,15 +61,18 @@ export interface PluginMetaRecord {
 
 /**
  * 插件运行态
- * pending: 注册表已知、源码未编译（正常启动后的常态）
- * ready:   已懒编译成功
- * error:   versionMismatch（启动从缓存 appVersion 判，免编译）| parseError（编译时才知）
+ * pending: 注册表已知、源码未加载（正常启动后的常态）
+ * ready:   已加载成功过
+ * error:   加载失败，原因见 PluginErrorReason
  */
 export type PluginState = 'pending' | 'ready' | 'error';
 
-/** sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败 */
+/**
+ * sourceUnavailable = 读插件源码文件失败（下次调用会重试）；parseError = 源码编译或求值失败
+ * loadFailed = 加载超时、运行时故障，与源码是否有效无关
+ */
 export type PluginErrorReason =
-    | 'versionMismatch'
+    | 'loadFailed'
     | 'parseError'
     | 'sourceUnavailable';
 
@@ -135,8 +136,6 @@ export interface Plugin {
     /** 内容身份（文件 <hash>.js / 去重 / 更新删旧） */
     readonly hash: string;
     readonly version?: string;
-    /** 插件声明的 App 版本范围（元数据原样，pending 即可读） */
-    readonly appVersion?: string;
     readonly author?: string;
     readonly description?: string;
     readonly srcUrl?: string;
@@ -149,6 +148,8 @@ export interface Plugin {
     readonly supportedSearchTypes?: readonly MediaType[];
     readonly state: PluginState;
     readonly errorReason?: PluginErrorReason;
+    /** 连着卡死、弄崩运行时的次数，有一次调用成功就清零；只作提示，插件照常可用 */
+    readonly failureStreak: number;
     /** 懒编译后才有 */
     readonly definition?: PluginDefinition;
     /** 调用时自动 load() + 兜底 */
@@ -176,8 +177,9 @@ export type InstallResult =
           ok: false;
           reason:
               | 'olderVersion'
-              | 'versionMismatch'
               | 'parseError'
+              /** 加载超时或运行时故障，不是源码的问题 */
+              | 'loadFailed'
               | 'invalid'
               /** 地址返回的是网页而不是源码（贴了 GitHub 网页链接、CDN / 运营商错误页） */
               | 'notPluginSource';
@@ -309,4 +311,9 @@ export interface IPluginTransfer {
 /** PluginManager 构造注入依赖（仅跨模块 config；源码 store 是域内协作者，内部 new） */
 export interface PluginManagerDeps {
     config: IConfig;
+    /** 惰性读取（Player 后构造）；新插件避开正在取源的插件所在的坑位 */
+    getCurrentMusic(): MusicItem | null;
+    /** 界面语言，插件从 env.lang 读 */
+    getLocale(): string;
+    subscribeLocale(onChange: () => void): void;
 }

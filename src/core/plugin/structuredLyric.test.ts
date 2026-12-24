@@ -1,17 +1,14 @@
 /**
- * 结构化歌词协议的插件侧：env.capabilities 能力声明，以及 getLyric 返回值经归口 / 0.x 兼容适配后新字段不丢
+ * 结构化歌词协议：getLyric 返回值经归口 / 0.x 兼容适配后新字段不丢
  * （字段的校验降级在歌词模块，见 core/lyric/structured）
  */
 import axios from 'axios';
 
 import { createLegacyAdapter } from './legacyCompat';
 import { buildMethods } from './methods';
-import { compile, createSandboxEnv } from './sandbox';
 
 import type { MusicItem, PluginDefinition } from '@/types';
 
-jest.mock('cheerio', () => ({}));
-jest.mock('webdav', () => ({}));
 jest.mock('@/infra/device', () => ({ appVersion: '1.0.0', os: 'android' }));
 jest.mock('@/native/specs/NativeTimer', () => ({
     __esModule: true,
@@ -45,7 +42,7 @@ const STRUCTURED = {
     ],
 };
 
-/** 用假 definition 装配真实归口；legacy=true 时套上 0.x 兼容适配（没声明 App 版本范围的插件都会走） */
+/** 用假 definition 装配真实归口；legacy=true 时套上 0.x 兼容适配（App 里所有插件都会走） */
 function methodsOf(definition: Record<string, unknown>, legacy: boolean) {
     return buildMethods({
         platform: 'p',
@@ -57,89 +54,6 @@ function methodsOf(definition: Record<string, unknown>, legacy: boolean) {
 
 afterEach(() => {
     jest.restoreAllMocks();
-});
-
-describe('env.capabilities', () => {
-    it('插件能读到 structuredLyric === true（env 与 process.env 是同一份）', async () => {
-        const { definition } = compile(
-            `
-            module.exports = {
-                platform: 'caps',
-                async getLyric() {
-                    return {
-                        rawLrc: String(env.capabilities && env.capabilities.structuredLyric)
-                            + '/' + String(process.env.capabilities.structuredLyric),
-                    };
-                },
-            };
-            `,
-            createSandboxEnv(() => ({})),
-        );
-
-        await expect(definition.getLyric?.(MUSIC)).resolves.toEqual({
-            rawLrc: 'true/true',
-        });
-    });
-
-    it('插件改不动：值是冻结对象，属性不可重定义，也不会影响别的插件拿到的值', () => {
-        const env = createSandboxEnv(() => ({}));
-        const run = (statement: string) =>
-            compile(
-                `
-                module.exports = {
-                    platform: 'tamper',
-                    getLyric() { ${statement} },
-                };
-                `,
-                env,
-            ).definition.getLyric?.(MUSIC);
-
-        expect(Object.isFrozen(env.capabilities)).toBe(true);
-        expect(
-            Object.getOwnPropertyDescriptor(env, 'capabilities'),
-        ).toMatchObject({ configurable: false, enumerable: true });
-        // 严格模式下往冻结对象上写、重定义不可配置的属性都会抛，值不变
-        expect(() => run('env.capabilities.structuredLyric = false;')).toThrow(
-            TypeError,
-        );
-        expect(() =>
-            run(
-                "Object.defineProperty(env, 'capabilities', { value: { structuredLyric: false } });",
-            ),
-        ).toThrow(TypeError);
-        expect(env.capabilities).toEqual({ structuredLyric: true });
-        expect(createSandboxEnv(() => ({})).capabilities).toEqual({
-            structuredLyric: true,
-        });
-    });
-
-    it('防御式赋值不抛错、不生效：插件照常加载，读到的仍是 true', async () => {
-        const { definition } = compile(
-            `
-            env.capabilities = env.capabilities || {};
-            env.capabilities = { structuredLyric: false };
-            process.env.capabilities = undefined;
-            module.exports = {
-                platform: 'defensive',
-                async getLyric() {
-                    return { rawLrc: String(env.capabilities.structuredLyric) };
-                },
-            };
-            `,
-            createSandboxEnv(() => ({})),
-        );
-
-        expect(definition.platform).toBe('defensive');
-        await expect(definition.getLyric?.(MUSIC)).resolves.toEqual({
-            rawLrc: 'true',
-        });
-    });
-
-    it('展开 / 拷贝 env 时带得出来（可枚举）', () => {
-        const env = createSandboxEnv(() => ({}));
-
-        expect({ ...env }.capabilities).toEqual({ structuredLyric: true });
-    });
 });
 
 describe('getLyric 返回值里的新字段', () => {
@@ -172,6 +86,17 @@ describe('getLyric 返回值里的新字段', () => {
             methods.getLyric({ ...MUSIC, lrc: 'https://ex/a.lrc' }),
         ).resolves.toEqual({ ...linesOnly, rawLrc: '[00:01.00]fetched' });
         expect(get).toHaveBeenCalledTimes(1);
+    });
+
+    it('已经给了 lines 时，旧歌词地址失效不影响这次取词', async () => {
+        jest.spyOn(axios, 'get').mockRejectedValue(new Error('404'));
+        const linesOnly = { lines: STRUCTURED.lines };
+        const music = { ...MUSIC, lrc: 'https://ex/a.lrc' };
+        const run = (result: unknown) =>
+            methodsOf({ getLyric: async () => result }, true).getLyric(music);
+
+        await expect(run(linesOnly)).resolves.toEqual(linesOnly);
+        await expect(run({ lines: [] })).rejects.toThrow('404');
     });
 
     it('只给了 lines、条目也没有自带歌词：原样交回，不发请求', async () => {

@@ -6,7 +6,7 @@
  */
 import { cloneJson } from '@/utils/json';
 import { pickLoudness } from '@/utils/loudness';
-import { isQualityKey, QUALITY_KEYS } from '@/utils/media';
+import { isQualityBelow, isQualityKey, QUALITY_KEYS } from '@/utils/media';
 
 import type { DownloadSource } from './types';
 import type { Plugin } from '@/core/plugin';
@@ -35,6 +35,7 @@ export function getQualityFallbackOrder(
  * 下载源解析：按下载音质回退调 `plugin.getMediaSource`，取首个可下载候选（http(s) progressive 直链）
  * 每个候选统一归一化（校验/复制 headers、并入 userAgent、采信插件声明的实际音质）；无效候选跳过继续回退，
  * getMediaSource 抛错视为该档无源；全部失败返 null
+ * owned 是已下载文件的音质：只取比它高的，下完会删旧文件，不能拿低音质换掉高的
  * 注：单次调用与整次回退的超时由下载调度统一负责（唯一超时所有者），此处不另计时
  * 注：URL 内嵌 basic auth 归一化（player 有）属边缘场景，暂未做
  */
@@ -43,6 +44,7 @@ export async function resolveDownloadSource(
     music: DeepReadonly<MusicItem>,
     target: QualityKey,
     direction: 'asc' | 'desc',
+    owned?: QualityKey,
 ): Promise<DownloadSource | null> {
     // 传一次性普通快照给插件，避免插件原地修改污染 registry 持有的真相源；不可序列化则无法安全解析
     const snapshot = cloneJson(music) as MusicItem | undefined;
@@ -50,20 +52,53 @@ export async function resolveDownloadSource(
         return null;
     }
     for (const quality of getQualityFallbackOrder(target, direction)) {
+        if (!isUpgrade(owned, quality)) {
+            continue;
+        }
         const ms = await plugin.methods
             .getMediaSource(snapshot, quality)
             .catch(() => null);
         const source = normalizeSource(ms, quality);
-        if (source) {
+        // 插件可能声明实际给的是另一档，拿到后再比一次
+        if (source && isUpgrade(owned, source.resolvedQuality)) {
             return source;
         }
     }
     return null;
 }
 
-/** 把插件候选归一为可下载源；非法（非字符串 url / 非 http(s) / HLS·DASH）返回 null */
+/** 这一档值不值得下：没有已下载的文件，或比它高 */
+function isUpgrade(owned: QualityKey | undefined, quality: QualityKey) {
+    return !owned || isQualityBelow(owned, quality);
+}
+
+/**
+ * 插件给不出地址（没有、超时、抛错）时，改用歌曲自带的直链；顺序与播放一致：
+ * 按音质回退逐档看 source[q]、qualities[q].url，最后是没有音质信息的顶层 url（记作 standard）；owned 同上
+ */
+export function resolveEmbeddedSource(
+    music: DeepReadonly<MusicItem>,
+    target: QualityKey,
+    direction: 'asc' | 'desc',
+    owned?: QualityKey,
+): DownloadSource | null {
+    const candidates = getQualityFallbackOrder(target, direction).flatMap(
+        quality => [
+            normalizeSource(music.source?.[quality], quality),
+            normalizeSource({ url: music.qualities?.[quality]?.url }, quality),
+        ],
+    );
+    candidates.push(normalizeSource({ url: music.url }, 'standard'));
+    return (
+        candidates.find(
+            source => source && isUpgrade(owned, source.resolvedQuality),
+        ) ?? null
+    );
+}
+
+/** 把候选归一为可下载源；非法（非字符串 url / 非 http(s) / HLS·DASH）返回 null */
 function normalizeSource(
-    ms: MediaSource | null,
+    ms: DeepReadonly<MediaSource> | null | undefined,
     requested: QualityKey,
 ): DownloadSource | null {
     const url = typeof ms?.url === 'string' ? ms.url.trim() : '';
@@ -96,6 +131,11 @@ function normalizeSource(
 function isDownloadableHttpUrl(url: string): boolean {
     const lower = url.toLowerCase();
     if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+        return false;
+    }
+    try {
+        encodeURI(url); // 含残缺的代理对：请求不了，算传输身份时还会抛错、把任务卡在排队中
+    } catch {
         return false;
     }
     const clean = lower.split('#')[0]?.split('?')[0] ?? '';

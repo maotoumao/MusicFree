@@ -26,8 +26,13 @@ import { clamp } from '@/utils/number';
 import { resolveDownloadDir } from '../downloadPath';
 
 import { failureReasonOf } from './failure';
-import { contentKeyVia, finalNameOf, stagingKeyOf } from './identity';
-import { resolveDownloadSource } from './source';
+import {
+    contentKeyVia,
+    embeddedVia,
+    finalNameOf,
+    stagingKeyOf,
+} from './identity';
+import { resolveDownloadSource, resolveEmbeddedSource } from './source';
 import {
     clearDownloadProgress,
     publishDownloadStarting,
@@ -44,7 +49,7 @@ import type { IConfig } from '@/core/config';
 import type { IPluginManager } from '@/core/plugin';
 import type { NetworkClass } from '@/infra/network';
 import type { DownloadCompleteEvent } from '@/native/downloadEngine';
-import type { MusicItem } from '@/types';
+import type { MediaRef, MusicItem, QualityKey } from '@/types';
 
 /** 并发上限的合法区间：下限 1（0 等于永不下载），上限对齐原生线程池 */
 const MIN_CONCURRENCY = 1;
@@ -84,6 +89,7 @@ export class Scheduler {
     readonly #config: IConfig;
     readonly #plugins: IPluginManager;
     readonly #lock: KeyedLock;
+    readonly #ownedQuality: (ref: MediaRef) => QualityKey | undefined;
     /** 传输完成后的归档动作，由 Download 注入（调度不关心归档细节） */
     readonly #onCompleted: (event: DownloadCompleteEvent) => void;
     /**
@@ -127,12 +133,14 @@ export class Scheduler {
         config: IConfig;
         plugins: IPluginManager;
         lock: KeyedLock;
+        ownedQuality: (ref: MediaRef) => QualityKey | undefined;
         onCompleted: (event: DownloadCompleteEvent) => void;
     }) {
         this.#registry = deps.registry;
         this.#config = deps.config;
         this.#plugins = deps.plugins;
         this.#lock = deps.lock;
+        this.#ownedQuality = deps.ownedQuality;
         this.#onCompleted = deps.onCompleted;
     }
 
@@ -680,17 +688,19 @@ export class Scheduler {
         const plugin = this.#plugins.pickSourcePlugin(record.item);
         // 源解析的超时归调度（source.ts 明确把它交给这里）：插件是第三方 JS，
         // 一个永不 settle 的 Promise 会把泵永久卡住，进而让整个队列停摆
-        const source = plugin
+        const wanted = [
+            record.item,
+            record.requestedQuality,
+            this.#config.get('basic.downloadQualityOrder') ?? 'asc',
+            this.#ownedQuality(record.item),
+        ] as const;
+        const pluginSource = plugin
             ? await withTimeout(
-                  resolveDownloadSource(
-                      plugin,
-                      record.item,
-                      record.requestedQuality,
-                      this.#config.get('basic.downloadQualityOrder') ?? 'asc',
-                  ),
+                  resolveDownloadSource(plugin, ...wanted),
                   RESOLVE_TIMEOUT_MS,
               ).catch(() => null)
             : null;
+        const source = pluginSource ?? resolveEmbeddedSource(...wanted);
         // 解析可能耗时数十秒，期间用户完全可能暂停或取消——那些命令不走本歌的串行锁
         // （否则一次卡住的解析会让所有按钮失灵）。拿解析前的旧快照往下走会把任务复活，
         // 故此处重读：状态变了或已被取消后重新入队（入队时间不同）都就此打住
@@ -707,11 +717,13 @@ export class Scheduler {
             return true; // 留在 pending 等 Wi-Fi
         }
         if (!source) {
-            // 插件没给出可下载地址（含解析超时）：对用户与「服务器返回的不是音频」同一回事
+            // 插件没给出可下载地址（含解析超时），歌曲也没自带：对用户与「服务器返回的不是音频」同一回事
             this.#markFailed(key, 'sourceUnavailable');
             return true;
         }
-        const contentKey = contentKeyVia(fresh.item, source, plugin);
+        // 自带直链与插件给的可能不是同一个文件，身份分开，不拿一边的断点接另一边
+        const via = pluginSource ? plugin : embeddedVia(source.url);
+        const contentKey = contentKeyVia(fresh.item, source, via);
         // 音质回退可能让这次解析落到与上次不同的音质，contentKey 随之改变。
         // 旧任务在原生那边还占着容量名额、路径与 `.part`，没人再认领，必须先请原生放手；
         // 表项留给 `onCanceled` 收（那时记录已换成新身份，锁内校验会自行跳过改状态）

@@ -3,7 +3,7 @@ module.exports = {
     extends: '@react-native',
     plugins: ['import'],
     // 生成文件（如 icons.generated.ts）只受 tsc/depcruise 约束，不进 eslint
-    ignorePatterns: ['*.generated.ts'],
+    ignorePatterns: ['*.generated.ts', '/build'],
     rules: {
         // import 分组排序：内置 → 第三方 → @/ 内部 → 相对，组间空行 + 组内字母序
         'import/order': [
@@ -75,6 +75,15 @@ module.exports = {
             files: ['scripts/**/*.mjs'],
             env: { node: true, es2022: true },
             parserOptions: { sourceType: 'module', ecmaVersion: 2022 },
+        },
+        {
+            // 契约用例拼成一段脚本执行，互相按全局名引用
+            files: ['src/pluginRuntime/contract/*.js'],
+            rules: {
+                'no-undef': 'off',
+                'no-unused-vars': 'off',
+                'no-eval': 'off',
+            },
         },
     ],
 };

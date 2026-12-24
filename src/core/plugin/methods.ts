@@ -1,13 +1,9 @@
 /**
  * 方法调用归口：PluginImpl 与 localPlugin 共用的类型化门面
- * 单方法 = ensureLoaded() → 取 definition 方法（无则回退 deprecated 旧名）→ normalizeArgs → 调用 → normalizeResult / defaultResult
+ * 单方法 = ensureLoaded() → 取 definition 方法→ normalizeArgs → 调用 → normalizeResult / defaultResult
  * 只做规范化；缓存·重试·mediaMeta·本地歌词包在归口外（core/player·lyric·mediaMeta）
  */
-import {
-    deprecatedMethodFallbacks,
-    methodNormalizers,
-    type MethodNormalizer,
-} from './normalizer';
+import { methodNormalizers, type MethodNormalizer } from './normalizer';
 
 import type { PluginMethods } from './types';
 import type { PluginDefinition } from '@/types';
@@ -18,9 +14,9 @@ export interface MethodContext {
     platform: string;
     /** 插件声明的搜索类型（search 出站 sheet↔playlist wire 用） */
     supportedSearchTypes?: readonly string[];
-    /** 取已编译 definition（未编译返 undefined） */
+    /** 取 definition（没加载过返 undefined） */
     getDefinition(): PluginDefinition | undefined;
-    /** 触发懒编译（幂等） */
+    /** 触发加载（幂等） */
     ensureLoaded(): Promise<void>;
     /** 换掉实际调用的插件函数（0.x 兼容插件由 legacyCompat 按实例提供）；缺省原样调用 */
     adaptFn?: MethodAdapter;
@@ -35,36 +31,18 @@ export type MethodAdapter = (
     def: PluginDefinition,
 ) => PluginFn | undefined;
 
-/** 解析实际调用的插件函数：优先规范名，缺失则回退 deprecated 旧名 */
-function resolveFn(
-    def: PluginDefinition | undefined,
-    method: keyof PluginMethods,
-): PluginFn | undefined {
-    const record = def as Record<string, unknown> | undefined;
-    const direct = record?.[method];
-    if (typeof direct === 'function') {
-        return direct as PluginFn;
-    }
-    const fallback = (
-        deprecatedMethodFallbacks as Partial<Record<string, string>>
-    )[method];
-    const deprecated = fallback ? record?.[fallback] : undefined;
-    return typeof deprecated === 'function'
-        ? (deprecated as PluginFn)
-        : undefined;
-}
-
-/** 解析出的插件函数经适配（有的话）后的实际调用函数；插件没编译出来时不适配 */
+/** 插件函数经适配（有的话）后的实际调用函数；插件没加载出来时不适配 */
 function adaptedFn(
     ctx: MethodContext,
     def: PluginDefinition | undefined,
     method: keyof PluginMethods,
 ): PluginFn | undefined {
-    const fn = resolveFn(def, method);
+    // 只实现旧名的方法，运行时已按规范名给出
+    const fn = def?.[method] as PluginFn | undefined;
     return def && ctx.adaptFn ? ctx.adaptFn(method, fn, def) : fn;
 }
 
-/** 归口单次调用：懒编译 → 解析函数 → 出站整形 → 调用 → 入站整形 / 兜底 */
+/** 归口单次调用：按需加载 → 解析函数 → 出站整形 → 调用 → 入站整形 / 兜底 */
 async function callPluginMethod<R>(
     ctx: MethodContext,
     method: keyof PluginMethods,

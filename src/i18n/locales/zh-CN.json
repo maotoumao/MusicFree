@@ -1214,11 +1214,10 @@
     },
     "recommendPlaylists": {
         "title": "推荐歌单",
+        "defaultTag": "默认",
         "empty": "这个分类暂无推荐歌单",
         "allCategories": "全部",
         "currentTag": "当前：{title}",
-        "tagLoadError": "分类加载失败",
-        "noTags": "暂无可用分类",
         "loadError": "推荐加载失败"
     },
     "artistDetail": {
@@ -1270,12 +1269,16 @@
             "invalidUrl": "请输入有效的网络地址",
             "installing": "正在安装插件…"
         },
+        "loadFailed": "加载失败，关闭后重新打开可重试",
+        "failureStreak": {
+            "other": "此插件已连续异常 {count} 次"
+        },
         "installResult": {
             "updateSuccess": "已更新到最新版本",
             "alreadyLatest": "已是最新版本",
             "olderVersion": "可用版本低于当前版本",
-            "versionMismatch": "与当前 App 版本不兼容",
             "parseError": "插件解析失败",
+            "loadFailed": "插件加载失败，请稍后重试",
             "invalid": "无效的插件文件",
             "notPluginSource": "返回了网页，请使用原始文件直链",
             "installedOne": "已安装「{platform}」",
@@ -1298,7 +1301,6 @@
         "updating": "正在更新插件…",
         "syncing": "正在同步订阅源…",
         "opInProgress": "已有插件操作进行中，请稍候",
-        "legacyAppOnly": "仅适用 0.x，功能可能异常",
         "installConfirm": {
             "title": "安装插件？",
             "fromUrls": "将从以下地址安装插件：\n{urls}",
@@ -1797,9 +1799,7 @@
             "autoUpdate": "启动时自动更新插件",
             "autoUpdateHint": "每天最多检查一次，在后台静默进行，只更新已启用的插件",
             "allowDowngrade": "允许旧版本插件覆盖新版本插件",
-            "allowDowngradeHint": "打开时，允许较旧版本的同名插件覆盖已安装的较新版本插件",
-            "ignoreAppVersion": "忽略插件的应用版本要求",
-            "ignoreAppVersionHint": "插件声明支持的应用版本与当前应用不符时仍允许启用，可能无法正常使用"
+            "allowDowngradeHint": "打开时，允许较旧版本的同名插件覆盖已安装的较新版本插件"
         },
         "cache": {
             "section": "缓存",

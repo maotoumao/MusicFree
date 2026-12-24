@@ -1,12 +1,11 @@
 import axios from 'axios';
 
-import { createLegacyAdapter, defaultRecommendTagOf } from './legacyCompat';
+import { createLegacyAdapter } from './legacyCompat';
 import { buildMethods, type MethodContext } from './methods';
 
 import type { MusicItem, PluginDefinition } from '@/types';
 
-// 兼容模块要读 App 版本、用前台超时：给原生依赖最小替身
-jest.mock('@/infra/device', () => ({ appVersion: '1.0.0', os: 'android' }));
+// 兼容模块要用前台超时：给原生依赖最小替身
 jest.mock('@/native/specs/NativeTimer', () => ({
     __esModule: true,
     default: {
@@ -27,7 +26,6 @@ function methodsOf(
         platform: 'p',
         getDefinition: () => definition as unknown as PluginDefinition,
         ensureLoaded: () => Promise.resolve(),
-        // 没声明 App 版本范围的旧插件：走兼容分支
         adaptFn: createLegacyAdapter({
             supportedSearchTypes: over.supportedSearchTypes as string[],
         }),
@@ -317,33 +315,5 @@ describe('详情方法缺失：用条目内嵌的 musicList', () => {
         await expect(
             methods.getAlbumInfo(embedded as never, 1),
         ).resolves.toBeNull();
-    });
-
-    it('实现了旧名 getMusicSheetInfo 的插件照常调用它', async () => {
-        const getMusicSheetInfo = jest.fn(async () => ({
-            isEnd: true,
-            musicList: [],
-        }));
-
-        await methodsOf({ getMusicSheetInfo }).getPlaylistInfo(
-            embedded as never,
-            1,
-        );
-
-        expect(getMusicSheetInfo).toHaveBeenCalled();
-    });
-});
-
-describe('defaultRecommendTagOf 推荐歌单默认分类', () => {
-    it('走兼容的插件 → 空 id 的默认分类，每次现造', () => {
-        expect(defaultRecommendTagOf({})).toEqual({ id: '' });
-        expect(defaultRecommendTagOf({ appVersion: '^0.6.0' })).toEqual({
-            id: '',
-        });
-        expect(defaultRecommendTagOf({})).not.toBe(defaultRecommendTagOf({}));
-    });
-
-    it('范围排除了 0.x 的插件 → 没有默认分类', () => {
-        expect(defaultRecommendTagOf({ appVersion: '^1.0.0' })).toBeUndefined();
     });
 });

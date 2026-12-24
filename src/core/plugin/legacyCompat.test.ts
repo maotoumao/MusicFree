@@ -1,5 +1,4 @@
 import {
-    checkAppVersion,
     createLegacyAdapter,
     SHEET_SEARCH_PROBE_TIMEOUT_MS,
 } from './legacyCompat';
@@ -7,8 +6,7 @@ import { buildMethods, type MethodContext } from './methods';
 
 import type { PluginDefinition } from '@/types';
 
-// 兼容模块要读 App 版本、用前台超时：给原生依赖最小替身
-jest.mock('@/infra/device', () => ({ appVersion: '1.0.0', os: 'android' }));
+// 兼容模块要用前台超时：给原生依赖最小替身
 jest.mock('@/native/specs/NativeTimer', () => ({
     __esModule: true,
     default: {
@@ -20,33 +18,6 @@ jest.mock('@/native/specs/NativeTimer', () => ({
 
 // —— 旧版插件兼容（走真实归口 buildMethods，验证兼容适配接管调用的那几处）——
 
-describe('checkAppVersion', () => {
-    it('满足当前版本 / 未声明 / 范围写坏 → compatible', () => {
-        expect(checkAppVersion('>=0.6.0', '1.0.0')).toBe('compatible');
-        expect(checkAppVersion(undefined, '1.0.0')).toBe('compatible');
-        expect(checkAppVersion('', '1.0.0')).toBe('compatible');
-        expect(checkAppVersion('not a range', '1.0.0')).toBe('compatible');
-    });
-
-    it('只覆盖 0.x 旧版的范围 → legacy', () => {
-        expect(checkAppVersion('^0.6.0', '1.0.0')).toBe('legacy');
-        expect(checkAppVersion('<0.7.0', '1.0.0')).toBe('legacy');
-        expect(checkAppVersion('>0.1.0 <1.0.0', '1.0.0')).toBe('legacy');
-    });
-
-    it('钉死某个 0.6 版本的范围也认得出（含发过的 beta）', () => {
-        expect(checkAppVersion('0.6.1', '1.0.0')).toBe('legacy');
-        expect(checkAppVersion('0.6.0', '1.0.0')).toBe('legacy');
-        expect(checkAppVersion('0.6.3-beta.1', '1.0.0')).toBe('legacy');
-        expect(checkAppVersion('0.6.0-beta.2', '1.0.0')).toBe('legacy');
-    });
-
-    it('新旧都不覆盖 → incompatible', () => {
-        expect(checkAppVersion('<0.5.0', '1.0.0')).toBe('incompatible');
-        expect(checkAppVersion('>=99.0.0', '1.0.0')).toBe('incompatible');
-    });
-});
-
 /** 用一个假 definition 装配真实归口 */
 function methodsOf(
     definition: Record<string, unknown>,
@@ -56,7 +27,6 @@ function methodsOf(
         platform: 'p',
         getDefinition: () => definition as unknown as PluginDefinition,
         ensureLoaded: () => Promise.resolve(),
-        // 没声明 App 版本范围的旧插件：走兼容分支
         adaptFn: createLegacyAdapter({
             supportedSearchTypes: over.supportedSearchTypes as string[],
         }),

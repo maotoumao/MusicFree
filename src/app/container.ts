@@ -23,7 +23,7 @@ import { PluginManager, providePluginManager } from '@/core/plugin';
 import { provideSessionLyric, SessionLyric } from '@/core/sessionLyric';
 import { SleepTimer, provideSleepTimer } from '@/core/sleepTimer';
 import { provideTheme, Theme } from '@/core/theme';
-import { getLocale } from '@/i18n';
+import { getLocale, subscribeLocale } from '@/i18n';
 import {
     appVersion,
     buildNumber,
@@ -43,7 +43,12 @@ export function assembleContainer(): void {
     provideMediaMeta(mediaMeta);
 
     // —— 插件：构造依赖 config ——
-    const pluginManager = new PluginManager({ config });
+    const pluginManager: PluginManager = new PluginManager({
+        config,
+        getCurrentMusic: () => player.getCurrentMusic(),
+        getLocale,
+        subscribeLocale,
+    });
     providePluginManager(pluginManager);
 
     // —— 错误日志：依赖 pluginManager（只快照 platform+version，不碰用户变量）——

@@ -73,13 +73,13 @@ function RecommendTagPanelView({
         close();
     };
 
-    // 全局按显示顺序去重（pinned 优先、再各组）：一个 id 只在首现处占一个选择位；顺带滤无效 id、剔空组
+    // 全局按显示顺序去重（pinned 优先、再各组）：一个 id 只在首现处占一个选择位；顺带滤无效 id、剔空组（空 id 是默认分类）
     const { pinnedTags, tagGroups } = useMemo(() => {
         const seen = new Set<string>();
         const takeUnique = (tags: readonly RecommendTag[]) => {
             const out: RecommendTag[] = [];
             for (const tag of tags) {
-                if (typeof tag.id === 'string' && tag.id && !seen.has(tag.id)) {
+                if (typeof tag.id === 'string' && !seen.has(tag.id)) {
                     seen.add(tag.id);
                     out.push(tag);
                 }

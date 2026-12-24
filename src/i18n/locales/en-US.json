@@ -1264,11 +1264,10 @@
     },
     "recommendPlaylists": {
         "title": "Recommended",
+        "defaultTag": "Default",
         "empty": "No playlists in this category",
         "allCategories": "All",
         "currentTag": "Current: {title}",
-        "tagLoadError": "Failed to load categories",
-        "noTags": "No categories available",
         "loadError": "Failed to load recommendations"
     },
     "artistDetail": {
@@ -1322,12 +1321,17 @@
             "invalidUrl": "Enter a valid URL",
             "installing": "Installing plugin…"
         },
+        "loadFailed": "Failed to load. Turn it off and on to retry",
+        "failureStreak": {
+            "one": "This plugin has failed {count} time in a row",
+            "other": "This plugin has failed {count} times in a row"
+        },
         "installResult": {
             "updateSuccess": "Updated to the latest version",
             "alreadyLatest": "Already up to date",
             "olderVersion": "The available version is older than the current version",
-            "versionMismatch": "Incompatible with the current app version",
             "parseError": "Failed to parse plugin",
+            "loadFailed": "Failed to load plugin. Try again later",
             "invalid": "Invalid plugin file",
             "notPluginSource": "Received a web page; use a direct link to the raw file",
             "installedOne": "Installed “{platform}”",
@@ -1352,7 +1356,6 @@
         "updating": "Updating plugins…",
         "syncing": "Syncing subscriptions…",
         "opInProgress": "A plugin operation is already in progress",
-        "legacyAppOnly": "For app 0.x only · Some features may not work",
         "installConfirm": {
             "title": "Confirm Plugin Installation",
             "fromUrls": "MusicFree will install from the following:\n{urls}",
@@ -1938,9 +1941,7 @@
             "autoUpdate": "Update plugins automatically on launch",
             "autoUpdateHint": "Checks at most once a day, runs quietly in the background, and only updates enabled plugins",
             "allowDowngrade": "Let older plugins replace newer ones",
-            "allowDowngradeHint": "When on, an older build of a plugin can replace the newer one already installed",
-            "ignoreAppVersion": "Ignore the plugin's app compatibility requirement",
-            "ignoreAppVersionHint": "Enable plugins even when the app version they declare support for does not match this app; they may not work correctly"
+            "allowDowngradeHint": "When on, an older build of a plugin can replace the newer one already installed"
         },
         "cache": {
             "section": "Cache",
