@@ -4,6 +4,13 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="editTextStyle">@style/Widget.App.EditText</item>
+    </style>
+
+    <!-- targetSdk 35+ 时，Android 15 起 EditText 会按系统语言的字体保留最小行高，RN 测量时没算这部分；
+         字体行高偏大时（如小米 MiSans）内容可能高过输入框，文字上半截被裁，所以关掉（react-native#52775） -->
+    <style name="Widget.App.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:useLocalePreferredLineHeightForMinimum">false</item>
     </style>
 
     <style name="Theme.App.SplashScreen" parent="Theme.SplashScreen">

@@ -29,6 +29,7 @@
 - 修复批量下载更高音质时，已有歌曲可能被换成更低音质的问题
 - 修复暂停时调整均衡器或音效，继续播放后听到的效果和设置不符的问题
 - 修复按住音效参数的滑块不动再松手，数值跳回旧值的问题
+- 修复部分小米手机上输入框文字只显示一半的问题
 
 ### 安全
 
@@ -70,6 +71,7 @@
 - Batch downloads at a higher quality could replace an existing song with a lower-quality file
 - Playback could resume with the wrong EQ or effects after changes made while paused
 - Effect sliders could jump back to an old value when released after a long press
+- Text in input fields was cut in half on some Xiaomi phones
 
 ### Security
 
