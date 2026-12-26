@@ -10,6 +10,8 @@ import { useT } from '@/i18n';
 import { isFiniteNumber } from '@/utils/guards';
 import { firstNonBlank } from '@/utils/text';
 
+import { sourceLabel } from './sourceLabel';
+
 import type { AlbumItemBase, ArtistItem, PlaylistItemBase } from '@/types';
 
 type MediaRowProps =
@@ -64,12 +66,8 @@ export function MediaRow(props: MediaRowProps) {
     }
 
     const subtitle = subtitleParts.filter(Boolean).join(' · ');
-    const a11yLabel = [
-        t(TYPE_LABEL_KEY[type]),
-        title,
-        subtitle,
-        props.item.platform,
-    ]
+    const source = sourceLabel(props.item.platform, t);
+    const a11yLabel = [t(TYPE_LABEL_KEY[type]), title, subtitle, source]
         .filter(Boolean)
         .join('，');
 
@@ -95,7 +93,7 @@ export function MediaRow(props: MediaRowProps) {
                         {title}
                     </Text>
                     <View style={styles.tagSlot}>
-                        <Tag label={props.item.platform} />
+                        <Tag label={source} />
                     </View>
                 </Box>
             }

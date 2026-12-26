@@ -22,6 +22,7 @@ import { isLocalPlatform } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 import { useRequestDownload } from '@/widgets/hooks/useRequestDownload';
 import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
+import { sourceLabel } from '@/widgets/sourceLabel';
 
 import { showAddToPlaylistPanel } from './AddToPlaylistPanel';
 import { showCastDevicePanel } from './CastDevicePanel';
@@ -86,6 +87,7 @@ function MusicItemOptionsPanelView({
     const t = useT();
     // 两根轴，别混：身份字段是不是本地平台 vs 设备上此刻有没有这个文件
     const isLocal = isLocalPlatform(item.platform);
+    const platformLabel = sourceLabel(item.platform, t);
     const localFile = mediaMeta.getLocalFiles({
         platform: item.platform,
         id: item.id,
@@ -476,11 +478,11 @@ function MusicItemOptionsPanelView({
                 <PanelRow
                     icon="puzzle"
                     label={t('musicItemOptionsPanel.info.source', {
-                        value: item.platform,
+                        value: platformLabel,
                     })}
                     trailingIcon="copy"
                     accessibilityHint={copyHint}
-                    onPress={() => copy(item.platform)}
+                    onPress={() => copy(platformLabel)}
                     separatorBefore={!artist && !album}
                 />
                 <PanelRow

@@ -4,6 +4,8 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/Text';
 import { fontSize, lineHeightMultiplier, space } from '@/design';
+import { useT } from '@/i18n';
+import { sourceLabel } from '@/widgets/sourceLabel';
 
 import { PlayerCoverArt } from './PlayerCoverArt';
 
@@ -31,6 +33,8 @@ export const CoverStage = memo(function CoverStageBase({
     platform,
     maxSize,
 }: CoverStageProps) {
+    const t = useT();
+    const source = platform && sourceLabel(platform, t);
     // 封面取可用宽高较小值成正方，随底部控件挤压自适应缩放、不溢出；平板再按 maxSize 封顶
     const [box, setBox] = useState({ w: 0, h: 0 });
     const fitted = Math.min(box.w, box.h);
@@ -70,11 +74,11 @@ export const CoverStage = memo(function CoverStageBase({
                             {artist}
                         </Text>
                     ) : null}
-                    {platform ? (
+                    {source ? (
                         <Tag
-                            label={platform}
+                            label={source}
                             tone="cover"
-                            accessibilityLabel={platform}
+                            accessibilityLabel={source}
                             style={styles.platform}
                         />
                     ) : null}

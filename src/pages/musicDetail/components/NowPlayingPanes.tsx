@@ -62,6 +62,7 @@ import { layout, space } from '@/design';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
+import { sourceLabel } from '@/widgets/sourceLabel';
 
 import {
     PANES_COVER_PROGRESS_GAP,
@@ -252,7 +253,9 @@ function IdentityRow({
     title: string;
     current: MusicItem | null;
 }) {
+    const t = useT();
     const artist = firstNonBlank(current?.artist);
+    const source = current?.platform && sourceLabel(current.platform, t);
     return (
         <View style={styles.identityRow}>
             <Text
@@ -276,11 +279,11 @@ function IdentityRow({
                     {artist}
                 </Text>
             ) : null}
-            {current?.platform ? (
+            {source ? (
                 <Tag
-                    label={current.platform}
+                    label={source}
                     tone="cover"
-                    accessibilityLabel={current.platform}
+                    accessibilityLabel={source}
                     style={styles.platform}
                 />
             ) : null}

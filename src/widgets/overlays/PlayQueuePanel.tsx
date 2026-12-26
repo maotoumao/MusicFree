@@ -33,6 +33,7 @@ import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
 import { isSameMediaRef, mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
+import { sourceLabel } from '@/widgets/sourceLabel';
 
 import type { OverlayProps } from '@/components/overlay';
 import type { IconName } from '@/components/ui/icons.generated';
@@ -79,11 +80,10 @@ const QueueRow = memo(
         // 插件 DTO 不可信：展示字段非字符串 / 全空白一律当缺失
         const title = firstNonBlank(item.title) ?? t('media.unknownTitle');
         const artist = firstNonBlank(item.artist);
+        const source = sourceLabel(item.platform, t);
         // 行读屏名含标题·歌手·平台（Tag / 律动条自身 a11y 隐藏，由行名统一念）
         // 当前曲身份由 ListItem 的 selected 语义播报，不在行名里重复前置
-        const a11yLabel = [title, artist, item.platform]
-            .filter(Boolean)
-            .join('，');
+        const a11yLabel = [title, artist, source].filter(Boolean).join('，');
         return (
             <ListItem
                 dense
@@ -117,7 +117,7 @@ const QueueRow = memo(
                 }
                 trailing={
                     <Box row align="center" gap="xs">
-                        <Tag label={item.platform} />
+                        <Tag label={source} />
                         <IconButton
                             icon="x"
                             size="sm"
