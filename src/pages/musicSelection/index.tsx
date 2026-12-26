@@ -16,6 +16,7 @@ import { useSelectionMode } from '@/hooks/useSelectionMode';
 import { useT } from '@/i18n';
 import { mediaKey } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
+import { sourceLabel } from '@/widgets/sourceLabel';
 
 import { SelectionActionBar } from './components/SelectionActionBar';
 import { useBatchActions } from './hooks/useBatchActions';
@@ -80,7 +81,7 @@ export default function MusicSelectionScreen() {
             return {
                 title: firstNonBlank(item.title) ?? t('media.unknownTitle'),
                 subtitle: [artist, album].filter(Boolean).join(' - '),
-                sourceLabel: item.platform,
+                sourceLabel: sourceLabel(item.platform, t),
             };
         },
         [t],

@@ -13,6 +13,8 @@ import { useT } from '@/i18n';
 import { isLocalPlatform } from '@/utils/media';
 import { firstNonBlank } from '@/utils/text';
 
+import { sourceLabel } from './sourceLabel';
+
 import type { MusicItem } from '@/types';
 
 interface MusicRowProps {
@@ -54,13 +56,14 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
     // 副标题「歌手 - 专辑」；歌手缺失回退未知歌手（副标题恒有一行），专辑缺失不留多余连接符
     const artist = firstNonBlank(item.artist) ?? t('media.unknownArtist');
     const album = firstNonBlank(item.album);
+    const source = sourceLabel(item.platform, t);
     const subtitle = [artist, album].filter(Boolean).join(' - ');
     // 行读屏名含未截断的平台（Tag 自身 a11y 隐藏）；分隔符对齐设计走查稿
     // 已下载标志是纯图标，其含义必须进读屏名，否则这条信息对读屏用户不存在
     const a11yLabel = [
         title,
         subtitle,
-        item.platform,
+        source,
         showDownloadedMark ? t('musicRow.a11y.downloaded') : '',
     ]
         .filter(Boolean)
@@ -98,7 +101,7 @@ export function MusicRow({ item, position, onPress, onMore }: MusicRowProps) {
                         {title}
                     </Text>
                     <View style={styles.tagSlot}>
-                        <Tag label={item.platform} />
+                        <Tag label={source} />
                     </View>
                 </Box>
             }

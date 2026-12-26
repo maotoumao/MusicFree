@@ -87,6 +87,7 @@
         "unknownTitle": "Untitled",
         "unknownArtist": "Unknown Artist",
         "unknownAlbum": "Unknown Album",
+        "localSource": "Local",
         "favoritePlaylist": "Favorites",
         "songCount": {
             "one": "{count} song",

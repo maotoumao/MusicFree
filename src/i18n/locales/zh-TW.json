@@ -87,6 +87,7 @@
         "unknownTitle": "未命名",
         "unknownArtist": "未知歌手",
         "unknownAlbum": "未知專輯",
+        "localSource": "本機",
         "favoritePlaylist": "我喜歡",
         "songCount": {
             "other": "{count} 首"
